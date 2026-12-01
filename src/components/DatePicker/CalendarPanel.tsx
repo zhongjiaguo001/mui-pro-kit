@@ -14,6 +14,7 @@ import {
 } from './core/dateCore';
 import type { AntMuiCalendarProps } from './types';
 import { DATE_PICKER_TABULAR_STYLES } from './tabularStyles';
+import { useToday } from './pickerShared';
 
 const WEEKDAY_HEADERS = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
 const MONTH_NAMES = [
@@ -81,7 +82,7 @@ export const CalendarPanel: React.FC<AntMuiCalendarProps> = memo(
       [isDark, theme],
     );
 
-    const today = useMemo(() => new Date(), []);
+    const today = useToday();
     const [internalDate, setInternalDate] = useState<Date>(
       () => defaultValue ?? today,
     );
@@ -117,11 +118,14 @@ export const CalendarPanel: React.FC<AntMuiCalendarProps> = memo(
       onSelect?.(next, { source });
     };
 
-    const handleModeSwitch = (nextMode: 'month' | 'year') => {
+    const handleModeSwitch = (
+      nextMode: 'month' | 'year',
+      nextDate: Date = activeDate,
+    ) => {
       if (controlledMode === undefined) {
         setInternalMode(nextMode);
       }
-      onPanelChange?.(activeDate, nextMode);
+      onPanelChange?.(nextDate, nextMode);
     };
 
     return (
@@ -234,7 +238,12 @@ export const CalendarPanel: React.FC<AntMuiCalendarProps> = memo(
               }}
               onChange={(e) => {
                 const nextY = Number(e.target.value);
-                const next = new Date(nextY, viewMonth, Math.min(activeDate.getDate(), 28));
+                const maxDay = new Date(nextY, viewMonth + 1, 0).getDate();
+                const next = new Date(
+                  nextY,
+                  viewMonth,
+                  Math.min(activeDate.getDate(), maxDay),
+                );
                 commitDate(next, 'year');
                 onPanelChange?.(next, activeMode);
               }}
@@ -256,9 +265,38 @@ export const CalendarPanel: React.FC<AntMuiCalendarProps> = memo(
                 size="small"
                 value={viewMonth}
                 aria-label="日历月份"
+                MenuProps={{
+                  variant: 'menu',
+                  disableScrollLock: true,
+                  anchorOrigin: {
+                    vertical: 'bottom',
+                    horizontal: 'left',
+                  },
+                  transformOrigin: {
+                    vertical: 'top',
+                    horizontal: 'left',
+                  },
+                  slotProps: {
+                    paper: {
+                      elevation: 0,
+                      sx: {
+                        mt: 0.5,
+                        maxHeight: 240,
+                        border: '1px solid',
+                        borderColor: 'divider',
+                        boxShadow: theme.shadows[8],
+                      },
+                    },
+                  },
+                }}
                 onChange={(e) => {
                   const nextM = Number(e.target.value);
-                  const next = new Date(viewYear, nextM, Math.min(activeDate.getDate(), 28));
+                  const maxDay = new Date(viewYear, nextM + 1, 0).getDate();
+                  const next = new Date(
+                    viewYear,
+                    nextM,
+                    Math.min(activeDate.getDate(), maxDay),
+                  );
                   commitDate(next, 'month');
                   onPanelChange?.(next, activeMode);
                 }}
@@ -281,8 +319,9 @@ export const CalendarPanel: React.FC<AntMuiCalendarProps> = memo(
               variant="outlined"
               color="inherit"
               onClick={() => {
-                commitDate(today, 'customize');
-                onPanelChange?.(today, activeMode);
+                const now = new Date();
+                commitDate(now, 'customize');
+                onPanelChange?.(now, activeMode);
               }}
               sx={{
                 height: 30,
@@ -450,7 +489,7 @@ export const CalendarPanel: React.FC<AntMuiCalendarProps> = memo(
                   data-today={isTodayMonth && !isSelected ? 'true' : undefined}
                   onClick={() => {
                     commitDate(cellDate, 'month');
-                    handleModeSwitch('month');
+                    handleModeSwitch('month', cellDate);
                   }}
                 >
                   <span

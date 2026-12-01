@@ -1,4 +1,4 @@
-import type React from 'react';
+import React from 'react';
 import { DatePicker as BaseDatePicker } from './DatePicker';
 import { RangePicker } from './RangePicker';
 import { CalendarPanel } from './CalendarPanel';
@@ -8,8 +8,14 @@ type DatePickerCompound = React.FC<AntMuiDatePickerProps> & {
   RangePicker: typeof RangePicker;
 };
 
-export const DatePicker = BaseDatePicker as DatePickerCompound;
-DatePicker.RangePicker = RangePicker;
+const DatePickerEntry: React.FC<AntMuiDatePickerProps> = (props) =>
+  React.createElement(BaseDatePicker, props);
+DatePickerEntry.displayName = 'DatePicker';
+
+export const DatePicker: DatePickerCompound = /*#__PURE__*/ Object.assign(
+  DatePickerEntry,
+  { RangePicker },
+);
 
 export { RangePicker, CalendarPanel };
 export {

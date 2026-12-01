@@ -14,6 +14,7 @@ import {
   isDateStrictlyInRange,
   isSameUnit,
   moveFocusedDate,
+  msUntilNextMidnight,
   normalizeRange,
   parseDateInput,
   toggleMultiDateSelection,
@@ -218,4 +219,23 @@ test('dateCore pure-engine throughput handles 10,000+ calendar ops within budget
   const roundtripMs = performance.now() - t1;
   assert.equal(validCount, 10000);
   assert.ok(roundtripMs < 1500, `format+parse(10000) took ${roundtripMs.toFixed(1)}ms`);
+});
+
+test('msUntilNextMidnight accurately computes delay across normal days and year boundaries', () => {
+  assert.equal(
+    msUntilNextMidnight(new Date(2026, 5, 15, 23, 59, 59, 500)),
+    500,
+  );
+  assert.equal(
+    msUntilNextMidnight(new Date(2026, 5, 15, 12, 0, 0, 0)),
+    12 * 60 * 60 * 1000,
+  );
+  assert.equal(
+    msUntilNextMidnight(new Date(2026, 5, 15, 0, 0, 0, 0)),
+    24 * 60 * 60 * 1000,
+  );
+  assert.equal(
+    msUntilNextMidnight(new Date(2026, 11, 31, 23, 59, 0, 0)),
+    60 * 1000,
+  );
 });

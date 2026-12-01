@@ -23,6 +23,7 @@ import type {
   ShowTimeConfig,
 } from './types';
 
+const WEEK_ROW_INDICES = [0, 1, 2, 3, 4, 5] as const;
 const WEEKDAY_LABELS = ['一', '二', '三', '四', '五', '六', '日'];
 const MONTH_LABELS = [
   '1月',
@@ -688,7 +689,7 @@ export const DatePanel: React.FC<DatePanelProps> = memo(
             </Box>
 
             {/* 6 Week Rows */}
-            {Array.from({ length: 6 }, (_, rowIdx) => {
+            {WEEK_ROW_INDICES.map((rowIdx) => {
               const rowCells = monthGrid.slice(rowIdx * 7, rowIdx * 7 + 7);
               const firstCell = rowCells[0];
               const isWeekSelected =

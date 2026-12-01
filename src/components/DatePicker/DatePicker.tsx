@@ -2,57 +2,35 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Box,
   Button,
-  ClickAwayListener,
   Divider,
-  Grow,
   IconButton,
   InputBase,
-  Paper,
-  Popper,
   Typography,
 } from '@mui/material';
-import { alpha, useTheme, type Theme } from '@mui/material/styles';
-import CalendarTodayOutlinedIcon from '@mui/icons-material/CalendarTodayOutlined';
-import CancelIcon from '@mui/icons-material/Cancel';
+import { alpha, useTheme } from '@mui/material/styles';
 import CloseIcon from '@mui/icons-material/Close';
 import { DatePanel, TimeColumnPanel } from './DatePanel';
 import { DATE_PICKER_TABULAR_STYLES } from './tabularStyles';
+import {
+  buildPickerTriggerSx,
+  PickerPopperShell,
+  PickerSuffixIcon,
+  refreshTodayIfNeeded,
+  resolvePickerHeight,
+  useEscapeToClose,
+  useToday,
+} from './pickerShared';
 import {
   cloneDate,
   formatDateValue,
   isDateDisabled,
   moveFocusedDate,
   parseDateInput,
+  toDateKey,
   toggleMultiDateSelection,
   withTimeFrom,
 } from './core/dateCore';
-import type {
-  AntMuiDatePickerProps,
-  PickerMode,
-  PickerSize,
-  PickerStatus,
-} from './types';
-
-function resolveHeight(size: PickerSize): number {
-  if (size === 'small') return 30;
-  if (size === 'large') return 42;
-  return 36;
-}
-
-function resolveBorderColor(
-  theme: Theme,
-  status: PickerStatus,
-  isOpen: boolean,
-  isHovered: boolean,
-  disabled: boolean,
-): string {
-  if (disabled) return theme.palette.divider;
-  if (status === 'error') return theme.palette.error.main;
-  if (status === 'warning') return theme.palette.warning.main;
-  if (isOpen) return theme.palette.primary.main;
-  if (isHovered) return alpha(theme.palette.text.primary, 0.56);
-  return alpha(theme.palette.text.primary, 0.23);
-}
+import type { AntMuiDatePickerProps, PickerMode } from './types';
 
 function getDefaultPlaceholder(picker: PickerMode, multiple: boolean): string {
   if (multiple) return '请选择多个日期';
@@ -106,8 +84,13 @@ export const DatePicker: React.FC<AntMuiDatePickerProps> = ({
   const theme = useTheme();
   const isDark = theme.palette.mode === 'dark';
 
-  const today = useMemo(() => new Date(), []);
+  const today = useToday();
   const anchorRef = useRef<HTMLDivElement | null>(null);
+  const [anchorEl, setAnchorEl] = useState<HTMLDivElement | null>(null);
+  const handleAnchorRef = useCallback((node: HTMLDivElement | null) => {
+    anchorRef.current = node;
+    setAnchorEl(node);
+  }, []);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const keyboardNavActiveRef = useRef(false);
 
@@ -117,7 +100,6 @@ export const DatePicker: React.FC<AntMuiDatePickerProps> = ({
   const [internalOpen, setInternalOpen] = useState(false);
   const isOpen = controlledOpen !== undefined ? controlledOpen : internalOpen;
 
-  const [hovered, setHovered] = useState(false);
   const [panelMode, setPanelMode] = useState<PickerMode>(picker);
   const [hoverDate, setHoverDate] = useState<Date | null>(null);
   const [presetPreviewDate, setPresetPreviewDate] = useState<Date | null>(null);
@@ -162,6 +144,25 @@ export const DatePicker: React.FC<AntMuiDatePickerProps> = ({
     setInputText(formattedDisplay);
   }, [formattedDisplay]);
 
+  const syncPanelOnOpen = useCallback(() => {
+    refreshTodayIfNeeded();
+    keyboardNavActiveRef.current = false;
+    setPanelMode(picker);
+    const seed =
+      !Array.isArray(actualValue) && actualValue
+        ? cloneDate(actualValue)
+        : Array.isArray(actualValue) && actualValue[0]
+          ? cloneDate(actualValue[0])
+          : new Date();
+    setViewDate(seed);
+    setFocusedDate(seed);
+    if (!multiple) {
+      setDraftDate(
+        actualValue && !Array.isArray(actualValue) ? cloneDate(actualValue) : null,
+      );
+    }
+  }, [actualValue, multiple, picker]);
+
   const setOpenState = useCallback(
     (next: boolean) => {
       if (disabled && next) return;
@@ -169,40 +170,36 @@ export const DatePicker: React.FC<AntMuiDatePickerProps> = ({
         setInternalOpen(next);
       }
       if (next) {
-        keyboardNavActiveRef.current = false;
-        setPanelMode(picker);
-        const seed =
-          !Array.isArray(actualValue) && actualValue
-            ? cloneDate(actualValue)
-            : Array.isArray(actualValue) && actualValue[0]
-              ? cloneDate(actualValue[0])
-              : today;
-        setViewDate(seed);
-        setFocusedDate(seed);
-        if (!multiple) {
-          setDraftDate(
-            actualValue && !Array.isArray(actualValue) ? cloneDate(actualValue) : null,
-          );
-        }
+        syncPanelOnOpen();
       } else {
         keyboardNavActiveRef.current = false;
+        setHoverDate(null);
         setPresetPreviewDate(null);
       }
       onOpenChange?.(next);
     },
-    [actualValue, controlledOpen, disabled, multiple, onOpenChange, picker, today],
+    [controlledOpen, disabled, onOpenChange, syncPanelOnOpen],
   );
 
+  // Sync draft/view state when controlled `open` transitions externally
+  const prevOpenRef = useRef<boolean>(false);
   useEffect(() => {
-    if (!isOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setOpenState(false);
-      }
-    };
-    document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
-  }, [isOpen, setOpenState]);
+    const wasOpen = prevOpenRef.current;
+    prevOpenRef.current = isOpen;
+    if (!wasOpen && isOpen) {
+      syncPanelOnOpen();
+    } else if (wasOpen && !isOpen) {
+      keyboardNavActiveRef.current = false;
+      setHoverDate(null);
+      setPresetPreviewDate(null);
+    }
+  }, [isOpen, syncPanelOnOpen]);
+
+  const handleClosePopup = useCallback(() => {
+    setOpenState(false);
+  }, [setOpenState]);
+
+  useEscapeToClose(isOpen, handleClosePopup);
 
   const commitSingle = useCallback(
     (next: Date | null, closeAfter = true) => {
@@ -269,19 +266,19 @@ export const DatePicker: React.FC<AntMuiDatePickerProps> = ({
 
   const handleTimeChange = useCallback(
     (hours: number, minutes: number, seconds: number) => {
-      const base = draftDate ? cloneDate(draftDate) : cloneDate(today);
+      const base = draftDate ? cloneDate(draftDate) : new Date();
       base.setHours(hours, minutes, seconds, 0);
       setDraftDate(base);
       setViewDate(base);
     },
-    [draftDate, today],
+    [draftDate],
   );
 
   const handleConfirmOk = useCallback(() => {
-    const finalDate = draftDate ?? today;
+    const finalDate = draftDate ?? new Date();
     commitSingle(finalDate, true);
     onOk?.(finalDate);
-  }, [commitSingle, draftDate, onOk, today]);
+  }, [commitSingle, draftDate, onOk]);
 
   const handleClear = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -357,53 +354,20 @@ export const DatePicker: React.FC<AntMuiDatePickerProps> = ({
   };
 
   const hasValue = multiple ? selectedArray.length > 0 : Boolean(primaryDate);
-  const heightPx = resolveHeight(size);
-  const borderColor = resolveBorderColor(theme, status, isOpen, hovered, disabled);
-  const radiusPx = `${theme.shape.borderRadius}px`;
-  const popupRadiusPx = `${Number(theme.shape.borderRadius) + 2}px`;
-
-  const ringColor =
-    status === 'error'
-      ? theme.palette.error.main
-      : status === 'warning'
-        ? theme.palette.warning.main
-        : theme.palette.primary.main;
-
-  const filledBg = isDark
-    ? alpha(theme.palette.common.white, 0.08)
-    : alpha(theme.palette.common.black, 0.05);
-
-  const variantSx =
-    variant === 'filled'
-      ? {
-          bgcolor: disabled
-            ? theme.palette.action.disabledBackground
-            : isOpen
-              ? theme.palette.background.paper
-              : filledBg,
-          border: `1px solid ${isOpen || status ? borderColor : 'transparent'}`,
-          borderRadius: radiusPx,
-        }
-      : variant === 'borderless'
-        ? {
-            bgcolor: 'transparent',
-            border: '1px solid transparent',
-            borderRadius: radiusPx,
-          }
-        : variant === 'underlined'
-          ? {
-              bgcolor: 'transparent',
-              border: 'none',
-              borderBottom: `1px solid ${borderColor}`,
-              borderRadius: 0,
-            }
-          : {
-              bgcolor: disabled
-                ? theme.palette.action.disabledBackground
-                : theme.palette.background.paper,
-              border: `1px solid ${borderColor}`,
-              borderRadius: radiusPx,
-            };
+  const canClear = Boolean(allowClear && hasValue && !disabled);
+  const heightPx = resolvePickerHeight(size);
+  const triggerVisualSx = useMemo(
+    () =>
+      buildPickerTriggerSx({
+        theme,
+        variant,
+        status,
+        isOpen,
+        disabled,
+        canClear,
+      }),
+    [canClear, disabled, isOpen, status, theme, variant],
+  );
 
   const showTodayBtn =
     !multiple &&
@@ -419,9 +383,33 @@ export const DatePicker: React.FC<AntMuiDatePickerProps> = ({
 
   const presetHoverBg = alpha(theme.palette.primary.main, isDark ? 0.2 : 0.1);
 
+  const panelSelectedDates = useMemo(
+    () => (presetPreviewDate ? [presetPreviewDate] : selectedArray),
+    [presetPreviewDate, selectedArray],
+  );
+  const handlePanelViewDateChange = useCallback(
+    (next: Date) => {
+      setViewDate(next);
+      onPanelChange?.(next, panelMode);
+    },
+    [onPanelChange, panelMode],
+  );
+  const handlePanelModeChange = useCallback(
+    (nextMode: PickerMode) => {
+      setPanelMode(nextMode);
+      onPanelChange?.(viewDate, nextMode);
+    },
+    [onPanelChange, viewDate],
+  );
+  const handleClearCallback = useCallback(handleClear, [
+    commitMultiple,
+    commitSingle,
+    multiple,
+  ]);
+
   return (
     <Box
-      ref={anchorRef}
+      ref={handleAnchorRef}
       data-testid={dataTestId}
       className={className}
       style={style}
@@ -430,8 +418,6 @@ export const DatePicker: React.FC<AntMuiDatePickerProps> = ({
       {DATE_PICKER_TABULAR_STYLES}
       {/* Input Trigger Shell */}
       <Box
-        onMouseEnter={() => setHovered(true)}
-        onMouseLeave={() => setHovered(false)}
         onClick={() => {
           if (!disabled) {
             setOpenState(true);
@@ -447,15 +433,7 @@ export const DatePicker: React.FC<AntMuiDatePickerProps> = ({
           alignItems: 'center',
           gap: 0.75,
           cursor: disabled ? 'not-allowed' : 'text',
-          transition: theme.transitions.create(
-            ['border-color', 'box-shadow', 'background-color'],
-            { duration: 150 },
-          ),
-          boxShadow:
-            isOpen && variant !== 'borderless' && variant !== 'underlined'
-              ? `0 0 0 2px ${alpha(ringColor, isDark ? 0.28 : 0.16)}`
-              : 'none',
-          ...variantSx,
+          ...triggerVisualSx,
         }}
       >
         {multiple ? (
@@ -483,7 +461,7 @@ export const DatePicker: React.FC<AntMuiDatePickerProps> = ({
                 const label = formatDateValue(d, picker, format, false);
                 return (
                   <Box
-                    key={label}
+                    key={toDateKey(d)}
                     className="font-mono-tabular"
                     sx={{
                       display: 'inline-flex',
@@ -560,187 +538,124 @@ export const DatePicker: React.FC<AntMuiDatePickerProps> = ({
           />
         )}
 
-        {/* Clear or Calendar Suffix Icon */}
-        {allowClear && hasValue && !disabled && hovered ? (
-          <IconButton
-            size="small"
-            aria-label="清空日期"
-            onClick={handleClear}
-            sx={{
-              p: 0.15,
-              color: theme.palette.text.secondary,
-              '&:hover': { color: theme.palette.text.primary },
-            }}
-          >
-            <CancelIcon sx={{ fontSize: 15 }} />
-          </IconButton>
-        ) : (
-          <CalendarTodayOutlinedIcon
-            sx={{
-              fontSize: 15,
-              color:
-                status === 'error'
-                  ? theme.palette.error.main
-                  : status === 'warning'
-                    ? theme.palette.warning.main
-                    : theme.palette.text.secondary,
-              flexShrink: 0,
-            }}
-          />
-        )}
+        {/* Clear or Calendar Suffix Icon (pure CSS hover swap, zero re-renders) */}
+        <PickerSuffixIcon
+          canClear={canClear}
+          clearAriaLabel="清空日期"
+          onClear={handleClearCallback}
+          status={status}
+        />
       </Box>
 
       {/* Popper Calendar Dropdown */}
-      <Popper
+      <PickerPopperShell
         open={isOpen}
-        anchorEl={anchorRef.current}
-        placement="bottom-start"
-        transition
-        modifiers={[
-          { name: 'offset', options: { offset: [0, 6] } },
-          {
-            name: 'preventOverflow',
-            options: { padding: 8, boundary: 'viewport' },
-          },
-        ]}
-        sx={{ zIndex: theme.zIndex.modal + 60 }}
+        anchorEl={anchorEl}
+        anchorRef={anchorRef}
+        popupKind="single"
+        onClose={handleClosePopup}
       >
-        {({ TransitionProps }) => (
-          <Grow
-            {...TransitionProps}
-            timeout={{ enter: 160, exit: 110 }}
-            style={{ transformOrigin: 'top left' }}
-          >
-            <div>
-              <ClickAwayListener
-                onClickAway={(ev) => {
-                  if (
-                    anchorRef.current &&
-                    ev.target instanceof Node &&
-                    anchorRef.current.contains(ev.target)
-                  ) {
-                    return;
-                  }
-                  setOpenState(false);
-                }}
-              >
-                <Paper
-                  elevation={0}
-                  data-date-popup="single"
-                  sx={{
-                    bgcolor: theme.palette.background.paper,
-                    color: theme.palette.text.primary,
-                    border: `1px solid ${theme.palette.divider}`,
-                    borderRadius: popupRadiusPx,
-                    boxShadow: theme.shadows[8],
-                    overflow: 'hidden',
-                  }}
-                >
-                  <Box sx={{ display: 'flex' }}>
-                    {/* Left Presets Rail */}
-                    {presets && presets.length > 0 && !multiple && (
-                      <Box
-                        sx={{
-                          width: 112,
-                          py: 1,
-                          px: 0.75,
-                          borderRight: `1px solid ${theme.palette.divider}`,
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: 0.25,
-                          bgcolor: theme.palette.background.default,
-                        }}
-                      >
-                        {presets.map((preset, idx) => {
-                          const resolvePreset = () =>
-                            typeof preset.value === 'function'
-                              ? preset.value()
-                              : preset.value;
-                          return (
-                            <Box
-                              key={idx}
-                              component="button"
-                              type="button"
-                              onMouseEnter={() => {
-                                const d = resolvePreset();
-                                setPresetPreviewDate(d);
-                                setViewDate(d);
-                              }}
-                              onMouseLeave={() => setPresetPreviewDate(null)}
-                              onClick={() => {
-                                const d = resolvePreset();
-                                if (
-                                  !isDateDisabled(d, {
-                                    disabledDate,
-                                    minDate,
-                                    maxDate,
-                                    picker,
-                                  })
-                                ) {
-                                  if (requireConfirm) {
-                                    setDraftDate(d);
-                                    setViewDate(d);
-                                  } else {
-                                    commitSingle(d, true);
-                                  }
-                                }
-                              }}
-                              sx={{
-                                width: '100%',
-                                textAlign: 'left',
-                                px: 1,
-                                py: 0.65,
-                                border: 'none',
-                                borderRadius: `${Math.max(4, Number(theme.shape.borderRadius) - 1)}px`,
-                                bgcolor: 'transparent',
-                                color: theme.palette.text.primary,
-                                fontSize: '0.78rem',
-                                fontFamily: 'inherit',
-                                cursor: 'pointer',
-                                whiteSpace: 'nowrap',
-                                overflow: 'hidden',
-                                textOverflow: 'ellipsis',
-                                '&:hover': {
-                                  bgcolor: presetHoverBg,
-                                  color: theme.palette.primary.main,
-                                },
-                              }}
-                            >
-                              {preset.label}
-                            </Box>
-                          );
-                        })}
-                      </Box>
-                    )}
+        <Box sx={{ display: 'flex' }}>
+          {/* Left Presets Rail */}
+          {presets && presets.length > 0 && !multiple && (
+            <Box
+              sx={{
+                width: 112,
+                py: 1,
+                px: 0.75,
+                borderRight: `1px solid ${theme.palette.divider}`,
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 0.25,
+                bgcolor: theme.palette.background.default,
+              }}
+            >
+              {presets.map((preset, idx) => {
+                const resolvePreset = () =>
+                  typeof preset.value === 'function'
+                    ? preset.value()
+                    : preset.value;
+                return (
+                  <Box
+                    key={
+                      typeof preset.label === 'string'
+                        ? `${preset.label}-${idx}`
+                        : idx
+                    }
+                    component="button"
+                    type="button"
+                    onMouseEnter={() => {
+                      const d = resolvePreset();
+                      setPresetPreviewDate(d);
+                      setViewDate(d);
+                    }}
+                    onMouseLeave={() => setPresetPreviewDate(null)}
+                    onClick={() => {
+                      const d = resolvePreset();
+                      if (
+                        !isDateDisabled(d, {
+                          disabledDate,
+                          minDate,
+                          maxDate,
+                          picker,
+                        })
+                      ) {
+                        if (requireConfirm) {
+                          setDraftDate(d);
+                          setViewDate(d);
+                        } else {
+                          commitSingle(d, true);
+                        }
+                      }
+                    }}
+                    sx={{
+                      width: '100%',
+                      textAlign: 'left',
+                      px: 1,
+                      py: 0.65,
+                      border: 'none',
+                      borderRadius: `${Math.max(4, Number(theme.shape.borderRadius) - 1)}px`,
+                      bgcolor: 'transparent',
+                      color: theme.palette.text.primary,
+                      fontSize: '0.78rem',
+                      fontFamily: 'inherit',
+                      cursor: 'pointer',
+                      whiteSpace: 'nowrap',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      '&:hover': {
+                        bgcolor: presetHoverBg,
+                        color: theme.palette.primary.main,
+                      },
+                    }}
+                  >
+                    {preset.label}
+                  </Box>
+                );
+              })}
+            </Box>
+          )}
 
-                    {/* Main Calendar + Optional Time Columns */}
-                    <Box sx={{ display: 'flex', flexDirection: 'column' }}>
-                      <Box sx={{ display: 'flex' }}>
-                        <DatePanel
-                          picker={picker}
-                          panelMode={panelMode}
-                          viewDate={viewDate}
-                          today={today}
-                          selectedDates={
-                            presetPreviewDate ? [presetPreviewDate] : selectedArray
-                          }
-                          hoverDate={hoverDate}
-                          focusedDate={focusedDate}
-                          disabledDate={disabledDate}
-                          minDate={minDate}
-                          maxDate={maxDate}
-                          cellRender={cellRender}
-                          onViewDateChange={(next) => {
-                            setViewDate(next);
-                            onPanelChange?.(next, panelMode);
-                          }}
-                          onPanelModeChange={(nextMode) => {
-                            setPanelMode(nextMode);
-                            onPanelChange?.(viewDate, nextMode);
-                          }}
-                          onSelectDate={handleSelectPanelDate}
-                          onHoverDate={setHoverDate}
-                        />
+          {/* Main Calendar + Optional Time Columns */}
+          <Box sx={{ display: 'flex', flexDirection: 'column' }}>
+            <Box sx={{ display: 'flex' }}>
+              <DatePanel
+                picker={picker}
+                panelMode={panelMode}
+                viewDate={viewDate}
+                today={today}
+                selectedDates={panelSelectedDates}
+                hoverDate={panelMode === 'week' ? hoverDate : null}
+                focusedDate={focusedDate}
+                disabledDate={disabledDate}
+                minDate={minDate}
+                maxDate={maxDate}
+                cellRender={cellRender}
+                onViewDateChange={handlePanelViewDateChange}
+                onPanelModeChange={handlePanelModeChange}
+                onSelectDate={handleSelectPanelDate}
+                onHoverDate={panelMode === 'week' ? setHoverDate : undefined}
+              />
 
                         {Boolean(showTime) &&
                           picker === 'date' &&
@@ -877,12 +792,7 @@ export const DatePicker: React.FC<AntMuiDatePickerProps> = ({
                       )}
                     </Box>
                   </Box>
-                </Paper>
-              </ClickAwayListener>
-            </div>
-          </Grow>
-        )}
-      </Popper>
+      </PickerPopperShell>
     </Box>
   );
 };

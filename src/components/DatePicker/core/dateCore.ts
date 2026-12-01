@@ -33,6 +33,23 @@ export function endOfDay(d: Date): Date {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 59, 999);
 }
 
+/**
+ * Returns milliseconds remaining from `now` until the next local midnight (00:00:00.000),
+ * clamped to at least 1ms so midnight timers never spin in a zero-delay loop.
+ */
+export function msUntilNextMidnight(now: Date = new Date()): number {
+  const nextMidnight = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate() + 1,
+    0,
+    0,
+    0,
+    0,
+  );
+  return Math.max(1, nextMidnight.getTime() - now.getTime());
+}
+
 export function toDateKey(d: Date): string {
   return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
 }
