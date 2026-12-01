@@ -31,6 +31,43 @@ import {
   isGroupItem,
   isSubMenuItem,
 } from './core/menuCore';
+
+const useIsomorphicLayoutEffect =
+  typeof window !== 'undefined' ? useLayoutEffect : useEffect;
+
+const EMPTY_KEYS: string[] = [];
+
+function useShallowStableArray<T>(value: T[]): T[] {
+  const ref = useRef<T[]>(value);
+  const prev = ref.current;
+  const isSame =
+    prev === value ||
+    (prev.length === value.length &&
+      prev.every((item, idx) => Object.is(item, value[idx])));
+  const result = isSame ? prev : value;
+  useIsomorphicLayoutEffect(() => {
+    ref.current = result;
+  }, [result]);
+  return result;
+}
+
+function useShallowStableOptionalArray<T>(
+  value: T[] | undefined,
+): T[] | undefined {
+  const ref = useRef<T[] | undefined>(value);
+  const prev = ref.current;
+  const isSame =
+    prev === value ||
+    (prev !== undefined &&
+      value !== undefined &&
+      prev.length === value.length &&
+      prev.every((item, idx) => Object.is(item, value[idx])));
+  const result = isSame ? prev : value;
+  useIsomorphicLayoutEffect(() => {
+    ref.current = result;
+  }, [result]);
+  return result;
+}
 import {
   NavMenuPopupSubMenu,
   type PopupMenuSharedContext,
@@ -74,13 +111,13 @@ function renderInlineExpandIcon(
  * selection, `group` / `divider`, `danger` / `disabled` / `extra`, and WAI-ARIA keyboard nav.
  */
 export const NavMenu: React.FC<NavMenuProps> = ({
-  items,
+  items: rawItems,
   mode = 'inline',
   theme = 'light',
-  selectedKeys: controlledSelectedKeys,
-  defaultSelectedKeys = [],
-  openKeys: controlledOpenKeys,
-  defaultOpenKeys = [],
+  selectedKeys: rawControlledSelectedKeys,
+  defaultSelectedKeys = EMPTY_KEYS,
+  openKeys: rawControlledOpenKeys,
+  defaultOpenKeys = EMPTY_KEYS,
   inlineCollapsed = false,
   inlineIndent = 24,
   accordion = false,
@@ -99,6 +136,13 @@ export const NavMenu: React.FC<NavMenuProps> = ({
   onDeselect,
   onOpenChange,
 }) => {
+  const items = useShallowStableArray(rawItems);
+  const controlledSelectedKeys = useShallowStableOptionalArray(
+    rawControlledSelectedKeys,
+  );
+  const controlledOpenKeys = useShallowStableOptionalArray(
+    rawControlledOpenKeys,
+  );
   const palette = NAV_MENU_PALETTES[theme];
   const isCollapsedRail = mode === 'inline' && inlineCollapsed;
   const effectiveMode = isCollapsedRail ? 'vertical' : mode;
@@ -121,16 +165,33 @@ export const NavMenu: React.FC<NavMenuProps> = ({
     useState<string[]>(defaultOpenKeys);
   const openKeys = controlledOpenKeys ?? internalOpenKeys;
   const openSet = useMemo(() => new Set(openKeys), [openKeys]);
+  const openKeysRef = useRef<string[]>(openKeys);
+  const selectedKeysRef = useRef<string[]>(selectedKeys);
+  const controlledOpenKeysRef = useRef(controlledOpenKeys);
+  const controlledSelectedKeysRef = useRef(controlledSelectedKeys);
+  const onOpenChangeRef = useRef(onOpenChange);
+  const onClickRef = useRef(onClick);
+  const onSelectRef = useRef(onSelect);
+  const onDeselectRef = useRef(onDeselect);
 
-  const updateOpenKeys = useCallback(
-    (next: string[]) => {
-      if (controlledOpenKeys === undefined) {
-        setInternalOpenKeys(next);
-      }
-      onOpenChange?.(next);
-    },
-    [controlledOpenKeys, onOpenChange],
-  );
+  useIsomorphicLayoutEffect(() => {
+    openKeysRef.current = openKeys;
+    selectedKeysRef.current = selectedKeys;
+    controlledOpenKeysRef.current = controlledOpenKeys;
+    controlledSelectedKeysRef.current = controlledSelectedKeys;
+    onOpenChangeRef.current = onOpenChange;
+    onClickRef.current = onClick;
+    onSelectRef.current = onSelect;
+    onDeselectRef.current = onDeselect;
+  });
+
+  const updateOpenKeys = useCallback((next: string[]) => {
+    if (controlledOpenKeysRef.current === undefined) {
+      openKeysRef.current = next;
+      setInternalOpenKeys(next);
+    }
+    onOpenChangeRef.current?.(next);
+  }, []);
 
   // Preserve openKeys across inlineCollapsed transitions just like Ant Design:
   // hovering ephemeral collapsed-rail popups never pollutes inline openKeys,
@@ -164,28 +225,42 @@ export const NavMenu: React.FC<NavMenuProps> = ({
     ) => {
       if (item.disabled) return;
       item.onTitleClick?.({ key: item.key, domEvent });
-      const next = computeNextOpenKeys(openKeys, item.key, {
+      const next = computeNextOpenKeys(openKeysRef.current, item.key, {
         accordion,
         levelByKey: treeIndex.levelByKey,
       });
       updateOpenKeys(next);
     },
-    [accordion, openKeys, treeIndex.levelByKey, updateOpenKeys],
+    [accordion, treeIndex.levelByKey, updateOpenKeys],
   );
 
   const handlePopupOpenChange = useCallback(
     (key: string, nextOpen: boolean) => {
       // Ephemeral flyouts in collapsed icon-rail mode must not overwrite saved inline openKeys
       if (isCollapsedRail) return;
+      const current = openKeysRef.current;
       if (nextOpen) {
-        if (!openKeys.includes(key)) {
-          updateOpenKeys([...openKeys, key]);
+        if (!current.includes(key)) {
+          updateOpenKeys([...current, key]);
         }
-      } else if (openKeys.includes(key)) {
-        updateOpenKeys(openKeys.filter((k) => k !== key));
+      } else if (current.includes(key)) {
+        updateOpenKeys(current.filter((k) => k !== key));
       }
     },
-    [isCollapsedRail, openKeys, updateOpenKeys],
+    [isCollapsedRail, updateOpenKeys],
+  );
+
+  const handlePopupCloseKeys = useCallback(
+    (keysToClose: string[]) => {
+      if (isCollapsedRail || keysToClose.length === 0) return;
+      const closeSet = new Set(keysToClose);
+      const current = openKeysRef.current;
+      const next = current.filter((k) => !closeSet.has(k));
+      if (next.length !== current.length) {
+        updateOpenKeys(next);
+      }
+    },
+    [isCollapsedRail, updateOpenKeys],
   );
 
   const handleLeafActivate = useCallback(
@@ -197,54 +272,54 @@ export const NavMenu: React.FC<NavMenuProps> = ({
       const keyPath = getKeyPath(treeIndex, item.key);
       const baseInfo = { key: item.key, keyPath, domEvent };
       item.onClick?.(baseInfo);
-      onClick?.(baseInfo);
+      onClickRef.current?.(baseInfo);
 
       const { nextSelectedKeys, action } = computeNextSelectedKeys(
-        selectedKeys,
+        selectedKeysRef.current,
         item.key,
         { multiple, selectable },
       );
 
       if (action === 'noop') return;
 
-      if (controlledSelectedKeys === undefined) {
+      if (controlledSelectedKeysRef.current === undefined) {
+        selectedKeysRef.current = nextSelectedKeys;
         setInternalSelectedKeys(nextSelectedKeys);
       }
       if (action === 'select') {
-        onSelect?.({ ...baseInfo, selectedKeys: nextSelectedKeys });
+        onSelectRef.current?.({ ...baseInfo, selectedKeys: nextSelectedKeys });
       } else if (action === 'deselect') {
-        onDeselect?.({ ...baseInfo, selectedKeys: nextSelectedKeys });
+        onDeselectRef.current?.({ ...baseInfo, selectedKeys: nextSelectedKeys });
       }
     },
-    [
-      controlledSelectedKeys,
-      multiple,
-      onClick,
-      onDeselect,
-      onSelect,
-      selectable,
-      selectedKeys,
-      treeIndex,
-    ],
+    [multiple, selectable, treeIndex],
   );
+
+  const isPopupControlled = controlledOpenKeys !== undefined && !isCollapsedRail;
 
   const sharedPopupContext = useMemo<PopupMenuSharedContext>(
     () => ({
       theme,
       selectedSet,
       ancestorSet,
+      openSet,
+      isPopupControlled,
       triggerSubMenuAction,
       subMenuOpenDelayMs: Math.max(0, Math.round(subMenuOpenDelay * 1000)),
       subMenuCloseDelayMs: Math.max(0, Math.round(subMenuCloseDelay * 1000)),
       expandIcon,
       onLeafActivate: handleLeafActivate,
       onPopupOpenChange: handlePopupOpenChange,
+      onPopupCloseKeys: handlePopupCloseKeys,
     }),
     [
       ancestorSet,
       expandIcon,
       handleLeafActivate,
+      handlePopupCloseKeys,
       handlePopupOpenChange,
+      isPopupControlled,
+      openSet,
       selectedSet,
       subMenuCloseDelay,
       subMenuOpenDelay,
@@ -253,49 +328,119 @@ export const NavMenu: React.FC<NavMenuProps> = ({
     ],
   );
 
-  // Horizontal responsive overflow measurement (`ResizeObserver` + hidden measurement mirror)
+  // Horizontal responsive overflow measurement (`ResizeObserver` + cached mirror widths, rAF-coalesced)
   const horizontalContainerRef = useRef<HTMLDivElement | null>(null);
   const measureMirrorRef = useRef<HTMLDivElement | null>(null);
+  const cachedItemWidthsRef = useRef<number[] | null>(null);
+  const lastMeasuredContainerWidthRef = useRef<number>(-1);
+  const overflowRafRef = useRef<number | null>(null);
   const [overflowState, setOverflowState] = useState<{
     visibleCount: number;
     hasOverflow: boolean;
   }>({ visibleCount: items.length, hasOverflow: false });
 
-  const recomputeHorizontalOverflow = useCallback(() => {
-    if (effectiveMode !== 'horizontal') return;
-    const container = horizontalContainerRef.current;
+  const measureMirrorItemWidths = useCallback((): number[] | null => {
     const mirror = measureMirrorRef.current;
-    if (!container || !mirror) return;
+    if (!mirror) return null;
+    const childEls = mirror.querySelectorAll<HTMLElement>('[data-measure-index]');
+    const widths: number[] = new Array(childEls.length);
+    for (let i = 0; i < childEls.length; i += 1) {
+      widths[i] = Math.ceil(childEls[i].getBoundingClientRect().width);
+    }
+    cachedItemWidthsRef.current = widths;
+    return widths;
+  }, []);
 
-    const containerWidth = container.clientWidth;
-    const childEls = Array.from(
-      mirror.querySelectorAll<HTMLElement>('[data-measure-index]'),
-    );
-    const widths = childEls.map((el) => Math.ceil(el.getBoundingClientRect().width));
-    const result = computeHorizontalOverflow(widths, containerWidth, 48, 4);
-    setOverflowState((prev) =>
-      prev.visibleCount === result.visibleCount &&
-      prev.hasOverflow === result.hasOverflow
-        ? prev
-        : result,
-    );
-  }, [effectiveMode]);
+  const applyHorizontalOverflow = useCallback(
+    (containerWidthOverride?: number, forceRemeasureItems = false) => {
+      if (effectiveMode !== 'horizontal') return;
+      const container = horizontalContainerRef.current;
+      if (!container) return;
 
-  useLayoutEffect(() => {
-    if (effectiveMode !== 'horizontal') return;
-    recomputeHorizontalOverflow();
-  }, [effectiveMode, items, recomputeHorizontalOverflow]);
+      const widths =
+        forceRemeasureItems || cachedItemWidthsRef.current === null
+          ? measureMirrorItemWidths()
+          : cachedItemWidthsRef.current;
+      if (!widths) return;
 
+      const rawWidth =
+        containerWidthOverride !== undefined
+          ? containerWidthOverride
+          : container.clientWidth;
+      const containerWidth = Math.round(rawWidth);
+      if (
+        !forceRemeasureItems &&
+        containerWidth === lastMeasuredContainerWidthRef.current
+      ) {
+        return;
+      }
+      lastMeasuredContainerWidthRef.current = containerWidth;
+
+      const result = computeHorizontalOverflow(widths, containerWidth, 48, 4);
+      setOverflowState((prev) =>
+        prev.visibleCount === result.visibleCount &&
+        prev.hasOverflow === result.hasOverflow
+          ? prev
+          : result,
+      );
+    },
+    [effectiveMode, measureMirrorItemWidths],
+  );
+
+  // Measure mirror item widths only when `items` or mode changes
+  useIsomorphicLayoutEffect(() => {
+    if (effectiveMode !== 'horizontal') {
+      cachedItemWidthsRef.current = null;
+      lastMeasuredContainerWidthRef.current = -1;
+      return;
+    }
+    applyHorizontalOverflow(undefined, true);
+  }, [effectiveMode, items, applyHorizontalOverflow]);
+
+  // Re-measure cached mirror widths once web fonts settle so initial glyph widths stay exact
+  useEffect(() => {
+    if (effectiveMode !== 'horizontal' || typeof document === 'undefined') {
+      return;
+    }
+    const fontSet = (
+      document as Document & { fonts?: { ready?: Promise<unknown> } }
+    ).fonts;
+    if (!fontSet?.ready) return;
+    let active = true;
+    void fontSet.ready.then(() => {
+      if (active) {
+        applyHorizontalOverflow(undefined, true);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [effectiveMode, items, applyHorizontalOverflow]);
+
+  // ResizeObserver uses `entry.contentRect.width` directly (zero forced layout reads) + rAF coalescing
   useEffect(() => {
     if (effectiveMode !== 'horizontal') return;
     const container = horizontalContainerRef.current;
     if (!container || typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(() => {
-      recomputeHorizontalOverflow();
+    const observer = new ResizeObserver((entries) => {
+      const observedWidth = entries[0]?.contentRect?.width;
+      if (overflowRafRef.current !== null) {
+        cancelAnimationFrame(overflowRafRef.current);
+      }
+      overflowRafRef.current = requestAnimationFrame(() => {
+        overflowRafRef.current = null;
+        applyHorizontalOverflow(observedWidth, false);
+      });
     });
     observer.observe(container);
-    return () => observer.disconnect();
-  }, [effectiveMode, recomputeHorizontalOverflow]);
+    return () => {
+      observer.disconnect();
+      if (overflowRafRef.current !== null) {
+        cancelAnimationFrame(overflowRafRef.current);
+        overflowRafRef.current = null;
+      }
+    };
+  }, [effectiveMode, applyHorizontalOverflow]);
 
   // Root keyboard navigation (ArrowUp/Down/Left/Right, Home, End)
   const rootListRef = useRef<HTMLUListElement | null>(null);
@@ -576,7 +721,25 @@ export const NavMenu: React.FC<NavMenuProps> = ({
                 </Box>
               );
             }
-            return renderHorizontalLeaf(item, idx);
+            return (
+              <Box
+                key={`m-${item.key}`}
+                data-measure-index={idx}
+                sx={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  px: 1.5,
+                  height: 46,
+                  gap: 0.75,
+                  fontSize: '0.875rem',
+                  fontWeight: 500,
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {item.icon && <Box sx={{ width: 20, height: 17 }} />}
+                <span>{item.label}</span>
+              </Box>
+            );
           })}
         </Box>
 
@@ -671,7 +834,7 @@ export const NavMenu: React.FC<NavMenuProps> = ({
             key={item.key ?? `v-div-${level}-${idx}`}
             sx={{
               my: 0.75,
-              mx: isCollapsedRail ? 1.5 : 1.5,
+              mx: 1.5,
               borderColor: palette.dividerColor,
               borderStyle: item.dashed ? 'dashed' : 'solid',
             }}
@@ -686,7 +849,7 @@ export const NavMenu: React.FC<NavMenuProps> = ({
             component="li"
             sx={{ listStyle: 'none', my: 0.5 }}
           >
-            {!isCollapsedRail && item.label && (
+            {!isCollapsedRail && item.label != null && item.label !== false && (
               <Typography
                 component="div"
                 sx={{
@@ -960,7 +1123,7 @@ export const NavMenu: React.FC<NavMenuProps> = ({
               }}
             />
           )}
-          {!isCollapsedRail && item.extra && (
+          {!isCollapsedRail && item.extra != null && item.extra !== false && (
             <Box
               component="span"
               sx={{

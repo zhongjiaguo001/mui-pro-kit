@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Box,
   ClickAwayListener,
@@ -30,6 +30,8 @@ export interface PopupMenuSharedContext {
   theme: NavMenuTheme;
   selectedSet: ReadonlySet<string>;
   ancestorSet: ReadonlySet<string>;
+  openSet: ReadonlySet<string>;
+  isPopupControlled: boolean;
   triggerSubMenuAction: NavMenuTriggerSubMenuAction;
   subMenuOpenDelayMs: number;
   subMenuCloseDelayMs: number;
@@ -43,6 +45,7 @@ export interface PopupMenuSharedContext {
     domEvent: React.MouseEvent<HTMLElement> | React.KeyboardEvent<HTMLElement>,
   ) => void;
   onPopupOpenChange?: (key: string, open: boolean) => void;
+  onPopupCloseKeys?: (keys: string[]) => void;
 }
 
 interface NavMenuPopupSubMenuProps {
@@ -53,8 +56,15 @@ interface NavMenuPopupSubMenuProps {
   isCollapsedRail?: boolean;
   isOverflowTrigger?: boolean;
   shared: PopupMenuSharedContext;
-  closeParentPopup?: () => void;
+  ancestorKeys?: readonly string[];
+  closeParentPopup?: (notifyStore?: boolean) => void;
   customTriggerContent?: React.ReactNode;
+}
+
+const EMPTY_ANCESTOR_KEYS: readonly string[] = [];
+
+function encodePopupToken(key: string): string {
+  return encodeURIComponent(key);
 }
 
 function renderExpandChevron(
@@ -96,7 +106,7 @@ function renderExpandChevron(
  * - Vertical flyout menus & collapsed inline icon-rail flyouts
  * - Hover-intent open/close timers + click trigger mode + Escape/ClickAway dismissal
  */
-export const NavMenuPopupSubMenu: React.FC<NavMenuPopupSubMenuProps> = ({
+export const NavMenuPopupSubMenu: React.FC<NavMenuPopupSubMenuProps> = React.memo(({
   item,
   placement,
   mode,
@@ -104,6 +114,7 @@ export const NavMenuPopupSubMenu: React.FC<NavMenuPopupSubMenuProps> = ({
   isCollapsedRail = false,
   isOverflowTrigger = false,
   shared,
+  ancestorKeys = EMPTY_ANCESTOR_KEYS,
   closeParentPopup,
   customTriggerContent,
 }) => {
@@ -111,9 +122,26 @@ export const NavMenuPopupSubMenu: React.FC<NavMenuPopupSubMenuProps> = ({
   const palette = NAV_MENU_PALETTES[effectiveTheme];
   const triggerPalette = NAV_MENU_PALETTES[shared.theme];
 
-  const [open, setOpen] = useState(false);
-  const openRef = useRef(false);
+  const isControlledPopup =
+    shared.isPopupControlled && !isOverflowTrigger && !isCollapsedRail;
+  const [internalOpen, setInternalOpen] = useState(
+    () => !isOverflowTrigger && !isCollapsedRail && shared.openSet.has(item.key),
+  );
+  const open = isControlledPopup ? shared.openSet.has(item.key) : internalOpen;
+  const openRef = useRef(open);
+  const sharedRef = useRef(shared);
+  useEffect(() => {
+    openRef.current = open;
+    sharedRef.current = shared;
+  });
+
   const anchorRef = useRef<HTMLDivElement | null>(null);
+  const [anchorEl, setAnchorEl] = useState<HTMLDivElement | null>(null);
+  const handleAnchorRef = useCallback((node: HTMLDivElement | null) => {
+    anchorRef.current = node;
+    setAnchorEl(node);
+  }, []);
+
   const openTimerRef = useRef<number | null>(null);
   const closeTimerRef = useRef<number | null>(null);
 
@@ -131,38 +159,46 @@ export const NavMenuPopupSubMenu: React.FC<NavMenuPopupSubMenuProps> = ({
   useEffect(() => () => clearTimers(), [clearTimers]);
 
   const setOpenWithNotify = useCallback(
-    (next: boolean) => {
+    (next: boolean, notifyStore = true) => {
       if (openRef.current === next) return;
-      openRef.current = next;
-      setOpen(next);
-      shared.onPopupOpenChange?.(item.key, next);
+      if (!isControlledPopup) {
+        openRef.current = next;
+        setInternalOpen(next);
+      }
+      if (notifyStore) {
+        sharedRef.current.onPopupOpenChange?.(item.key, next);
+      }
     },
-    [item.key, shared],
+    [isControlledPopup, item.key],
   );
 
   const scheduleOpen = useCallback(() => {
     if (item.disabled) return;
     clearTimers();
-    if (shared.subMenuOpenDelayMs <= 0) {
+    const delayMs = sharedRef.current.subMenuOpenDelayMs;
+    if (delayMs <= 0) {
       setOpenWithNotify(true);
       return;
     }
     openTimerRef.current = window.setTimeout(() => {
       setOpenWithNotify(true);
-    }, shared.subMenuOpenDelayMs);
-  }, [clearTimers, item.disabled, setOpenWithNotify, shared.subMenuOpenDelayMs]);
+    }, delayMs);
+  }, [clearTimers, item.disabled, setOpenWithNotify]);
 
   const scheduleClose = useCallback(() => {
     clearTimers();
     closeTimerRef.current = window.setTimeout(() => {
       setOpenWithNotify(false);
-    }, shared.subMenuCloseDelayMs);
-  }, [clearTimers, setOpenWithNotify, shared.subMenuCloseDelayMs]);
-
-  const closeImmediately = useCallback(() => {
-    clearTimers();
-    setOpenWithNotify(false);
+    }, sharedRef.current.subMenuCloseDelayMs);
   }, [clearTimers, setOpenWithNotify]);
+
+  const closeImmediately = useCallback(
+    (notifyStore = true) => {
+      clearTimers();
+      setOpenWithNotify(false, notifyStore);
+    },
+    [clearTimers, setOpenWithNotify],
+  );
 
   // Dismiss any open hover/click popup on Escape even when focus is outside the trigger
   useEffect(() => {
@@ -176,14 +212,48 @@ export const NavMenuPopupSubMenu: React.FC<NavMenuPopupSubMenuProps> = ({
     return () => document.removeEventListener('keydown', handleGlobalKeyDown);
   }, [closeImmediately, open]);
 
-  const handleCloseChain = useCallback(() => {
-    closeImmediately();
-    closeParentPopup?.();
-  }, [closeImmediately, closeParentPopup]);
+  const chainKeys = useMemo(
+    () => [...ancestorKeys, item.key],
+    [ancestorKeys, item.key],
+  );
+  const selfToken = useMemo(() => encodePopupToken(item.key), [item.key]);
+  const popupAncestorsAttr = useMemo(
+    () => chainKeys.map(encodePopupToken).join(' '),
+    [chainKeys],
+  );
+
+  const handleCloseChain = useCallback(
+    (notifyStore = true) => {
+      if (notifyStore && shared.onPopupCloseKeys) {
+        shared.onPopupCloseKeys(chainKeys);
+        closeImmediately(false);
+        closeParentPopup?.(false);
+      } else {
+        closeImmediately(notifyStore);
+        closeParentPopup?.(notifyStore);
+      }
+    },
+    [chainKeys, closeImmediately, closeParentPopup, shared],
+  );
 
   const isHoverMode = shared.triggerSubMenuAction === 'hover';
   const hasSelectedDescendant = shared.ancestorSet.has(item.key);
-  const [offsetX, offsetY] = item.popupOffset ?? (placement === 'bottom-start' ? [0, 6] : [6, 0]);
+  const [offsetX, offsetY] =
+    item.popupOffset ?? (placement === 'bottom-start' ? [0, 6] : [6, 0]);
+  const popperModifiers = useMemo(
+    () => [
+      { name: 'offset', options: { offset: [offsetX, offsetY] } },
+      {
+        name: 'preventOverflow',
+        options: { padding: 8, boundary: 'viewport' },
+      },
+      {
+        name: 'flip',
+        options: { fallbackPlacements: ['left-start', 'bottom-end'] },
+      },
+    ],
+    [offsetX, offsetY],
+  );
 
   const renderPopupItems = (nodes: NavMenuItem[], depth: number): React.ReactNode =>
     nodes.map((child, idx) => {
@@ -203,7 +273,7 @@ export const NavMenuPopupSubMenu: React.FC<NavMenuPopupSubMenuProps> = ({
       if (isGroupItem(child)) {
         return (
           <Box key={child.key ?? `grp-${depth}-${idx}`} sx={{ py: 0.25 }}>
-            {child.label && (
+            {child.label != null && child.label !== false && (
               <Typography
                 component="div"
                 sx={{
@@ -231,6 +301,7 @@ export const NavMenuPopupSubMenu: React.FC<NavMenuPopupSubMenuProps> = ({
             placement="right-start"
             mode="vertical"
             shared={shared}
+            ancestorKeys={chainKeys}
             closeParentPopup={handleCloseChain}
           />
         );
@@ -332,7 +403,7 @@ export const NavMenuPopupSubMenu: React.FC<NavMenuPopupSubMenuProps> = ({
               },
             }}
           />
-          {child.extra && (
+          {child.extra != null && child.extra !== false && (
             <Box
               component="span"
               sx={{
@@ -352,7 +423,7 @@ export const NavMenuPopupSubMenu: React.FC<NavMenuPopupSubMenuProps> = ({
 
   return (
     <Box
-      ref={anchorRef}
+      ref={handleAnchorRef}
       component="div"
       onMouseEnter={isHoverMode ? scheduleOpen : undefined}
       onMouseLeave={isHoverMode ? scheduleClose : undefined}
@@ -446,7 +517,7 @@ export const NavMenuPopupSubMenu: React.FC<NavMenuPopupSubMenuProps> = ({
                     },
               }
             : {
-                mx: isCollapsedRail ? 0.75 : 0.75,
+                mx: 0.75,
                 my: 0.25,
                 px: isCollapsedRail ? 0 : 1.5,
                 py: 0.9,
@@ -529,36 +600,35 @@ export const NavMenuPopupSubMenu: React.FC<NavMenuPopupSubMenuProps> = ({
       </ListItemButton>
 
       <Popper
-        open={open}
-        anchorEl={anchorRef.current}
+        open={open && Boolean(anchorEl)}
+        anchorEl={anchorEl}
         placement={placement}
         transition
-        modifiers={[
-          { name: 'offset', options: { offset: [offsetX, offsetY] } },
-          {
-            name: 'preventOverflow',
-            options: { padding: 8, boundary: 'viewport' },
-          },
-          { name: 'flip', options: { fallbackPlacements: ['left-start', 'bottom-end'] } },
-        ]}
+        modifiers={popperModifiers}
         sx={{ zIndex: 1350 }}
       >
         {({ TransitionProps }) => (
           <Grow
             {...TransitionProps}
             timeout={{ enter: 160, exit: 110 }}
-            style={{
-              transformOrigin:
-                placement === 'bottom-start' ? 'top left' : 'top left',
-            }}
+            style={{ transformOrigin: 'top left' }}
           >
             <div>
               <ClickAwayListener
                 onClickAway={(ev) => {
+                  const target = ev.target;
                   if (
                     anchorRef.current &&
-                    ev.target instanceof Node &&
-                    anchorRef.current.contains(ev.target)
+                    target instanceof Node &&
+                    anchorRef.current.contains(target)
+                  ) {
+                    return;
+                  }
+                  if (
+                    target instanceof Element &&
+                    target.closest(
+                      `[data-nav-menu-popup-ancestors~="${selfToken}"]`,
+                    )
                   ) {
                     return;
                   }
@@ -567,6 +637,7 @@ export const NavMenuPopupSubMenu: React.FC<NavMenuPopupSubMenuProps> = ({
               >
                 <Paper
                   elevation={0}
+                  data-nav-menu-popup-ancestors={popupAncestorsAttr}
                   className={item.popupClassName}
                   onMouseEnter={isHoverMode ? scheduleOpen : undefined}
                   onMouseLeave={isHoverMode ? scheduleClose : undefined}
@@ -605,4 +676,5 @@ export const NavMenuPopupSubMenu: React.FC<NavMenuPopupSubMenuProps> = ({
       </Popper>
     </Box>
   );
-};
+});
+NavMenuPopupSubMenu.displayName = 'NavMenuPopupSubMenu';
