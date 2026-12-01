@@ -5,6 +5,7 @@ import {
   Menu,
   MenuItem,
 } from '@mui/material';
+import { useTheme } from '@mui/material/styles';
 import type { GridActionsCellItemProps, GridRowId } from '../types';
 
 const MORE_VERT_SVG = (
@@ -31,6 +32,7 @@ export function GridActionsCellItem({
   disabled = false,
   color = 'inherit',
 }: GridActionsCellItemProps) {
+  const theme = useTheme();
   if (showInMenu) {
     return (
       <MenuItem
@@ -43,10 +45,10 @@ export function GridActionsCellItem({
           fontSize: '0.8125rem',
           color:
             color === 'error'
-              ? '#D32F2F'
+              ? theme.palette.error.main
               : color === 'primary'
-                ? '#1976D2'
-                : 'rgba(0, 0, 0, 0.87)',
+                ? theme.palette.primary.main
+                : theme.palette.text.primary,
         }}
       >
         {icon && (
@@ -55,10 +57,10 @@ export function GridActionsCellItem({
               minWidth: 30,
               color:
                 color === 'error'
-                  ? '#D32F2F'
+                  ? theme.palette.error.main
                   : color === 'primary'
-                    ? '#1976D2'
-                    : 'rgba(0, 0, 0, 0.54)',
+                    ? theme.palette.primary.main
+                    : theme.palette.text.secondary,
             }}
           >
             {icon}

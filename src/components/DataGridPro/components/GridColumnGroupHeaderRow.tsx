@@ -1,5 +1,6 @@
 import React from 'react';
 import { Box, Tooltip, Typography } from '@mui/material';
+import { useTheme } from '@mui/material/styles';
 import type { GridPinnedColumnsSectionSeparator } from '../types';
 import type { ComputedColumnGroupCell } from '../core/gridCore';
 
@@ -20,6 +21,7 @@ export function GridColumnGroupHeaderRow({
   isScrolledLeft,
   isScrolledRight,
 }: GridColumnGroupHeaderRowProps) {
+  const theme = useTheme();
   const showPinnedBorder =
     pinnedColumnsSectionSeparator === 'border-and-shadow' ||
     pinnedColumnsSectionSeparator === 'border';
@@ -120,7 +122,7 @@ export function GridColumnGroupHeaderRow({
                     fontSize: '0.8125rem',
                     fontWeight: 600,
                     letterSpacing: '0.01em',
-                    color: 'rgba(0, 0, 0, 0.72)',
+                    color: theme.palette.text.secondary,
                   }}
                 >
                   {cell.headerName}

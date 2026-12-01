@@ -1,6 +1,7 @@
 import React from 'react';
 import type { RefObject } from 'react';
 import { Box, Button, Divider, Paper, Typography } from '@mui/material';
+import { useTheme } from '@mui/material/styles';
 import type { GridApiPro, GridStateSnapshot } from './DataGridPro';
 import type { EnterpriseOrder } from '../data/enterpriseOrders';
 
@@ -24,10 +25,14 @@ export function StateInspector({
   recentEvents = [],
   onCommandFeedback,
 }: StateInspectorProps) {
+  const theme = useTheme();
+  const isDark = theme.palette.mode === 'dark';
+  const subtleBg = isDark ? 'rgba(255, 255, 255, 0.04)' : '#F8FAFC';
+
   if (!snapshot) {
     return (
       <Paper variant="outlined" sx={{ p: 4, textAlign: 'center' }}>
-        <Typography sx={{ fontSize: '0.875rem', color: '#64748B' }}>
+        <Typography sx={{ fontSize: '0.875rem', color: 'text.secondary' }}>
           暂未采集到表格状态，请先返回基础演示视图交互表格。
         </Typography>
       </Paper>
@@ -97,10 +102,10 @@ export function StateInspector({
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
       <Box>
-        <Typography sx={{ fontSize: '1.125rem', fontWeight: 600, color: '#0F172A' }}>
+        <Typography sx={{ fontSize: '1.125rem', fontWeight: 600, color: 'text.primary' }}>
           实时 GridState 状态检视与 apiRef 命令台
         </Typography>
-        <Typography sx={{ fontSize: '0.85rem', color: '#475569', mt: 0.5 }}>
+        <Typography sx={{ fontSize: '0.85rem', color: 'text.secondary', mt: 0.5 }}>
           以下状态由 TanStack Table 内部状态树实时映射为与 MUI X DataGrid Pro 同构的声明式模型，可直接通过 apiRef 命令式接口操控并监听 subscribeEvent 事件流。
         </Typography>
       </Box>
@@ -111,8 +116,8 @@ export function StateInspector({
           data-testid="apiref-command-console"
           sx={{
             p: 2,
-            bgcolor: '#FFFFFF',
-            borderColor: '#E2E8F0',
+            bgcolor: 'background.paper',
+            borderColor: 'divider',
             display: 'flex',
             flexDirection: 'column',
             gap: 1.5,
@@ -127,13 +132,13 @@ export function StateInspector({
               gap: 1,
             }}
           >
-            <Typography sx={{ fontSize: '0.875rem', fontWeight: 600, color: '#0F172A' }}>
+            <Typography sx={{ fontSize: '0.875rem', fontWeight: 600, color: 'text.primary' }}>
               apiRef 命令式控制
             </Typography>
             <Typography
               component="code"
               className="font-mono-tabular"
-              sx={{ fontSize: '0.75rem', color: '#1976D2' }}
+              sx={{ fontSize: '0.75rem', color: 'primary.main' }}
             >
               useGridApiRef() · subscribeEvent / publishEvent
             </Typography>
@@ -244,7 +249,7 @@ export function StateInspector({
                   api.setChartsPanelOpen(false);
                 })
               }
-              sx={{ color: '#475569' }}
+              sx={{ color: 'text.secondary' }}
             >
               重置全部状态
             </Button>
@@ -253,11 +258,11 @@ export function StateInspector({
           <Divider />
 
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75 }}>
-            <Typography sx={{ fontSize: '0.78rem', fontWeight: 600, color: '#475569' }}>
+            <Typography sx={{ fontSize: '0.78rem', fontWeight: 600, color: 'text.secondary' }}>
               最近事件流 (subscribeEvent)
             </Typography>
             {recentEvents.length === 0 ? (
-              <Typography sx={{ fontSize: '0.78rem', color: '#94A3B8' }}>
+              <Typography sx={{ fontSize: '0.78rem', color: 'text.disabled' }}>
                 点击上方命令或在表格中操作排序、筛选、勾选行，此处将实时记录触发的事件。
               </Typography>
             ) : (
@@ -277,26 +282,26 @@ export function StateInspector({
                       px: 1,
                       py: 0.45,
                       borderRadius: '4px',
-                      bgcolor: '#F8FAFC',
-                      color: '#334155',
+                      bgcolor: subtleBg,
+                      color: 'text.primary',
                     }}
                   >
                     <Typography
                       component="span"
-                      sx={{ fontSize: '0.72rem', color: '#64748B', flexShrink: 0 }}
+                      sx={{ fontSize: '0.72rem', color: 'text.secondary', flexShrink: 0 }}
                     >
                       {item.timestamp}
                     </Typography>
                     <Typography
                       component="span"
-                      sx={{ fontSize: '0.75rem', fontWeight: 600, color: '#1976D2', flexShrink: 0 }}
+                      sx={{ fontSize: '0.75rem', fontWeight: 600, color: 'primary.main', flexShrink: 0 }}
                     >
                       {item.event}
                     </Typography>
                     <Typography
                       component="span"
                       noWrap
-                      sx={{ fontSize: '0.75rem', color: '#334155', minWidth: 0 }}
+                      sx={{ fontSize: '0.75rem', color: 'text.secondary', minWidth: 0 }}
                     >
                       {item.summary}
                     </Typography>
@@ -321,8 +326,8 @@ export function StateInspector({
             variant="outlined"
             sx={{
               p: 2,
-              bgcolor: '#FFFFFF',
-              borderColor: '#E2E8F0',
+              bgcolor: 'background.paper',
+              borderColor: 'divider',
               display: 'flex',
               flexDirection: 'column',
               gap: 1,
@@ -336,13 +341,13 @@ export function StateInspector({
                 gap: 1,
               }}
             >
-              <Typography sx={{ fontSize: '0.875rem', fontWeight: 600, color: '#0F172A' }}>
+              <Typography sx={{ fontSize: '0.875rem', fontWeight: 600, color: 'text.primary' }}>
                 {section.title}
               </Typography>
               <Typography
                 component="code"
                 className="font-mono-tabular"
-                sx={{ fontSize: '0.75rem', color: '#1976D2' }}
+                sx={{ fontSize: '0.75rem', color: 'primary.main' }}
               >
                 {section.keyName}
               </Typography>
@@ -355,11 +360,11 @@ export function StateInspector({
                 m: 0,
                 p: 1.5,
                 borderRadius: '6px',
-                bgcolor: '#F8FAFC',
-                border: '1px solid #F1F5F9',
+                bgcolor: subtleBg,
+                border: `1px solid ${theme.palette.divider}`,
                 fontSize: '0.75rem',
                 lineHeight: 1.6,
-                color: '#1E293B',
+                color: 'text.primary',
                 overflowX: 'auto',
                 maxHeight: 220,
               }}

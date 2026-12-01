@@ -9,6 +9,7 @@ import {
   Select,
   Typography,
 } from '@mui/material';
+import { alpha, useTheme } from '@mui/material/styles';
 import CloseIcon from '@mui/icons-material/Close';
 import PivotTableChartIcon from '@mui/icons-material/PivotTableChart';
 import RestartAltIcon from '@mui/icons-material/RestartAlt';
@@ -19,6 +20,7 @@ import type {
   GridValidRowModel,
 } from '../types';
 import { AGGREGATION_FUNCTION_LABELS } from '../core/gridCore';
+import { buildDataGridPalette } from '../gridStaticStyles';
 
 interface GridPivotPanelProps<R extends GridValidRowModel> {
   columns: GridColDef<R>[];
@@ -47,6 +49,9 @@ export function GridPivotPanel<R extends GridValidRowModel>({
   onClose,
   embedded = false,
 }: GridPivotPanelProps<R>) {
+  const theme = useTheme();
+  const palette = buildDataGridPalette(theme);
+  const colDimAccent = palette.isDark ? '#2DD4BF' : '#0F766E';
   const usableCols = columns.filter((c) => c.type !== 'actions');
   const colMap = new Map(usableCols.map((c) => [c.field, c]));
 
@@ -141,7 +146,7 @@ export function GridPivotPanel<R extends GridValidRowModel>({
         borderLeft: embedded
           ? 'none'
           : '1px solid var(--DataGrid-rowBorderColor, #E0E0E0)',
-        bgcolor: '#FAFAFA',
+        bgcolor: palette.surfaceSubtle,
         display: 'flex',
         flexDirection: 'column',
         height: '100%',
@@ -157,15 +162,15 @@ export function GridPivotPanel<R extends GridValidRowModel>({
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            bgcolor: '#FFFFFF',
-            borderBottom: '1px solid #E0E0E0',
+            bgcolor: palette.bg,
+            borderBottom: `1px solid ${palette.border}`,
             flexShrink: 0,
           }}
         >
           <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75 }}>
-            <PivotTableChartIcon sx={{ fontSize: 18, color: '#1976D2' }} />
+            <PivotTableChartIcon sx={{ fontSize: 18, color: palette.primary }} />
             <Typography
-              sx={{ fontSize: '0.875rem', fontWeight: 600, color: '#0F172A' }}
+              sx={{ fontSize: '0.875rem', fontWeight: 600, color: palette.textPrimary }}
             >
               透视表配置
             </Typography>
@@ -174,7 +179,7 @@ export function GridPivotPanel<R extends GridValidRowModel>({
             size="small"
             aria-label="收起透视表配置面板"
             onClick={onClose}
-            sx={{ p: 0.4, color: 'rgba(0, 0, 0, 0.54)' }}
+            sx={{ p: 0.4, color: palette.actionIcon }}
           >
             <CloseIcon sx={{ fontSize: 17 }} />
           </IconButton>
@@ -198,7 +203,7 @@ export function GridPivotPanel<R extends GridValidRowModel>({
             sx={{
               fontSize: '0.75rem',
               fontWeight: 600,
-              color: '#475569',
+              color: palette.textSecondary,
               letterSpacing: '0.02em',
             }}
           >
@@ -209,8 +214,8 @@ export function GridPivotPanel<R extends GridValidRowModel>({
               p: 1,
               minHeight: 42,
               borderRadius: '4px',
-              bgcolor: '#FFFFFF',
-              border: '1px solid #E2E8F0',
+              bgcolor: palette.bg,
+              border: `1px solid ${palette.border}`,
               display: 'flex',
               flexWrap: 'wrap',
               gap: 0.65,
@@ -218,7 +223,7 @@ export function GridPivotPanel<R extends GridValidRowModel>({
             }}
           >
             {pivotModel.rows.length === 0 ? (
-              <Typography sx={{ fontSize: '0.75rem', color: '#94A3B8' }}>
+              <Typography sx={{ fontSize: '0.75rem', color: palette.textDisabled }}>
                 全部数据汇总为单行
               </Typography>
             ) : (
@@ -237,9 +242,9 @@ export function GridPivotPanel<R extends GridValidRowModel>({
                       borderRadius: '4px',
                       fontSize: '0.78rem',
                       fontWeight: 500,
-                      color: '#1976D2',
-                      bgcolor: 'rgba(25, 118, 210, 0.06)',
-                      borderColor: 'rgba(25, 118, 210, 0.32)',
+                      color: palette.primary,
+                      bgcolor: palette.primarySoftBg,
+                      borderColor: palette.primaryBorder,
                     }}
                   />
                 );
@@ -256,7 +261,7 @@ export function GridPivotPanel<R extends GridValidRowModel>({
               sx={{
                 height: 30,
                 fontSize: '0.78rem',
-                bgcolor: '#FFFFFF',
+                bgcolor: palette.bg,
               }}
             >
               <MenuItem value="" disabled sx={{ fontSize: '0.78rem' }}>
@@ -283,7 +288,7 @@ export function GridPivotPanel<R extends GridValidRowModel>({
             sx={{
               fontSize: '0.75rem',
               fontWeight: 600,
-              color: '#475569',
+              color: palette.textSecondary,
               letterSpacing: '0.02em',
             }}
           >
@@ -294,8 +299,8 @@ export function GridPivotPanel<R extends GridValidRowModel>({
               p: 1,
               minHeight: 42,
               borderRadius: '4px',
-              bgcolor: '#FFFFFF',
-              border: '1px solid #E2E8F0',
+              bgcolor: palette.bg,
+              border: `1px solid ${palette.border}`,
               display: 'flex',
               flexWrap: 'wrap',
               gap: 0.65,
@@ -303,7 +308,7 @@ export function GridPivotPanel<R extends GridValidRowModel>({
             }}
           >
             {pivotModel.columns.length === 0 ? (
-              <Typography sx={{ fontSize: '0.75rem', color: '#94A3B8' }}>
+              <Typography sx={{ fontSize: '0.75rem', color: palette.textDisabled }}>
                 未拆分列透视维度
               </Typography>
             ) : (
@@ -322,9 +327,9 @@ export function GridPivotPanel<R extends GridValidRowModel>({
                       borderRadius: '4px',
                       fontSize: '0.78rem',
                       fontWeight: 500,
-                      color: '#0F766E',
-                      bgcolor: 'rgba(15, 118, 110, 0.06)',
-                      borderColor: 'rgba(15, 118, 110, 0.32)',
+                      color: colDimAccent,
+                      bgcolor: alpha(colDimAccent, palette.isDark ? 0.16 : 0.08),
+                      borderColor: alpha(colDimAccent, palette.isDark ? 0.42 : 0.32),
                     }}
                   />
                 );
@@ -341,7 +346,7 @@ export function GridPivotPanel<R extends GridValidRowModel>({
               sx={{
                 height: 30,
                 fontSize: '0.78rem',
-                bgcolor: '#FFFFFF',
+                bgcolor: palette.bg,
               }}
             >
               <MenuItem value="" disabled sx={{ fontSize: '0.78rem' }}>
@@ -368,7 +373,7 @@ export function GridPivotPanel<R extends GridValidRowModel>({
             sx={{
               fontSize: '0.75rem',
               fontWeight: 600,
-              color: '#475569',
+              color: palette.textSecondary,
               letterSpacing: '0.02em',
             }}
           >
@@ -390,8 +395,8 @@ export function GridPivotPanel<R extends GridValidRowModel>({
                     px: 1,
                     py: 0.65,
                     borderRadius: '4px',
-                    bgcolor: '#FFFFFF',
-                    border: '1px solid #E2E8F0',
+                    bgcolor: palette.bg,
+                    border: `1px solid ${palette.border}`,
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'space-between',
@@ -403,7 +408,7 @@ export function GridPivotPanel<R extends GridValidRowModel>({
                     sx={{
                       fontSize: '0.8rem',
                       fontWeight: 500,
-                      color: '#0F172A',
+                      color: palette.textPrimary,
                       flex: 1,
                       minWidth: 0,
                     }}
@@ -442,7 +447,7 @@ export function GridPivotPanel<R extends GridValidRowModel>({
                     aria-label={`移除指标 ${label}`}
                     onClick={() => handleRemoveValueField(valSpec.field)}
                     disabled={pivotModel.values.length <= 1}
-                    sx={{ p: 0.25, color: 'rgba(0, 0, 0, 0.45)' }}
+                    sx={{ p: 0.25, color: palette.actionIcon }}
                   >
                     <CloseIcon sx={{ fontSize: 15 }} />
                   </IconButton>
@@ -460,7 +465,7 @@ export function GridPivotPanel<R extends GridValidRowModel>({
               sx={{
                 height: 30,
                 fontSize: '0.78rem',
-                bgcolor: '#FFFFFF',
+                bgcolor: palette.bg,
               }}
             >
               <MenuItem value="" disabled sx={{ fontSize: '0.78rem' }}>
@@ -486,8 +491,8 @@ export function GridPivotPanel<R extends GridValidRowModel>({
           sx={{
             px: 1.5,
             py: 1,
-            borderTop: '1px solid #E0E0E0',
-            bgcolor: '#FFFFFF',
+            borderTop: `1px solid ${palette.border}`,
+            bgcolor: palette.bg,
             flexShrink: 0,
           }}
         >
@@ -499,8 +504,8 @@ export function GridPivotPanel<R extends GridValidRowModel>({
             onClick={onResetPivotModel}
             sx={{
               fontSize: '0.78rem',
-              color: '#475569',
-              borderColor: '#CBD5E1',
+              color: palette.textSecondary,
+              borderColor: palette.border,
             }}
           >
             恢复默认透视配置

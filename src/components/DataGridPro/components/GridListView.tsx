@@ -1,5 +1,6 @@
 import React from 'react';
 import { Box, Checkbox, Typography } from '@mui/material';
+import { useTheme } from '@mui/material/styles';
 import type { Row } from '@tanstack/react-table';
 import type {
   GridColDef,
@@ -9,6 +10,7 @@ import type {
 } from '../types';
 import type { DataGridFeatures } from '../core/useDataGridPro';
 import { formatCellValue, resolveCellValue } from '../core/gridCore';
+import { buildDataGridPalette } from '../gridStaticStyles';
 
 interface GridListViewProps<R extends GridValidRowModel> {
   rows: Row<DataGridFeatures, R>[];
@@ -42,6 +44,8 @@ export function GridListView<R extends GridValidRowModel>({
   someSelected,
   onToggleAll,
 }: GridListViewProps<R>) {
+  const theme = useTheme();
+  const palette = buildDataGridPalette(theme);
   const dataColumns = columns.filter((c) => c.type !== 'actions');
   const fallbackColDef: GridColDef<R> = dataColumns[0] ?? {
     field: listViewColumn?.field ?? 'listView',
@@ -62,7 +66,7 @@ export function GridListView<R extends GridValidRowModel>({
             display: 'flex',
             alignItems: 'center',
             gap: 1,
-            bgcolor: '#FAFAFA',
+            bgcolor: palette.surfaceSubtle,
             borderBottom: '1px solid var(--DataGrid-rowBorderColor, #E0E0E0)',
           }}
         >
@@ -75,7 +79,7 @@ export function GridListView<R extends GridValidRowModel>({
             sx={{ p: 0.4 }}
           />
           <Typography
-            sx={{ fontSize: '0.8125rem', fontWeight: 500, color: '#475569' }}
+            sx={{ fontSize: '0.8125rem', fontWeight: 500, color: palette.textSecondary }}
           >
             全选当前页（{rows.length} 项）
           </Typography>
@@ -116,14 +120,14 @@ export function GridListView<R extends GridValidRowModel>({
               display: 'flex',
               alignItems: 'center',
               gap: 1.5,
-              bgcolor: isSelected ? '#EDF4FC' : '#FFFFFF',
+              bgcolor: isSelected ? palette.rowSelectedBg : palette.rowBg,
               borderBottom: '1px solid var(--DataGrid-rowBorderColor, #E0E0E0)',
               cursor:
                 (checkboxSelection && !disableRowSelectionOnClick) || onRowClick
                   ? 'pointer'
                   : 'default',
               '&:hover': {
-                bgcolor: isSelected ? '#E3EFFB' : '#F8FAFC',
+                bgcolor: isSelected ? palette.rowSelectedHoverBg : palette.rowHoverBg,
               },
             }}
           >
@@ -166,13 +170,13 @@ export function GridListView<R extends GridValidRowModel>({
                       sx={{
                         fontSize: '0.875rem',
                         fontWeight: 600,
-                        color: '#0F172A',
+                        color: palette.textPrimary,
                       }}
                     >
                       {formattedPrimary || String(rowId)}
                     </Typography>
                     {dataColumns[1] && (
-                      <Typography sx={{ fontSize: '0.8rem', color: '#64748B' }}>
+                      <Typography sx={{ fontSize: '0.8rem', color: palette.textSecondary }}>
                         {formatCellValue(
                           resolveCellValue(row.original, dataColumns[1]),
                           row.original,
@@ -187,7 +191,7 @@ export function GridListView<R extends GridValidRowModel>({
                       sx={{
                         fontSize: '0.84rem',
                         fontWeight: 600,
-                        color: '#1E293B',
+                        color: palette.textPrimary,
                       }}
                     >
                       {formatCellValue(

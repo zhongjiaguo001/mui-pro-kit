@@ -1,5 +1,6 @@
 import React from 'react';
 import { Box, Typography } from '@mui/material';
+import { alpha, useTheme } from '@mui/material/styles';
 import type { Column } from '@tanstack/react-table';
 import type {
   GridAggregationModel,
@@ -20,6 +21,7 @@ import {
   type DensityMetrics,
   type PinnedColumnLayout,
 } from '../core/gridCore';
+import { buildDataGridPalette } from '../gridStaticStyles';
 
 interface GridAggregationFooterRowProps<R extends GridValidRowModel> {
   rows: R[];
@@ -48,6 +50,8 @@ export function GridAggregationFooterRow<R extends GridValidRowModel>({
   isScrolledRight,
   showVerticalShadow,
 }: GridAggregationFooterRowProps<R>) {
+  const theme = useTheme();
+  const palette = buildDataGridPalette(theme);
   const activeEntries = Object.entries(aggregationModel);
   if (activeEntries.length === 0) return null;
 
@@ -66,7 +70,7 @@ export function GridAggregationFooterRow<R extends GridValidRowModel>({
       c.id !== GRID_DETAIL_PANEL_TOGGLE_FIELD,
   )?.id;
 
-  const rowBg = '#F4F7FB';
+  const rowBg = palette.aggregationBg;
 
   return (
     <Box
@@ -95,7 +99,7 @@ export function GridAggregationFooterRow<R extends GridValidRowModel>({
           width: '100%',
           height: Math.max(densityMetrics.rowHeight, 48),
           bgcolor: rowBg,
-          borderTop: '2px solid rgba(25, 118, 210, 0.28)',
+          borderTop: `2px solid ${alpha(palette.primary, palette.isDark ? 0.42 : 0.28)}`,
           borderBottom: '1px solid var(--DataGrid-rowBorderColor, #E0E0E0)',
           boxSizing: 'border-box',
         }}
@@ -162,7 +166,7 @@ export function GridAggregationFooterRow<R extends GridValidRowModel>({
                   sx={{
                     fontSize: '0.675rem',
                     fontWeight: 600,
-                    color: '#1976D2',
+                    color: palette.primary,
                     letterSpacing: '0.02em',
                     lineHeight: 1.15,
                   }}
@@ -176,7 +180,7 @@ export function GridAggregationFooterRow<R extends GridValidRowModel>({
                   sx={{
                     fontSize: `${densityMetrics.fontSize}px`,
                     fontWeight: 700,
-                    color: '#0F172A',
+                    color: palette.textPrimary,
                     lineHeight: 1.3,
                   }}
                 >
@@ -192,7 +196,7 @@ export function GridAggregationFooterRow<R extends GridValidRowModel>({
                 sx={{
                   fontSize: '0.8125rem',
                   fontWeight: 600,
-                  color: '#334155',
+                  color: palette.textSecondary,
                 }}
               >
                 聚合汇总

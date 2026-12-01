@@ -10,6 +10,7 @@ import {
   Tooltip,
   Typography,
 } from '@mui/material';
+import { useTheme } from '@mui/material/styles';
 import BarChartIcon from '@mui/icons-material/BarChart';
 import ShowChartIcon from '@mui/icons-material/ShowChart';
 import AreaChartIcon from '@mui/icons-material/AreaChart';
@@ -30,6 +31,7 @@ import {
   getChartEligibleFields,
   type ChartDatum,
 } from '../core/chartEngine';
+import { buildDataGridPalette } from '../gridStaticStyles';
 
 interface GridChartsPanelProps<R extends GridValidRowModel> {
   rows: R[];
@@ -115,6 +117,8 @@ export function GridChartsPanel<R extends GridValidRowModel>({
   onClearCrossFilter,
   onClose,
 }: GridChartsPanelProps<R>) {
+  const theme = useTheme();
+  const palette = buildDataGridPalette(theme);
   const [hoveredKey, setHoveredKey] = useState<string | null>(null);
 
   const { dimensionColumns, valueColumns } = useMemo(
@@ -193,8 +197,8 @@ export function GridChartsPanel<R extends GridValidRowModel>({
         width: 392,
         minWidth: 392,
         maxWidth: 392,
-        borderLeft: '1px solid #E0E0E0',
-        bgcolor: '#FAFAFA',
+        borderLeft: `1px solid ${palette.border}`,
+        bgcolor: palette.surfaceSubtle,
         display: 'flex',
         flexDirection: 'column',
         height: '100%',
@@ -209,15 +213,15 @@ export function GridChartsPanel<R extends GridValidRowModel>({
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          bgcolor: '#FFFFFF',
-          borderBottom: '1px solid #E0E0E0',
+          bgcolor: palette.bg,
+          borderBottom: `1px solid ${palette.border}`,
           flexShrink: 0,
         }}
       >
         <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75 }}>
-          <BarChartIcon sx={{ fontSize: 18, color: '#1976D2' }} />
+          <BarChartIcon sx={{ fontSize: 18, color: palette.primary }} />
           <Typography
-            sx={{ fontSize: '0.875rem', fontWeight: 600, color: '#0F172A' }}
+            sx={{ fontSize: '0.875rem', fontWeight: 600, color: palette.textPrimary }}
           >
             图表分析联动
           </Typography>
@@ -226,7 +230,7 @@ export function GridChartsPanel<R extends GridValidRowModel>({
           size="small"
           aria-label="收起图表分析面板"
           onClick={onClose}
-          sx={{ p: 0.4, color: 'rgba(0, 0, 0, 0.54)' }}
+          sx={{ p: 0.4, color: palette.actionIcon }}
         >
           <CloseIcon sx={{ fontSize: 17 }} />
         </IconButton>
@@ -252,7 +256,7 @@ export function GridChartsPanel<R extends GridValidRowModel>({
             gridTemplateColumns: 'repeat(4, 1fr)',
             gap: 0.5,
             p: 0.4,
-            bgcolor: '#EEF2F6',
+            bgcolor: palette.surfaceMuted,
             borderRadius: '4px',
           }}
         >
@@ -280,13 +284,17 @@ export function GridChartsPanel<R extends GridValidRowModel>({
                   fontFamily: 'inherit',
                   fontSize: '0.76rem',
                   fontWeight: active ? 600 : 500,
-                  color: active ? '#1976D2' : '#475569',
-                  bgcolor: active ? '#FFFFFF' : 'transparent',
-                  boxShadow: active ? '0 1px 2px rgba(15, 23, 42, 0.08)' : 'none',
+                  color: active ? palette.primary : palette.textSecondary,
+                  bgcolor: active ? palette.bg : 'transparent',
+                  boxShadow: active
+                    ? palette.isDark
+                      ? '0 1px 2px rgba(0, 0, 0, 0.45)'
+                      : '0 1px 2px rgba(15, 23, 42, 0.08)'
+                    : 'none',
                   whiteSpace: 'nowrap',
                   transition: 'background-color 140ms ease, color 140ms ease',
                   '&:hover': {
-                    color: active ? '#1976D2' : '#0F172A',
+                    color: active ? palette.primary : palette.textPrimary,
                   },
                 }}
               >
@@ -320,7 +328,7 @@ export function GridChartsPanel<R extends GridValidRowModel>({
                 })
               }
               sx={{
-                bgcolor: '#FFFFFF',
+                bgcolor: palette.bg,
                 fontSize: '0.78rem',
                 height: 34,
               }}
@@ -352,7 +360,7 @@ export function GridChartsPanel<R extends GridValidRowModel>({
                 })
               }
               sx={{
-                bgcolor: '#FFFFFF',
+                bgcolor: palette.bg,
                 fontSize: '0.78rem',
                 height: 34,
               }}
@@ -384,7 +392,7 @@ export function GridChartsPanel<R extends GridValidRowModel>({
                 })
               }
               sx={{
-                bgcolor: '#FFFFFF',
+                bgcolor: palette.bg,
                 fontSize: '0.78rem',
                 height: 34,
               }}
@@ -401,8 +409,8 @@ export function GridChartsPanel<R extends GridValidRowModel>({
         {/* Chart Canvas Surface */}
         <Box
           sx={{
-            bgcolor: '#FFFFFF',
-            border: '1px solid #E2E8F0',
+            bgcolor: palette.bg,
+            border: `1px solid ${palette.border}`,
             borderRadius: '4px',
             p: 1.25,
             display: 'flex',
@@ -425,7 +433,7 @@ export function GridChartsPanel<R extends GridValidRowModel>({
               sx={{
                 fontSize: '0.78rem',
                 fontWeight: 600,
-                color: '#0F172A',
+                color: palette.textPrimary,
                 whiteSpace: 'nowrap',
                 overflow: 'hidden',
                 textOverflow: 'ellipsis',
@@ -438,7 +446,7 @@ export function GridChartsPanel<R extends GridValidRowModel>({
               className="font-mono-tabular"
               sx={{
                 fontSize: '0.74rem',
-                color: hoveredItem ? '#1976D2' : '#64748B',
+                color: hoveredItem ? palette.primary : palette.textSecondary,
                 fontWeight: hoveredItem ? 600 : 400,
                 whiteSpace: 'nowrap',
                 flexShrink: 0,
@@ -457,7 +465,7 @@ export function GridChartsPanel<R extends GridValidRowModel>({
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                color: '#94A3B8',
+                color: palette.textDisabled,
                 fontSize: '0.8125rem',
               }}
             >
@@ -499,7 +507,7 @@ export function GridChartsPanel<R extends GridValidRowModel>({
                         fillOpacity={
                           activeCrossFilterValue && !isActive ? 0.35 : 0.92
                         }
-                        stroke="#FFFFFF"
+                        stroke={palette.bg}
                         strokeWidth={1.5}
                         data-chart-datum={d.key}
                         style={{ cursor: 'pointer', transition: 'fill-opacity 140ms ease' }}
@@ -516,7 +524,7 @@ export function GridChartsPanel<R extends GridValidRowModel>({
                   x={84}
                   y={80}
                   textAnchor="middle"
-                  style={{ fontSize: 11, fill: '#64748B' }}
+                  style={{ fontSize: 11, fill: palette.textSecondary }}
                 >
                   {hoveredItem ? hoveredItem.label.slice(0, 6) : '总分类'}
                 </text>
@@ -525,7 +533,7 @@ export function GridChartsPanel<R extends GridValidRowModel>({
                   y={98}
                   textAnchor="middle"
                   className="font-mono-tabular"
-                  style={{ fontSize: 13, fontWeight: 700, fill: '#0F172A' }}
+                  style={{ fontSize: 13, fontWeight: 700, fill: palette.textPrimary }}
                 >
                   {hoveredItem
                     ? `${Math.round(hoveredItem.share * 100)}%`
@@ -568,9 +576,9 @@ export function GridChartsPanel<R extends GridValidRowModel>({
                         cursor: 'pointer',
                         fontFamily: 'inherit',
                         bgcolor: isActive
-                          ? 'rgba(25, 118, 210, 0.1)'
+                          ? palette.primarySoftBg
                           : hoveredKey === d.key
-                            ? '#F1F5F9'
+                            ? theme.palette.action.hover
                             : 'transparent',
                         textAlign: 'left',
                       }}
@@ -594,7 +602,7 @@ export function GridChartsPanel<R extends GridValidRowModel>({
                         />
                         <Typography
                           noWrap
-                          sx={{ fontSize: '0.75rem', color: '#334155' }}
+                          sx={{ fontSize: '0.75rem', color: palette.textSecondary }}
                         >
                           {d.label}
                         </Typography>
@@ -603,7 +611,7 @@ export function GridChartsPanel<R extends GridValidRowModel>({
                         className="font-mono-tabular"
                         sx={{
                           fontSize: '0.73rem',
-                          color: '#0F172A',
+                          color: palette.textPrimary,
                           fontWeight: 500,
                           flexShrink: 0,
                         }}
@@ -640,7 +648,7 @@ export function GridChartsPanel<R extends GridValidRowModel>({
                       x2={margin.left + plotW}
                       y1={y}
                       y2={y}
-                      stroke={idx === 0 ? '#CBD5E1' : '#F1F5F9'}
+                      stroke={idx === 0 ? palette.borderStrong : palette.border}
                       strokeWidth={1}
                     />
                     <text
@@ -648,7 +656,7 @@ export function GridChartsPanel<R extends GridValidRowModel>({
                       y={y + 3.5}
                       textAnchor="end"
                       className="font-mono-tabular"
-                      style={{ fontSize: 10, fill: '#64748B' }}
+                      style={{ fontSize: 10, fill: palette.textSecondary }}
                     >
                       {formatCompactAxisValue(tick, valColDef, chartModel.aggFunc)}
                     </text>
@@ -686,10 +694,10 @@ export function GridChartsPanel<R extends GridValidRowModel>({
                         rx={2}
                         fill={
                           isActive
-                            ? '#0D47A1'
+                            ? palette.primaryDark
                             : isHovered
-                              ? '#1565C0'
-                              : '#1976D2'
+                              ? palette.primaryDark
+                              : palette.primary
                         }
                         fillOpacity={
                           activeCrossFilterValue && !isActive ? 0.35 : 0.92
@@ -703,7 +711,7 @@ export function GridChartsPanel<R extends GridValidRowModel>({
                         textAnchor="middle"
                         style={{
                           fontSize: 10.5,
-                          fill: isActive ? '#1976D2' : '#475569',
+                          fill: isActive ? palette.primary : palette.textSecondary,
                           fontWeight: isActive ? 600 : 400,
                         }}
                       >
@@ -742,15 +750,15 @@ export function GridChartsPanel<R extends GridValidRowModel>({
                       {chartModel.chartType === 'area' && areaPath && (
                         <path
                           d={areaPath}
-                          fill="#1976D2"
-                          fillOpacity={0.14}
+                          fill={palette.primary}
+                          fillOpacity={palette.isDark ? 0.22 : 0.14}
                         />
                       )}
                       {linePath && (
                         <path
                           d={linePath}
                           fill="none"
-                          stroke="#1976D2"
+                          stroke={palette.primary}
                           strokeWidth={2}
                           strokeLinejoin="round"
                           strokeLinecap="round"
@@ -774,8 +782,8 @@ export function GridChartsPanel<R extends GridValidRowModel>({
                               cx={p.x}
                               cy={p.y}
                               r={isHovered || isActive ? 5.5 : 4}
-                              fill={isActive ? '#0D47A1' : '#FFFFFF'}
-                              stroke="#1976D2"
+                              fill={isActive ? palette.primary : palette.bg}
+                              stroke={palette.primary}
                               strokeWidth={2}
                             >
                               <title>{`${p.label}: ${p.formattedValue}`}</title>
@@ -786,7 +794,7 @@ export function GridChartsPanel<R extends GridValidRowModel>({
                               textAnchor="middle"
                               style={{
                                 fontSize: 10.5,
-                                fill: isActive ? '#1976D2' : '#475569',
+                                fill: isActive ? palette.primary : palette.textSecondary,
                                 fontWeight: isActive ? 600 : 400,
                               }}
                             >
@@ -814,7 +822,7 @@ export function GridChartsPanel<R extends GridValidRowModel>({
             px: 0.25,
           }}
         >
-          <Typography sx={{ fontSize: '0.75rem', color: '#64748B' }}>
+          <Typography sx={{ fontSize: '0.75rem', color: palette.textSecondary }}>
             {activeCrossFilterLabel
               ? `已联动筛选「${chartResult.dimensionHeader} = ${activeCrossFilterLabel}」`
               : '点击图表柱体或扇区可直接联动筛选表格'}
@@ -844,8 +852,8 @@ export function GridChartsPanel<R extends GridValidRowModel>({
         {displayedData.length > 0 && (
           <Box
             sx={{
-              bgcolor: '#FFFFFF',
-              border: '1px solid #E2E8F0',
+              bgcolor: palette.bg,
+              border: `1px solid ${palette.border}`,
               borderRadius: '4px',
               overflow: 'hidden',
               flexShrink: 0,
@@ -855,16 +863,16 @@ export function GridChartsPanel<R extends GridValidRowModel>({
               sx={{
                 px: 1.25,
                 py: 0.75,
-                bgcolor: '#F8FAFC',
-                borderBottom: '1px solid #E2E8F0',
+                bgcolor: palette.surfaceSubtle,
+                borderBottom: `1px solid ${palette.border}`,
                 display: 'flex',
                 justifyContent: 'space-between',
               }}
             >
-              <Typography sx={{ fontSize: '0.74rem', fontWeight: 600, color: '#475569' }}>
+              <Typography sx={{ fontSize: '0.74rem', fontWeight: 600, color: palette.textSecondary }}>
                 {chartResult.dimensionHeader}明细
               </Typography>
-              <Typography sx={{ fontSize: '0.74rem', fontWeight: 600, color: '#475569' }}>
+              <Typography sx={{ fontSize: '0.74rem', fontWeight: 600, color: palette.textSecondary }}>
                 {chartResult.valueHeader}（{AGGREGATION_FUNCTION_LABELS[chartResult.aggFunc]}）
               </Typography>
             </Box>
@@ -888,12 +896,12 @@ export function GridChartsPanel<R extends GridValidRowModel>({
                     alignItems: 'center',
                     justifyContent: 'space-between',
                     border: 'none',
-                    borderBottom: '1px solid #F1F5F9',
+                    borderBottom: `1px solid ${palette.border}`,
                     bgcolor: isActive
-                      ? 'rgba(25, 118, 210, 0.08)'
+                      ? palette.primarySoftBg
                       : hoveredKey === d.key
-                        ? '#F8FAFC'
-                        : '#FFFFFF',
+                        ? theme.palette.action.hover
+                        : palette.bg,
                     cursor: 'pointer',
                     fontFamily: 'inherit',
                     '&:last-child': { borderBottom: 'none' },
@@ -903,7 +911,7 @@ export function GridChartsPanel<R extends GridValidRowModel>({
                     noWrap
                     sx={{
                       fontSize: '0.78rem',
-                      color: isActive ? '#1976D2' : '#334155',
+                      color: isActive ? palette.primary : palette.textSecondary,
                       fontWeight: isActive ? 600 : 400,
                     }}
                   >
@@ -913,7 +921,7 @@ export function GridChartsPanel<R extends GridValidRowModel>({
                     className="font-mono-tabular"
                     sx={{
                       fontSize: '0.78rem',
-                      color: '#0F172A',
+                      color: palette.textPrimary,
                       fontWeight: 500,
                       ml: 1,
                       flexShrink: 0,

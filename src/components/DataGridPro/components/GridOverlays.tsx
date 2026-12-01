@@ -1,5 +1,6 @@
 import React from 'react';
 import { Box, Button, LinearProgress, Skeleton, Typography } from '@mui/material';
+import { useTheme } from '@mui/material/styles';
 import InboxOutlinedIcon from '@mui/icons-material/InboxOutlined';
 import SearchOffIcon from '@mui/icons-material/SearchOff';
 import type { DensityMetrics } from '../core/gridCore';
@@ -7,6 +8,7 @@ import {
   GRID_ZH_CN_LOCALE_TEXT,
   type GridLocaleText,
 } from '../core/localeText';
+import { buildDataGridPalette } from '../gridStaticStyles';
 
 interface GridLoadingOverlayProps {
   densityMetrics: DensityMetrics;
@@ -21,6 +23,9 @@ export function GridLoadingOverlay({
   rowCount = 9,
   localeText = GRID_ZH_CN_LOCALE_TEXT,
 }: GridLoadingOverlayProps) {
+  const theme = useTheme();
+  const palette = buildDataGridPalette(theme);
+
   return (
     <Box
       role="status"
@@ -29,7 +34,7 @@ export function GridLoadingOverlay({
       sx={{
         position: 'absolute',
         inset: 0,
-        bgcolor: 'rgba(255, 255, 255, 0.94)',
+        bgcolor: palette.overlayBg,
         zIndex: 6,
         display: 'flex',
         flexDirection: 'column',
@@ -61,7 +66,7 @@ export function GridLoadingOverlay({
                   variant="text"
                   height={20}
                   width={`${48 + ((rowIdx * 17 + colIdx * 23) % 38)}%`}
-                  sx={{ bgcolor: 'rgba(0, 0, 0, 0.08)' }}
+                  sx={{ bgcolor: palette.skeletonBg }}
                 />
               </Box>
             ))}
@@ -88,6 +93,9 @@ export function GridEmptyOverlay({
   emptyStateAction,
   localeText = GRID_ZH_CN_LOCALE_TEXT,
 }: GridEmptyOverlayProps) {
+  const theme = useTheme();
+  const palette = buildDataGridPalette(theme);
+
   return (
     <Box
       className="MuiDataGrid-overlay"
@@ -104,14 +112,14 @@ export function GridEmptyOverlay({
     >
       {hasActiveFilter ? (
         <>
-          <SearchOffIcon sx={{ fontSize: 38, color: 'rgba(0, 0, 0, 0.38)' }} />
+          <SearchOffIcon sx={{ fontSize: 38, color: palette.textDisabled }} />
           <Typography
-            sx={{ fontSize: '0.9375rem', fontWeight: 500, color: 'rgba(0, 0, 0, 0.87)' }}
+            sx={{ fontSize: '0.9375rem', fontWeight: 500, color: palette.textPrimary }}
           >
             {localeText.noResultsOverlayLabel}
           </Typography>
           <Typography
-            sx={{ fontSize: '0.875rem', color: 'rgba(0, 0, 0, 0.6)', maxWidth: 360 }}
+            sx={{ fontSize: '0.875rem', color: palette.textSecondary, maxWidth: 360 }}
           >
             {localeText.noResultsOverlayDescription}
           </Typography>
@@ -127,14 +135,14 @@ export function GridEmptyOverlay({
         </>
       ) : (
         <>
-          <InboxOutlinedIcon sx={{ fontSize: 38, color: 'rgba(0, 0, 0, 0.38)' }} />
+          <InboxOutlinedIcon sx={{ fontSize: 38, color: palette.textDisabled }} />
           <Typography
-            sx={{ fontSize: '0.9375rem', fontWeight: 500, color: 'rgba(0, 0, 0, 0.87)' }}
+            sx={{ fontSize: '0.9375rem', fontWeight: 500, color: palette.textPrimary }}
           >
             {localeText.noRowsLabel}
           </Typography>
           <Typography
-            sx={{ fontSize: '0.875rem', color: 'rgba(0, 0, 0, 0.6)', maxWidth: 360 }}
+            sx={{ fontSize: '0.875rem', color: palette.textSecondary, maxWidth: 360 }}
           >
             {localeText.noRowsDescription}
           </Typography>

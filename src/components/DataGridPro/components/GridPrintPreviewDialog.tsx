@@ -16,6 +16,7 @@ import {
   TableRow,
   Typography,
 } from '@mui/material';
+import { useTheme } from '@mui/material/styles';
 import CloseIcon from '@mui/icons-material/Close';
 import PrintOutlinedIcon from '@mui/icons-material/PrintOutlined';
 import type {
@@ -30,6 +31,7 @@ import {
   formatCellValue,
   resolveCellValue,
 } from '../core/gridCore';
+import { buildDataGridPalette } from '../gridStaticStyles';
 
 interface GridPrintPreviewDialogProps<R extends GridValidRowModel> {
   open: boolean;
@@ -50,6 +52,8 @@ export function GridPrintPreviewDialog<R extends GridValidRowModel>({
   columns,
   aggregationModel,
 }: GridPrintPreviewDialogProps<R>) {
+  const theme = useTheme();
+  const palette = buildDataGridPalette(theme);
   const [selectedOnly, setSelectedOnly] = useState(false);
   const [showSummary, setShowSummary] = useState(true);
 
@@ -93,17 +97,17 @@ export function GridPrintPreviewDialog<R extends GridValidRowModel>({
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          borderBottom: '1px solid #E0E0E0',
+          borderBottom: `1px solid ${palette.border}`,
         }}
       >
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-          <PrintOutlinedIcon sx={{ fontSize: 20, color: '#1976D2' }} />
-          <Typography sx={{ fontSize: '1rem', fontWeight: 600, color: '#0F172A' }}>
+          <PrintOutlinedIcon sx={{ fontSize: 20, color: palette.primary }} />
+          <Typography sx={{ fontSize: '1rem', fontWeight: 600, color: palette.textPrimary }}>
             {title}
           </Typography>
           <Typography
             className="font-mono-tabular"
-            sx={{ fontSize: '0.8rem', color: '#64748B', ml: 1 }}
+            sx={{ fontSize: '0.8rem', color: palette.textSecondary, ml: 1 }}
           >
             共 {printableRows.length} 行 · {printableColumns.length} 列
           </Typography>
@@ -118,8 +122,8 @@ export function GridPrintPreviewDialog<R extends GridValidRowModel>({
         sx={{
           px: 2.5,
           py: 1,
-          bgcolor: '#F8FAFC',
-          borderBottom: '1px solid #E2E8F0',
+          bgcolor: palette.surfaceSubtle,
+          borderBottom: `1px solid ${palette.border}`,
           display: 'flex',
           alignItems: 'center',
           gap: 2.5,
@@ -161,7 +165,7 @@ export function GridPrintPreviewDialog<R extends GridValidRowModel>({
       <DialogContent
         sx={{
           p: 2.5,
-          bgcolor: '#F1F5F9',
+          bgcolor: palette.surfaceMuted,
           maxHeight: '62vh',
           overflow: 'auto',
         }}
@@ -170,8 +174,8 @@ export function GridPrintPreviewDialog<R extends GridValidRowModel>({
         <Box
           className="MuiDataGrid-printSheet"
           sx={{
-            bgcolor: '#FFFFFF',
-            border: '1px solid #CBD5E1',
+            bgcolor: palette.bg,
+            border: `1px solid ${palette.border}`,
             borderRadius: '4px',
             p: 2.5,
             overflowX: 'auto',
@@ -182,7 +186,7 @@ export function GridPrintPreviewDialog<R extends GridValidRowModel>({
               sx={{
                 mb: 2,
                 pb: 1.25,
-                borderBottom: '1.5px solid #0F172A',
+                borderBottom: `1.5px solid ${palette.textPrimary}`,
                 display: 'flex',
                 alignItems: 'baseline',
                 justifyContent: 'space-between',
@@ -190,13 +194,13 @@ export function GridPrintPreviewDialog<R extends GridValidRowModel>({
               }}
             >
               <Typography
-                sx={{ fontSize: '1.05rem', fontWeight: 700, color: '#0F172A' }}
+                sx={{ fontSize: '1.05rem', fontWeight: 700, color: palette.textPrimary }}
               >
                 {title}
               </Typography>
               <Typography
                 className="font-mono-tabular"
-                sx={{ fontSize: '0.78rem', color: '#475569' }}
+                sx={{ fontSize: '0.78rem', color: palette.textSecondary }}
               >
                 记录数：{printableRows.length} · 生成日期：
                 {new Date().toISOString().slice(0, 10)}
@@ -209,7 +213,7 @@ export function GridPrintPreviewDialog<R extends GridValidRowModel>({
             aria-label="打印预览数据表"
             sx={{
               '& th, & td': {
-                borderColor: '#E2E8F0',
+                borderColor: palette.border,
                 fontSize: '0.78rem',
                 py: 0.75,
                 px: 1,
@@ -218,12 +222,12 @@ export function GridPrintPreviewDialog<R extends GridValidRowModel>({
             }}
           >
             <TableHead>
-              <TableRow sx={{ bgcolor: '#F8FAFC' }}>
+              <TableRow sx={{ bgcolor: palette.surfaceSubtle }}>
                 {printableColumns.map((col) => (
                   <TableCell
                     key={col.field}
                     align={col.headerAlign ?? col.align ?? 'left'}
-                    sx={{ fontWeight: 600, color: '#0F172A' }}
+                    sx={{ fontWeight: 600, color: palette.textPrimary }}
                   >
                     {col.headerName ?? col.field}
                   </TableCell>
@@ -241,7 +245,7 @@ export function GridPrintPreviewDialog<R extends GridValidRowModel>({
                         key={col.field}
                         align={col.align ?? (col.type === 'number' ? 'right' : 'left')}
                         className={col.type === 'number' || col.type === 'date' ? 'font-mono-tabular' : undefined}
-                        sx={{ color: '#1E293B' }}
+                        sx={{ color: palette.textPrimary }}
                       >
                         {formatted || '—'}
                       </TableCell>
@@ -250,14 +254,14 @@ export function GridPrintPreviewDialog<R extends GridValidRowModel>({
                 </TableRow>
               ))}
               {hasAggregation && aggregationModel && (
-                <TableRow sx={{ bgcolor: '#F8FAFC' }}>
+                <TableRow sx={{ bgcolor: palette.surfaceSubtle }}>
                   {printableColumns.map((col, idx) => {
                     const fn = aggregationModel[col.field];
                     if (idx === 0 && !fn) {
                       return (
                         <TableCell
                           key={col.field}
-                          sx={{ fontWeight: 700, color: '#0F172A' }}
+                          sx={{ fontWeight: 700, color: palette.textPrimary }}
                         >
                           聚合汇总
                         </TableCell>
@@ -280,7 +284,7 @@ export function GridPrintPreviewDialog<R extends GridValidRowModel>({
                         key={col.field}
                         align={col.align ?? 'right'}
                         className="font-mono-tabular"
-                        sx={{ fontWeight: 700, color: '#1976D2' }}
+                        sx={{ fontWeight: 700, color: palette.primary }}
                       >
                         {text}
                       </TableCell>
@@ -296,7 +300,7 @@ export function GridPrintPreviewDialog<R extends GridValidRowModel>({
               sx={{
                 mt: 1.5,
                 fontSize: '0.75rem',
-                color: '#64748B',
+                color: palette.textSecondary,
                 textAlign: 'center',
               }}
             >
@@ -306,7 +310,7 @@ export function GridPrintPreviewDialog<R extends GridValidRowModel>({
         </Box>
       </DialogContent>
 
-      <DialogActions sx={{ px: 2.5, py: 1.25, borderTop: '1px solid #E0E0E0' }}>
+      <DialogActions sx={{ px: 2.5, py: 1.25, borderTop: `1px solid ${palette.border}` }}>
         <Button size="small" color="inherit" onClick={onClose}>
           关闭
         </Button>

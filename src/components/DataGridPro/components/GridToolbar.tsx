@@ -14,6 +14,7 @@ import {
   Tooltip,
   Typography,
 } from '@mui/material';
+import { useTheme } from '@mui/material/styles';
 import ViewColumnIcon from '@mui/icons-material/ViewColumn';
 import FilterListIcon from '@mui/icons-material/FilterList';
 import ViewHeadlineIcon from '@mui/icons-material/ViewHeadline';
@@ -37,6 +38,7 @@ import {
   GRID_ZH_CN_LOCALE_TEXT,
   type GridLocaleText,
 } from '../core/localeText';
+import { buildDataGridPalette } from '../gridStaticStyles';
 
 export interface GridToolbarProps {
   columnsButtonRef: React.RefObject<HTMLButtonElement | null>;
@@ -113,6 +115,8 @@ export function GridToolbar({
   disableDensitySelector = false,
   localeText = GRID_ZH_CN_LOCALE_TEXT,
 }: GridToolbarProps) {
+  const theme = useTheme();
+  const palette = buildDataGridPalette(theme);
   const [densityAnchor, setDensityAnchor] = useState<HTMLElement | null>(null);
   const [exportAnchor, setExportAnchor] = useState<HTMLElement | null>(null);
 
@@ -331,7 +335,7 @@ export function GridToolbar({
                 }}
               >
                 <ListItemIcon sx={{ minWidth: 30 }}>
-                  <TableViewOutlinedIcon fontSize="small" sx={{ color: '#15803D' }} />
+                  <TableViewOutlinedIcon fontSize="small" sx={{ color: palette.success }} />
                 </ListItemIcon>
                 <ListItemText
                   primary={localeText.toolbarExportExcel}
@@ -400,7 +404,7 @@ export function GridToolbar({
                 px: 1,
                 py: 0.5,
                 bgcolor: chartsPanelOpen
-                  ? 'rgba(25, 118, 210, 0.1)'
+                  ? palette.primarySoftBg
                   : 'transparent',
               }}
             >
@@ -413,7 +417,7 @@ export function GridToolbar({
               <Divider
                 orientation="vertical"
                 flexItem
-                sx={{ mx: 0.5, my: 0.75, borderColor: '#E0E0E0' }}
+                sx={{ mx: 0.5, my: 0.75, borderColor: palette.border }}
               />
               <Button
                 size="small"
@@ -427,7 +431,7 @@ export function GridToolbar({
                   px: 1,
                   py: 0.5,
                   bgcolor: pivotPanelOpen
-                    ? 'rgba(25, 118, 210, 0.1)'
+                    ? palette.primarySoftBg
                     : 'transparent',
                 }}
               >
@@ -449,7 +453,7 @@ export function GridToolbar({
                 px: 1,
                 py: 0.5,
                 bgcolor: sidebarOpen
-                  ? 'rgba(25, 118, 210, 0.1)'
+                  ? palette.primarySoftBg
                   : 'transparent',
               }}
             >
@@ -462,7 +466,7 @@ export function GridToolbar({
               <Divider
                 orientation="vertical"
                 flexItem
-                sx={{ mx: 0.5, my: 0.75, borderColor: '#E0E0E0' }}
+                sx={{ mx: 0.5, my: 0.75, borderColor: palette.border }}
               />
               {onUndo && (
                 <Tooltip title={localeText.toolbarUndo} enterDelay={350}>
@@ -474,7 +478,7 @@ export function GridToolbar({
                       onClick={onUndo}
                       sx={{
                         p: 0.55,
-                        color: canUndo ? '#1976D2' : 'rgba(0, 0, 0, 0.26)',
+                        color: canUndo ? palette.primary : palette.textDisabled,
                       }}
                     >
                       <UndoIcon sx={{ fontSize: 18 }} />
@@ -492,7 +496,7 @@ export function GridToolbar({
                       onClick={onRedo}
                       sx={{
                         p: 0.55,
-                        color: canRedo ? '#1976D2' : 'rgba(0, 0, 0, 0.26)',
+                        color: canRedo ? palette.primary : palette.textDisabled,
                       }}
                     >
                       <RedoIcon sx={{ fontSize: 18 }} />
@@ -516,13 +520,13 @@ export function GridToolbar({
               mr: 0.5,
               '& .MuiInput-root': {
                 fontSize: '0.875rem',
-                color: 'rgba(0, 0, 0, 0.87)',
+                color: palette.textPrimary,
                 pb: 0.25,
                 '&:before': {
-                  borderBottomColor: 'rgba(0, 0, 0, 0.23)',
+                  borderBottomColor: palette.borderStrong,
                 },
                 '&:hover:not(.Mui-disabled):before': {
-                  borderBottomColor: 'rgba(0, 0, 0, 0.87)',
+                  borderBottomColor: palette.textPrimary,
                 },
               },
             }}
@@ -531,7 +535,7 @@ export function GridToolbar({
                 'aria-label': localeText.toolbarQuickFilterLabel,
                 startAdornment: (
                   <InputAdornment position="start">
-                    <SearchIcon sx={{ fontSize: 18, color: 'rgba(0, 0, 0, 0.54)' }} />
+                    <SearchIcon sx={{ fontSize: 18, color: palette.actionIcon }} />
                   </InputAdornment>
                 ),
                 endAdornment: quickFilterText ? (
@@ -565,13 +569,13 @@ export function GridToolbar({
             justifyContent: 'space-between',
             flexWrap: 'wrap',
             gap: 1,
-            bgcolor: 'rgba(25, 118, 210, 0.08)',
+            bgcolor: palette.primarySoftBg,
             borderBottom: '1px solid var(--DataGrid-rowBorderColor, #E0E0E0)',
           }}
         >
           <Typography
             className="tabular-nums"
-            sx={{ fontSize: '0.875rem', fontWeight: 500, color: '#1976D2' }}
+            sx={{ fontSize: '0.875rem', fontWeight: 500, color: palette.primary }}
           >
             {localeText.toolbarSelectionCount(selectedCount)}
           </Typography>
@@ -611,7 +615,7 @@ export function GridToolbar({
               size="small"
               color="inherit"
               onClick={onClearSelection}
-              sx={{ fontSize: '0.8125rem', color: 'rgba(0, 0, 0, 0.6)' }}
+              sx={{ fontSize: '0.8125rem', color: palette.textSecondary }}
             >
               {localeText.toolbarClearSelection}
             </Button>

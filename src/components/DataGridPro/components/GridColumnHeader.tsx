@@ -6,6 +6,7 @@ import {
   Tooltip,
   Typography,
 } from '@mui/material';
+import { alpha, useTheme } from '@mui/material/styles';
 import ArrowUpwardIcon from '@mui/icons-material/ArrowUpward';
 import ArrowDownwardIcon from '@mui/icons-material/ArrowDownward';
 import MoreVertIcon from '@mui/icons-material/MoreVert';
@@ -31,6 +32,10 @@ import {
   type DensityMetrics,
   type PinnedColumnLayout,
 } from '../core/gridCore';
+import {
+  buildDataGridPalette,
+  type DataGridPaletteTokens,
+} from '../gridStaticStyles';
 
 interface GridColumnHeaderProps<R extends GridValidRowModel> {
   header: Header<DataGridFeatures, R, unknown>;
@@ -63,6 +68,7 @@ interface GridColumnHeaderProps<R extends GridValidRowModel> {
 function attachMuixDragGhost(
   e: React.DragEvent<HTMLDivElement>,
   label: string,
+  palette: DataGridPaletteTokens,
 ) {
   const ghost = document.createElement('div');
   ghost.textContent = label;
@@ -70,12 +76,11 @@ function attachMuixDragGhost(
   ghost.style.top = '-9999px';
   ghost.style.left = '-9999px';
   ghost.style.padding = '8px 14px';
-  ghost.style.background = '#FFFFFF';
-  ghost.style.color = 'rgba(0, 0, 0, 0.87)';
-  ghost.style.border = '1px solid #1976D2';
+  ghost.style.background = palette.bg;
+  ghost.style.color = palette.textPrimary;
+  ghost.style.border = `1px solid ${palette.primary}`;
   ghost.style.borderRadius = '4px';
-  ghost.style.boxShadow =
-    '0px 3px 5px -1px rgba(0,0,0,0.2), 0px 6px 10px 0px rgba(0,0,0,0.14), 0px 1px 18px 0px rgba(0,0,0,0.12)';
+  ghost.style.boxShadow = palette.dragGhostShadow;
   ghost.style.fontSize = '14px';
   ghost.style.fontWeight = '500';
   ghost.style.fontFamily =
@@ -115,6 +120,8 @@ export function GridColumnHeader<R extends GridValidRowModel>({
   onToggleSort,
   onColumnHeaderClick,
 }: GridColumnHeaderProps<R>) {
+  const theme = useTheme();
+  const palette = buildDataGridPalette(theme);
   const column = header.column;
   const meta = column.columnDef.meta as ColumnMetaExt<R> | undefined;
   const colDef = meta?.colDef;
@@ -217,7 +224,7 @@ export function GridColumnHeader<R extends GridValidRowModel>({
         }
         e.dataTransfer.effectAllowed = 'move';
         e.dataTransfer.setData('text/plain', column.id);
-        attachMuixDragGhost(e, headerLabel);
+        attachMuixDragGhost(e, headerLabel, palette);
         onColumnDragStart?.(column.id);
       }}
       onDragEnter={(e) => {
@@ -256,10 +263,10 @@ export function GridColumnHeader<R extends GridValidRowModel>({
               ? 'center'
               : 'flex-start',
         bgcolor: isDragging
-          ? 'rgba(25, 118, 210, 0.08)'
+          ? palette.primarySoftBg
           : 'var(--DataGrid-containerBackground, #FFFFFF)',
         outline: isDragging
-          ? '1px dashed rgba(25, 118, 210, 0.55)'
+          ? `1px dashed ${alpha(palette.primary, 0.6)}`
           : 'none',
         outlineOffset: '-1px',
         borderBottom: '1px solid var(--DataGrid-rowBorderColor, #E0E0E0)',
@@ -308,9 +315,9 @@ export function GridColumnHeader<R extends GridValidRowModel>({
             slotProps={{ input: { 'aria-label': '全选当前页行' } }}
             sx={{
               p: 1,
-              color: 'rgba(0, 0, 0, 0.6)',
+              color: palette.textSecondary,
               '&.Mui-checked, &.MuiCheckbox-indeterminate': {
-                color: '#1976D2',
+                color: palette.primary,
               },
             }}
           />
@@ -351,7 +358,7 @@ export function GridColumnHeader<R extends GridValidRowModel>({
               m: 0,
               cursor: canSort ? 'pointer' : 'default',
               textAlign: headerAlign,
-              color: 'rgba(0, 0, 0, 0.87)',
+              color: palette.textPrimary,
               fontFamily: 'inherit',
               outline: 'none',
             }}
@@ -360,7 +367,7 @@ export function GridColumnHeader<R extends GridValidRowModel>({
               <PushPinOutlinedIcon
                 sx={{
                   fontSize: 14,
-                  color: 'rgba(0, 0, 0, 0.54)',
+                  color: palette.actionIcon,
                   flexShrink: 0,
                   transform: 'rotate(35deg)',
                 }}
@@ -377,7 +384,7 @@ export function GridColumnHeader<R extends GridValidRowModel>({
                 sx={{
                   fontSize: '0.875rem',
                   fontWeight: 500,
-                  color: 'rgba(0, 0, 0, 0.87)',
+                  color: palette.textPrimary,
                 }}
               >
                 {headerLabel}
@@ -408,23 +415,23 @@ export function GridColumnHeader<R extends GridValidRowModel>({
                     opacity: sortDirection ? 1 : 0,
                     transition: 'opacity 150ms cubic-bezier(0.4, 0, 0.2, 1)',
                     '&:hover': {
-                      bgcolor: 'rgba(0, 0, 0, 0.04)',
+                      bgcolor: theme.palette.action.hover,
                     },
                   }}
                 >
                   {sortDirection === 'asc' && (
                     <ArrowUpwardIcon
-                      sx={{ fontSize: 18, color: 'rgba(0, 0, 0, 0.54)' }}
+                      sx={{ fontSize: 18, color: palette.actionIcon }}
                     />
                   )}
                   {sortDirection === 'desc' && (
                     <ArrowDownwardIcon
-                      sx={{ fontSize: 18, color: 'rgba(0, 0, 0, 0.54)' }}
+                      sx={{ fontSize: 18, color: palette.actionIcon }}
                     />
                   )}
                   {!sortDirection && (
                     <ArrowUpwardIcon
-                      sx={{ fontSize: 18, color: 'rgba(0, 0, 0, 0.38)' }}
+                      sx={{ fontSize: 18, color: palette.textDisabled }}
                     />
                   )}
                   {sortDirection && totalSorted > 1 && sortIndex >= 0 && (
@@ -434,7 +441,7 @@ export function GridColumnHeader<R extends GridValidRowModel>({
                       sx={{
                         fontSize: '0.6875rem',
                         fontWeight: 600,
-                        color: '#1976D2',
+                        color: palette.primary,
                         lineHeight: 1,
                         mr: 0.25,
                       }}
@@ -464,11 +471,11 @@ export function GridColumnHeader<R extends GridValidRowModel>({
                 }}
                 sx={{
                   p: 0.4,
-                  color: 'rgba(0, 0, 0, 0.54)',
+                  color: palette.actionIcon,
                   flexShrink: 0,
                   '&:hover': {
-                    color: '#1976D2',
-                    bgcolor: 'rgba(25, 118, 210, 0.06)',
+                    color: palette.primary,
+                    bgcolor: palette.primarySoftBg,
                   },
                 }}
               >
@@ -509,9 +516,9 @@ export function GridColumnHeader<R extends GridValidRowModel>({
                     }}
                     sx={{
                       p: 0.4,
-                      color: 'rgba(0, 0, 0, 0.54)',
+                      color: palette.actionIcon,
                       '&:hover': {
-                        bgcolor: 'rgba(0, 0, 0, 0.04)',
+                        bgcolor: theme.palette.action.hover,
                       },
                     }}
                   >
@@ -556,7 +563,7 @@ export function GridColumnHeader<R extends GridValidRowModel>({
             touchAction: 'none',
             zIndex: 6,
             '&:hover .MuiDataGrid-separatorIcon': {
-              bgcolor: '#1976D2',
+              bgcolor: palette.primary,
             },
           }}
         >
@@ -567,10 +574,10 @@ export function GridColumnHeader<R extends GridValidRowModel>({
               height: isResizing ? '28px' : '18px',
               borderRadius: '1px',
               bgcolor: isResizing
-                ? '#1976D2'
+                ? palette.primary
                 : hasLeftSectionBorder
                   ? 'transparent'
-                  : '#E0E0E0',
+                  : palette.border,
               transition: 'background-color 140ms ease, height 140ms ease',
             }}
           />

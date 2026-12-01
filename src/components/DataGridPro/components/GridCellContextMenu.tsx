@@ -7,6 +7,7 @@ import {
   MenuItem,
   Typography,
 } from '@mui/material';
+import { useTheme } from '@mui/material/styles';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import FilterAltOutlinedIcon from '@mui/icons-material/FilterAltOutlined';
 import AccountTreeOutlinedIcon from '@mui/icons-material/AccountTreeOutlined';
@@ -51,6 +52,7 @@ export function GridCellContextMenu({
   onOpenChartForColumn,
   onExportXlsx,
 }: GridCellContextMenuProps) {
+  const theme = useTheme();
   const open = Boolean(menuState);
   const displayVal =
     menuState && menuState.formattedValue.length > 14
@@ -89,7 +91,7 @@ export function GridCellContextMenu({
         />
         <Typography
           className="font-mono-tabular"
-          sx={{ fontSize: '0.72rem', color: 'rgba(0,0,0,0.45)', ml: 2 }}
+          sx={{ fontSize: '0.72rem', color: theme.palette.text.disabled, ml: 2 }}
         >
           Ctrl+C
         </Typography>
@@ -104,7 +106,7 @@ export function GridCellContextMenu({
           sx={{ fontSize: '0.84rem', py: 0.75 }}
         >
           <ListItemIcon sx={{ minWidth: 30 }}>
-            <FilterAltOutlinedIcon sx={{ fontSize: 18, color: '#1976D2' }} />
+            <FilterAltOutlinedIcon sx={{ fontSize: 18, color: theme.palette.primary.main }} />
           </ListItemIcon>
           <ListItemText
             primary={`筛选「${displayVal}」`}
@@ -125,7 +127,7 @@ export function GridCellContextMenu({
             <AccountTreeOutlinedIcon
               sx={{
                 fontSize: 17,
-                color: menuState.isGrouped ? '#1976D2' : undefined,
+                color: menuState.isGrouped ? theme.palette.primary.main : undefined,
               }}
             />
           </ListItemIcon>
@@ -211,7 +213,7 @@ export function GridCellContextMenu({
           sx={{ fontSize: '0.84rem', py: 0.75 }}
         >
           <ListItemIcon sx={{ minWidth: 30 }}>
-            <BarChartIcon sx={{ fontSize: 18, color: '#1976D2' }} />
+            <BarChartIcon sx={{ fontSize: 18, color: theme.palette.primary.main }} />
           </ListItemIcon>
           <ListItemText
             primary={`生成「${menuState.headerName}」分布图表`}
@@ -228,7 +230,7 @@ export function GridCellContextMenu({
         sx={{ fontSize: '0.84rem', py: 0.75 }}
       >
         <ListItemIcon sx={{ minWidth: 30 }}>
-          <TableViewOutlinedIcon sx={{ fontSize: 18, color: '#15803D' }} />
+          <TableViewOutlinedIcon sx={{ fontSize: 18, color: theme.palette.success.main }} />
         </ListItemIcon>
         <ListItemText
           primary="导出为 Excel (.xlsx)"

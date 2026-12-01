@@ -126,21 +126,21 @@ export function createInitialEnterpriseOrders(count = 64): EnterpriseOrder[] {
 
 export const ORDER_STATUS_META: Record<
   OrderStatus,
-  { label: string; color: string }
+  { label: string; color: string; darkColor: string }
 > = {
-  settled: { label: '已结算', color: '#15803D' },
-  processing: { label: '履行中', color: '#1D4ED8' },
-  pending: { label: '待审核', color: '#B45309' },
-  overdue: { label: '已逾期', color: '#B91C1C' },
+  settled: { label: '已结算', color: '#15803D', darkColor: '#4ADE80' },
+  processing: { label: '履行中', color: '#1D4ED8', darkColor: '#60A5FA' },
+  pending: { label: '待审核', color: '#B45309', darkColor: '#FBBF24' },
+  overdue: { label: '已逾期', color: '#B91C1C', darkColor: '#F87171' },
 };
 
 export const ORDER_PRIORITY_META: Record<
   OrderPriority,
-  { label: string; color: string }
+  { label: string; color: string; darkColor: string }
 > = {
-  high: { label: '高优先', color: '#B91C1C' },
-  medium: { label: '常规', color: '#334155' },
-  low: { label: '低优先', color: '#64748B' },
+  high: { label: '高优先', color: '#B91C1C', darkColor: '#F87171' },
+  medium: { label: '常规', color: '#334155', darkColor: '#CBD5E1' },
+  low: { label: '低优先', color: '#64748B', darkColor: '#94A3B8' },
 };
 
 export interface OrderLineItem {

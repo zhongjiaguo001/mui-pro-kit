@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Box, Button, Chip, Tooltip, Typography } from '@mui/material';
+import { alpha, useTheme } from '@mui/material/styles';
 import AccountTreeOutlinedIcon from '@mui/icons-material/AccountTreeOutlined';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import CloseIcon from '@mui/icons-material/Close';
@@ -10,6 +11,7 @@ import type {
   GridRowGroupingModel,
   GridValidRowModel,
 } from '../types';
+import { buildDataGridPalette } from '../gridStaticStyles';
 
 interface GridRowGroupingBarProps<R extends GridValidRowModel> {
   rowGroupingModel: GridRowGroupingModel;
@@ -38,6 +40,8 @@ export function GridRowGroupingBar<R extends GridValidRowModel>({
   onRemoveGroupField,
   onClearGrouping,
 }: GridRowGroupingBarProps<R>) {
+  const theme = useTheme();
+  const palette = buildDataGridPalette(theme);
   const [isDropOver, setIsDropOver] = useState(false);
   const [draggedChip, setDraggedChip] = useState<string | null>(null);
   const [dropTargetChip, setDropTargetChip] = useState<string | null>(null);
@@ -83,9 +87,9 @@ export function GridRowGroupingBar<R extends GridValidRowModel>({
         justifyContent: 'space-between',
         flexWrap: 'wrap',
         gap: 1,
-        bgcolor: isDropOver ? 'rgba(25, 118, 210, 0.08)' : '#F8FAFC',
+        bgcolor: isDropOver ? palette.primarySoftBg : palette.surfaceSubtle,
         borderBottom: isDropOver
-          ? '1px dashed #1976D2'
+          ? `1px dashed ${palette.primary}`
           : '1px solid var(--DataGrid-rowBorderColor, #E0E0E0)',
         transition: 'background-color 140ms ease, border-color 140ms ease',
       }}
@@ -103,14 +107,14 @@ export function GridRowGroupingBar<R extends GridValidRowModel>({
             display: 'inline-flex',
             alignItems: 'center',
             gap: 0.5,
-            color: 'rgba(0, 0, 0, 0.6)',
+            color: palette.textSecondary,
             mr: 0.25,
           }}
         >
-          <AccountTreeOutlinedIcon sx={{ fontSize: 16, color: '#1976D2' }} />
+          <AccountTreeOutlinedIcon sx={{ fontSize: 16, color: palette.primary }} />
           <Typography
             component="span"
-            sx={{ fontSize: '0.8125rem', fontWeight: 500, color: '#334155' }}
+            sx={{ fontSize: '0.8125rem', fontWeight: 500, color: palette.textPrimary }}
           >
             分组维度：
           </Typography>
@@ -121,7 +125,7 @@ export function GridRowGroupingBar<R extends GridValidRowModel>({
             component="span"
             sx={{
               fontSize: '0.8125rem',
-              color: isDropOver ? '#1976D2' : '#64748B',
+              color: isDropOver ? palette.primary : palette.textSecondary,
               fontWeight: isDropOver ? 500 : 400,
             }}
           >
@@ -137,7 +141,7 @@ export function GridRowGroupingBar<R extends GridValidRowModel>({
               <React.Fragment key={field}>
                 {idx > 0 && (
                   <ChevronRightIcon
-                    sx={{ fontSize: 16, color: 'rgba(0, 0, 0, 0.38)' }}
+                    sx={{ fontSize: 16, color: palette.textDisabled }}
                   />
                 )}
                 <Chip
@@ -179,7 +183,7 @@ export function GridRowGroupingBar<R extends GridValidRowModel>({
                     <DragIndicatorIcon
                       sx={{
                         fontSize: '14px !important',
-                        color: 'rgba(25, 118, 210, 0.55) !important',
+                        color: `${alpha(palette.primary, 0.7)} !important`,
                         ml: '4px !important',
                         mr: '-4px !important',
                       }}
@@ -202,18 +206,18 @@ export function GridRowGroupingBar<R extends GridValidRowModel>({
                     fontWeight: 500,
                     cursor: 'grab',
                     opacity: isChipBeingDragged ? 0.5 : 1,
-                    color: '#1976D2',
+                    color: palette.primary,
                     bgcolor: isChipDropTarget
-                      ? 'rgba(25, 118, 210, 0.14)'
-                      : 'rgba(25, 118, 210, 0.06)',
+                      ? palette.primarySoftHoverBg
+                      : palette.primarySoftBg,
                     borderColor: isChipDropTarget
-                      ? '#1976D2'
-                      : 'rgba(25, 118, 210, 0.32)',
+                      ? palette.primary
+                      : palette.primaryBorder,
                     '& .MuiChip-deleteIcon': {
                       fontSize: 16,
-                      color: 'rgba(25, 118, 210, 0.65)',
+                      color: alpha(palette.primary, 0.72),
                       '&:hover': {
-                        color: '#1976D2',
+                        color: palette.primary,
                       },
                     },
                   }}
@@ -228,7 +232,7 @@ export function GridRowGroupingBar<R extends GridValidRowModel>({
             component="span"
             sx={{
               fontSize: '0.75rem',
-              color: '#1976D2',
+              color: palette.primary,
               ml: 0.5,
             }}
           >
@@ -249,10 +253,10 @@ export function GridRowGroupingBar<R extends GridValidRowModel>({
               aria-label="分组列显示模式"
               sx={{
                 display: 'inline-flex',
-                border: '1px solid #CBD5E1',
+                border: `1px solid ${palette.border}`,
                 borderRadius: '4px',
                 overflow: 'hidden',
-                bgcolor: '#FFFFFF',
+                bgcolor: palette.bg,
               }}
             >
               {(
@@ -276,14 +280,14 @@ export function GridRowGroupingBar<R extends GridValidRowModel>({
                       fontSize: '0.75rem',
                       fontWeight: active ? 600 : 400,
                       borderRadius: 0,
-                      color: active ? '#1976D2' : '#475569',
+                      color: active ? palette.primary : palette.textSecondary,
                       bgcolor: active
-                        ? 'rgba(25, 118, 210, 0.1)'
+                        ? palette.primarySoftBg
                         : 'transparent',
                       '&:hover': {
                         bgcolor: active
-                          ? 'rgba(25, 118, 210, 0.14)'
-                          : 'rgba(15, 23, 42, 0.04)',
+                          ? palette.primarySoftHoverBg
+                          : theme.palette.action.hover,
                       },
                     }}
                   >
@@ -303,10 +307,10 @@ export function GridRowGroupingBar<R extends GridValidRowModel>({
               px: 1,
               py: 0.25,
               fontSize: '0.78rem',
-              color: '#64748B',
+              color: palette.textSecondary,
               '&:hover': {
-                color: '#1976D2',
-                bgcolor: 'rgba(25, 118, 210, 0.04)',
+                color: palette.primary,
+                bgcolor: palette.primarySoftBg,
               },
             }}
           >

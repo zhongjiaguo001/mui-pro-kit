@@ -7,6 +7,7 @@ import {
   Menu,
   MenuItem,
 } from '@mui/material';
+import { useTheme } from '@mui/material/styles';
 import ArrowUpwardIcon from '@mui/icons-material/ArrowUpward';
 import ArrowDownwardIcon from '@mui/icons-material/ArrowDownward';
 import SwapVertIcon from '@mui/icons-material/SwapVert';
@@ -84,6 +85,7 @@ export function GridColumnMenu<R extends GridValidRowModel>({
   disableColumnSelector = false,
   localeText = GRID_ZH_CN_LOCALE_TEXT,
 }: GridColumnMenuProps<R>) {
+  const theme = useTheme();
   if (!column) return null;
 
   const meta = column.columnDef.meta as ColumnMetaExt<R> | undefined;
@@ -197,7 +199,7 @@ export function GridColumnMenu<R extends GridValidRowModel>({
           <ListItemIcon>
             <AccountTreeOutlinedIcon
               fontSize="small"
-              sx={{ color: isGroupedByColumn ? '#1976D2' : undefined }}
+              sx={{ color: isGroupedByColumn ? theme.palette.primary.main : undefined }}
             />
           </ListItemIcon>
           <ListItemText>
@@ -217,7 +219,8 @@ export function GridColumnMenu<R extends GridValidRowModel>({
             lineHeight: '28px',
             fontSize: '0.75rem',
             fontWeight: 600,
-            color: 'rgba(0, 0, 0, 0.54)',
+            color: theme.palette.text.secondary,
+            bgcolor: 'transparent',
             display: 'flex',
             alignItems: 'center',
             gap: 0.75,
@@ -240,7 +243,7 @@ export function GridColumnMenu<R extends GridValidRowModel>({
             >
               <ListItemIcon sx={{ minWidth: 30 }}>
                 {isSelected ? (
-                  <CheckIcon fontSize="small" sx={{ color: '#1976D2' }} />
+                  <CheckIcon fontSize="small" sx={{ color: theme.palette.primary.main }} />
                 ) : null}
               </ListItemIcon>
               <ListItemText
@@ -257,7 +260,7 @@ export function GridColumnMenu<R extends GridValidRowModel>({
               onAggregationChange(field, null);
               onClose();
             }}
-            sx={{ py: 0.6, color: 'rgba(0, 0, 0, 0.6)' }}
+            sx={{ py: 0.6, color: theme.palette.text.secondary }}
           >
             <ListItemIcon sx={{ minWidth: 30 }} />
             <ListItemText

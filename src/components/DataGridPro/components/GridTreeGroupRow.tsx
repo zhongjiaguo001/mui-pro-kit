@@ -1,5 +1,6 @@
 import React from 'react';
 import { Box, IconButton, Typography } from '@mui/material';
+import { useTheme } from '@mui/material/styles';
 import KeyboardArrowRightIcon from '@mui/icons-material/KeyboardArrowRight';
 import type { Column } from '@tanstack/react-table';
 import type {
@@ -27,6 +28,7 @@ import {
   type PinnedColumnLayout,
   type TreeFlatRow,
 } from '../core/gridCore';
+import { buildDataGridPalette } from '../gridStaticStyles';
 
 interface GridTreeGroupRowProps<R extends GridValidRowModel> {
   node: TreeFlatRow<R>;
@@ -67,6 +69,8 @@ export function GridTreeGroupRow<R extends GridValidRowModel>({
   onFocusCell,
   totalRenderedRows,
 }: GridTreeGroupRowProps<R>) {
+  const theme = useTheme();
+  const palette = buildDataGridPalette(theme);
   const showPinnedBorder =
     pinnedColumnsSectionSeparator === 'border-and-shadow' ||
     pinnedColumnsSectionSeparator === 'border';
@@ -74,8 +78,8 @@ export function GridTreeGroupRow<R extends GridValidRowModel>({
     pinnedColumnsSectionSeparator === 'border-and-shadow' ||
     pinnedColumnsSectionSeparator === 'shadow';
 
-  const rowBg = node.depth === 0 ? '#F8FAFC' : '#FAFAFA';
-  const rowHoverBg = '#F1F5F9';
+  const rowBg = node.depth === 0 ? palette.surfaceMuted : palette.surfaceSubtle;
+  const rowHoverBg = palette.surfaceHover;
 
   return (
     <Box
@@ -172,11 +176,11 @@ export function GridTreeGroupRow<R extends GridValidRowModel>({
                 }}
                 sx={{
                   p: 0.35,
-                  color: 'rgba(0, 0, 0, 0.54)',
+                  color: palette.actionIcon,
                   flexShrink: 0,
                   '&:hover': {
-                    color: '#1976D2',
-                    bgcolor: 'rgba(25, 118, 210, 0.08)',
+                    color: palette.primary,
+                    bgcolor: palette.primarySoftBg,
                   },
                 }}
               >
@@ -194,7 +198,7 @@ export function GridTreeGroupRow<R extends GridValidRowModel>({
                 sx={{
                   fontSize: `${densityMetrics.fontSize}px`,
                   fontWeight: node.depth === 0 ? 600 : 500,
-                  color: '#0F172A',
+                  color: palette.textPrimary,
                 }}
               >
                 {node.label}
@@ -205,7 +209,7 @@ export function GridTreeGroupRow<R extends GridValidRowModel>({
                   className="font-mono-tabular"
                   sx={{
                     fontSize: '0.75rem',
-                    color: 'rgba(0, 0, 0, 0.5)',
+                    color: palette.textSecondary,
                     flexShrink: 0,
                     ml: 0.25,
                   }}
@@ -234,7 +238,7 @@ export function GridTreeGroupRow<R extends GridValidRowModel>({
                 sx={{
                   fontSize: `${densityMetrics.fontSize}px`,
                   fontWeight: 600,
-                  color: '#1E293B',
+                  color: palette.textPrimary,
                 }}
               >
                 {displayVal}
@@ -250,7 +254,7 @@ export function GridTreeGroupRow<R extends GridValidRowModel>({
                 noWrap
                 sx={{
                   fontSize: `${densityMetrics.fontSize}px`,
-                  color: 'rgba(0, 0, 0, 0.72)',
+                  color: palette.textSecondary,
                 }}
               >
                 {formatted}

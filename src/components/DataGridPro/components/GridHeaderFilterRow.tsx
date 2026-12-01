@@ -11,6 +11,7 @@ import {
   TextField,
   Tooltip,
 } from '@mui/material';
+import { useTheme } from '@mui/material/styles';
 import CloseIcon from '@mui/icons-material/Close';
 import FilterAltOutlinedIcon from '@mui/icons-material/FilterAltOutlined';
 import CheckIcon from '@mui/icons-material/Check';
@@ -34,6 +35,7 @@ import {
   type PinnedColumnLayout,
 } from '../core/gridCore';
 import type { VirtualColumnWindow } from '../core/columnVirtualizer';
+import { buildDataGridPalette } from '../gridStaticStyles';
 
 interface GridHeaderFilterRowProps<R extends GridValidRowModel> {
   headerGroup: HeaderGroup<DataGridFeatures, R>;
@@ -63,6 +65,8 @@ export function GridHeaderFilterRow<R extends GridValidRowModel>({
   isScrolledRight,
   columnWindow,
 }: GridHeaderFilterRowProps<R>) {
+  const theme = useTheme();
+  const palette = buildDataGridPalette(theme);
   const [operatorMenuState, setOperatorMenuState] = useState<{
     anchorEl: HTMLElement | null;
     field: string | null;
@@ -255,7 +259,7 @@ export function GridHeaderFilterRow<R extends GridValidRowModel>({
                                     return (
                                       <Box
                                         component="span"
-                                        sx={{ color: 'rgba(0, 0, 0, 0.38)' }}
+                                        sx={{ color: palette.textDisabled }}
                                       >
                                         属于任一...
                                       </Box>
@@ -324,7 +328,7 @@ export function GridHeaderFilterRow<R extends GridValidRowModel>({
                                 return (
                                   <Box
                                     component="span"
-                                    sx={{ color: 'rgba(0, 0, 0, 0.38)' }}
+                                    sx={{ color: palette.textDisabled }}
                                   >
                                     {activeOpOption?.label ?? '全部'}
                                   </Box>
@@ -381,7 +385,7 @@ export function GridHeaderFilterRow<R extends GridValidRowModel>({
                                 return (
                                   <Box
                                     component="span"
-                                    sx={{ color: 'rgba(0, 0, 0, 0.38)' }}
+                                    sx={{ color: palette.textDisabled }}
                                   >
                                     全部
                                   </Box>
@@ -483,11 +487,11 @@ export function GridHeaderFilterRow<R extends GridValidRowModel>({
                           p: 0.35,
                           flexShrink: 0,
                           color: isColumnFiltered
-                            ? '#1976D2'
-                            : 'rgba(0, 0, 0, 0.42)',
+                            ? palette.primary
+                            : palette.actionIcon,
                           '&:hover': {
-                            color: '#1976D2',
-                            bgcolor: 'rgba(25, 118, 210, 0.06)',
+                            color: palette.primary,
+                            bgcolor: palette.primarySoftBg,
                           },
                         }}
                       >
@@ -591,7 +595,7 @@ export function GridHeaderFilterRow<R extends GridValidRowModel>({
             >
               <ListItemIcon sx={{ minWidth: 26 }}>
                 {isSelected ? (
-                  <CheckIcon sx={{ fontSize: 16, color: '#1976D2' }} />
+                  <CheckIcon sx={{ fontSize: 16, color: palette.primary }} />
                 ) : null}
               </ListItemIcon>
               <ListItemText

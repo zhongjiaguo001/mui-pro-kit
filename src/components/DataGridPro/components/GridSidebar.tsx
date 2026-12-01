@@ -16,6 +16,7 @@ import {
   Tooltip,
   Typography,
 } from '@mui/material';
+import { useTheme } from '@mui/material/styles';
 import CloseIcon from '@mui/icons-material/Close';
 import SearchIcon from '@mui/icons-material/Search';
 import ViewColumnIcon from '@mui/icons-material/ViewColumn';
@@ -47,6 +48,7 @@ import {
   type GridLocaleText,
 } from '../core/localeText';
 import { GridPivotPanel } from './GridPivotPanel';
+import { buildDataGridPalette } from '../gridStaticStyles';
 
 interface GridSidebarProps<R extends GridValidRowModel> {
   activePanel: GridSidebarPanel;
@@ -95,6 +97,8 @@ export function GridSidebar<R extends GridValidRowModel>({
   onResetPivotModel,
   localeText = GRID_ZH_CN_LOCALE_TEXT,
 }: GridSidebarProps<R>) {
+  const theme = useTheme();
+  const palette = buildDataGridPalette(theme);
   const [colSearch, setColSearch] = useState('');
 
   const manageableCols = useMemo(
@@ -183,7 +187,7 @@ export function GridSidebar<R extends GridValidRowModel>({
         width: 316,
         minWidth: 316,
         borderLeft: '1px solid var(--DataGrid-rowBorderColor, #E0E0E0)',
-        bgcolor: '#FAFAFA',
+        bgcolor: palette.surfaceSubtle,
         display: 'flex',
         flexDirection: 'column',
         height: '100%',
@@ -197,8 +201,8 @@ export function GridSidebar<R extends GridValidRowModel>({
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          bgcolor: '#FFFFFF',
-          borderBottom: '1px solid #E0E0E0',
+          bgcolor: palette.bg,
+          borderBottom: `1px solid ${palette.border}`,
           px: 0.75,
           minHeight: 44,
           flexShrink: 0,
@@ -245,7 +249,7 @@ export function GridSidebar<R extends GridValidRowModel>({
           size="small"
           aria-label="关闭侧边栏"
           onClick={onClose}
-          sx={{ p: 0.45, color: 'rgba(0, 0, 0, 0.54)' }}
+          sx={{ p: 0.45, color: palette.actionIcon }}
         >
           <CloseIcon sx={{ fontSize: 17 }} />
         </IconButton>
@@ -261,7 +265,7 @@ export function GridSidebar<R extends GridValidRowModel>({
             overflow: 'hidden',
           }}
         >
-          <Box sx={{ p: 1.25, bgcolor: '#FFFFFF', borderBottom: '1px solid #E2E8F0' }}>
+          <Box sx={{ p: 1.25, bgcolor: palette.bg, borderBottom: `1px solid ${palette.border}` }}>
             <TextField
               size="small"
               fullWidth
@@ -273,7 +277,7 @@ export function GridSidebar<R extends GridValidRowModel>({
                   sx: { fontSize: '0.8125rem' },
                   startAdornment: (
                     <InputAdornment position="start">
-                      <SearchIcon sx={{ fontSize: 16, color: '#64748B' }} />
+                      <SearchIcon sx={{ fontSize: 16, color: palette.actionIcon }} />
                     </InputAdornment>
                   ),
                 },
@@ -286,7 +290,7 @@ export function GridSidebar<R extends GridValidRowModel>({
               <Typography
                 sx={{
                   fontSize: '0.8rem',
-                  color: '#94A3B8',
+                  color: palette.textDisabled,
                   textAlign: 'center',
                   py: 3,
                 }}
@@ -310,7 +314,7 @@ export function GridSidebar<R extends GridValidRowModel>({
                       px: 0.75,
                       py: 0.35,
                       borderRadius: '4px',
-                      '&:hover': { bgcolor: '#F1F5F9' },
+                      '&:hover': { bgcolor: theme.palette.action.hover },
                     }}
                   >
                     <Box
@@ -336,7 +340,7 @@ export function GridSidebar<R extends GridValidRowModel>({
                         noWrap
                         sx={{
                           fontSize: '0.8125rem',
-                          color: isVisible ? '#0F172A' : '#94A3B8',
+                          color: isVisible ? palette.textPrimary : palette.textDisabled,
                         }}
                       >
                         {col.headerName ?? col.field}
@@ -363,7 +367,7 @@ export function GridSidebar<R extends GridValidRowModel>({
                             }
                             sx={{
                               p: 0.35,
-                              color: isPinnedLeft ? '#1976D2' : '#94A3B8',
+                              color: isPinnedLeft ? palette.primary : palette.textDisabled,
                             }}
                           >
                             {isPinnedLeft ? (
@@ -395,7 +399,7 @@ export function GridSidebar<R extends GridValidRowModel>({
                             }
                             sx={{
                               p: 0.35,
-                              color: isPinnedRight ? '#1976D2' : '#94A3B8',
+                              color: isPinnedRight ? palette.primary : palette.textDisabled,
                             }}
                           >
                             {isPinnedRight ? (
@@ -424,7 +428,7 @@ export function GridSidebar<R extends GridValidRowModel>({
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
-              bgcolor: '#FFFFFF',
+              bgcolor: palette.bg,
             }}
           >
             <Button size="small" onClick={onShowAllColumns} sx={{ fontSize: '0.78rem' }}>
@@ -435,7 +439,7 @@ export function GridSidebar<R extends GridValidRowModel>({
               color="inherit"
               startIcon={<RestartAltIcon sx={{ fontSize: 15 }} />}
               onClick={onResetColumns}
-              sx={{ fontSize: '0.78rem', color: '#475569' }}
+              sx={{ fontSize: '0.78rem', color: palette.textSecondary }}
             >
               {localeText.columnsManagementReset}
             </Button>
@@ -471,7 +475,7 @@ export function GridSidebar<R extends GridValidRowModel>({
                   px: 0.5,
                 }}
               >
-                <Typography sx={{ fontSize: '0.75rem', color: '#475569', fontWeight: 600 }}>
+                <Typography sx={{ fontSize: '0.75rem', color: palette.textSecondary, fontWeight: 600 }}>
                   多条件逻辑
                 </Typography>
                 <Select
@@ -483,7 +487,7 @@ export function GridSidebar<R extends GridValidRowModel>({
                       logicOperator: e.target.value as GridLogicOperator,
                     })
                   }
-                  sx={{ height: 28, fontSize: '0.78rem', bgcolor: '#FFFFFF' }}
+                  sx={{ height: 28, fontSize: '0.78rem', bgcolor: palette.bg }}
                 >
                   <MenuItem value="and" sx={{ fontSize: '0.78rem' }}>
                     满足全部 ({localeText.filterPanelLogicAnd})
@@ -501,12 +505,12 @@ export function GridSidebar<R extends GridValidRowModel>({
                   py: 4,
                   px: 1.5,
                   textAlign: 'center',
-                  border: '1px dashed #CBD5E1',
+                  border: `1px dashed ${palette.borderStrong}`,
                   borderRadius: '4px',
-                  bgcolor: '#FFFFFF',
+                  bgcolor: palette.bg,
                 }}
               >
-                <Typography sx={{ fontSize: '0.8rem', color: '#64748B', mb: 1 }}>
+                <Typography sx={{ fontSize: '0.8rem', color: palette.textSecondary, mb: 1 }}>
                   暂无常驻筛选规则
                 </Typography>
                 <Button
@@ -534,8 +538,8 @@ export function GridSidebar<R extends GridValidRowModel>({
                     key={item.id}
                     sx={{
                       p: 1.15,
-                      bgcolor: '#FFFFFF',
-                      border: '1px solid #E2E8F0',
+                      bgcolor: palette.bg,
+                      border: `1px solid ${palette.border}`,
                       borderRadius: '4px',
                       display: 'flex',
                       flexDirection: 'column',
@@ -550,7 +554,7 @@ export function GridSidebar<R extends GridValidRowModel>({
                       }}
                     >
                       <Typography
-                        sx={{ fontSize: '0.72rem', fontWeight: 600, color: '#64748B' }}
+                        sx={{ fontSize: '0.72rem', fontWeight: 600, color: palette.textSecondary }}
                       >
                         条件 #{idx + 1}
                       </Typography>
@@ -558,7 +562,7 @@ export function GridSidebar<R extends GridValidRowModel>({
                         size="small"
                         aria-label={`移除条件 ${idx + 1}`}
                         onClick={() => handleRemoveFilterRule(item.id)}
-                        sx={{ p: 0.25, color: '#94A3B8' }}
+                        sx={{ p: 0.25, color: palette.textDisabled }}
                       >
                         <DeleteOutlineIcon sx={{ fontSize: 15 }} />
                       </IconButton>
@@ -677,7 +681,7 @@ export function GridSidebar<R extends GridValidRowModel>({
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
-              bgcolor: '#FFFFFF',
+              bgcolor: palette.bg,
             }}
           >
             <Button
@@ -718,14 +722,14 @@ export function GridSidebar<R extends GridValidRowModel>({
               sx={{
                 px: 1.5,
                 py: 0.9,
-                bgcolor: '#FFFFFF',
-                borderBottom: '1px solid #E2E8F0',
+                bgcolor: palette.bg,
+                borderBottom: `1px solid ${palette.border}`,
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
               }}
             >
-              <Typography sx={{ fontSize: '0.8rem', fontWeight: 600, color: '#0F172A' }}>
+              <Typography sx={{ fontSize: '0.8rem', fontWeight: 600, color: palette.textPrimary }}>
                 启用透视分析模式
               </Typography>
               <Switch

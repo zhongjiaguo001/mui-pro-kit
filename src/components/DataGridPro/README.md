@@ -25,8 +25,8 @@ import {
 } from './components/DataGridPro';
 ```
 
-### Required Stylesheet
-The component relies on `.MuiDataGrid-*` static CSS rules and `--DataGrid-*` CSS custom properties defined in `src/index.css` (imported at application entry). Do not remove `.MuiDataGrid-row`, `.MuiDataGrid-cell`, `.MuiDataGrid-checkboxWrap`, `.MuiDataGrid-detailToggleBtn`, or `.MuiDataGrid-actionBtn` rules.
+### Automatic Styling & MUI Theme Sync
+**No manual CSS import is required.** `DataGridPro` automatically injects its static `.MuiDataGrid-*` rules once via MUI `<GlobalStyles />` ([gridStaticStyles.tsx](./gridStaticStyles.tsx)) and synchronizes `--DataGrid-*` CSS tokens and internal subcomponents with the host MUI `<ThemeProvider>` (Light/Dark palettes and primary/error/status colors). An optional standalone stylesheet is also exported at `mui-pro-kit/styles.css` for SSR/static-CSS setups.
 
 ### Peer Dependencies
 - `react` >= 18 / 19

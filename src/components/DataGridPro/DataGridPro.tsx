@@ -12,7 +12,7 @@ import {
   Tooltip,
   Typography,
 } from '@mui/material';
-import { useTheme } from '@mui/material/styles';
+import { alpha, useTheme } from '@mui/material/styles';
 import CheckIcon from '@mui/icons-material/Check';
 import CloseIcon from '@mui/icons-material/Close';
 import DragIndicatorIcon from '@mui/icons-material/DragIndicator';
@@ -131,12 +131,15 @@ import { GridFooter } from './components/GridFooter';
 import { GridEmptyOverlay, GridLoadingOverlay } from './components/GridOverlays';
 import {
   DATA_GRID_STATIC_STYLES,
+  buildDataGridPalette,
   buildDataGridThemeVars,
+  type DataGridPaletteTokens,
 } from './gridStaticStyles';
 
 function attachRowDragGhost(
   e: React.DragEvent<HTMLElement>,
   label: string,
+  palette: DataGridPaletteTokens,
 ) {
   const ghost = document.createElement('div');
   ghost.textContent = label;
@@ -144,12 +147,11 @@ function attachRowDragGhost(
   ghost.style.top = '-9999px';
   ghost.style.left = '-9999px';
   ghost.style.padding = '8px 14px';
-  ghost.style.background = '#FFFFFF';
-  ghost.style.color = 'rgba(0, 0, 0, 0.87)';
-  ghost.style.border = '1px solid #1976D2';
+  ghost.style.background = palette.bg;
+  ghost.style.color = palette.textPrimary;
+  ghost.style.border = `1px solid ${palette.primary}`;
   ghost.style.borderRadius = '4px';
-  ghost.style.boxShadow =
-    '0px 3px 5px -1px rgba(0,0,0,0.2), 0px 6px 10px 0px rgba(0,0,0,0.14)';
+  ghost.style.boxShadow = palette.dragGhostShadow;
   ghost.style.fontSize = '13px';
   ghost.style.fontWeight = '500';
   ghost.style.fontFamily =
@@ -169,6 +171,7 @@ export function DataGridPro<R extends GridValidRowModel>(
   props: DataGridProProps<R>,
 ) {
   const theme = useTheme();
+  const gridPalette = useMemo(() => buildDataGridPalette(theme), [theme]);
   const gridThemeVars = useMemo(() => buildDataGridThemeVars(theme), [theme]);
   const {
     apiRef,
@@ -3099,7 +3102,7 @@ export function DataGridPro<R extends GridValidRowModel>(
           minHeight: 0,
           overflowX: 'auto',
           overflowY: autoHeight ? 'visible' : 'auto',
-          bgcolor: '#FFFFFF',
+          bgcolor: 'var(--DataGrid-containerBackground, #FFFFFF)',
         }}
       >
         {effectiveListView ? (
@@ -3381,7 +3384,7 @@ export function DataGridPro<R extends GridValidRowModel>(
                   left: 0,
                 }}
               >
-                <Typography sx={{ fontSize: '0.875rem', color: '#D32F2F' }}>
+                <Typography sx={{ fontSize: '0.875rem', color: gridPalette.error }}>
                   {dsError}
                 </Typography>
                 <Button
@@ -3457,7 +3460,7 @@ export function DataGridPro<R extends GridValidRowModel>(
                           height: densityMetrics.rowHeight,
                           borderBottom:
                             '1px solid var(--DataGrid-rowBorderColor, #E0E0E0)',
-                          bgcolor: '#FFFFFF',
+                          bgcolor: 'var(--DataGrid-containerBackground, #FFFFFF)',
                         }}
                       >
                         {visualLeafColumns.map((col, cIdx) => {
@@ -3547,17 +3550,17 @@ export function DataGridPro<R extends GridValidRowModel>(
                     ? rowDropTarget.position
                     : null;
                 const rowBg = isRowInEditMode
-                  ? '#F5F9FF'
+                  ? 'var(--DataGrid-editingRowBg, #F5F9FF)'
                   : isRowDragged
-                    ? '#EDF4FC'
+                    ? 'var(--DataGrid-rowSelectedBackground, #EDF4FC)'
                     : isSelected
-                      ? '#EDF4FC'
-                      : '#FFFFFF';
+                      ? 'var(--DataGrid-rowSelectedBackground, #EDF4FC)'
+                      : 'var(--DataGrid-containerBackground, #FFFFFF)';
                 const rowHoverBg = isRowInEditMode
-                  ? '#F5F9FF'
+                  ? 'var(--DataGrid-editingRowBg, #F5F9FF)'
                   : isSelected
-                    ? '#E3EFFB'
-                    : '#F5F5F5';
+                    ? 'var(--DataGrid-rowSelectedHoverBackground, #E3EFFB)'
+                    : 'var(--DataGrid-rowHoverBackground, #F5F5F5)';
                 const visibleCells = row.getVisibleCells();
                 const colSpanLayouts = computeColSpanRow(
                   row.original,
@@ -3687,19 +3690,29 @@ export function DataGridPro<R extends GridValidRowModel>(
                         const rangeBorderShadows: string[] = [];
                         if (isInRangeHighlight && rangeEdges) {
                           if (rangeEdges.top) {
-                            rangeBorderShadows.push('inset 0 1px 0 0 #1976D2');
+                            rangeBorderShadows.push(
+                              `inset 0 1px 0 0 ${gridPalette.primary}`,
+                            );
                           }
                           if (rangeEdges.right) {
-                            rangeBorderShadows.push('inset -1px 0 0 0 #1976D2');
+                            rangeBorderShadows.push(
+                              `inset -1px 0 0 0 ${gridPalette.primary}`,
+                            );
                           }
                           if (rangeEdges.bottom) {
-                            rangeBorderShadows.push('inset 0 -1px 0 0 #1976D2');
+                            rangeBorderShadows.push(
+                              `inset 0 -1px 0 0 ${gridPalette.primary}`,
+                            );
                           }
                           if (rangeEdges.left) {
-                            rangeBorderShadows.push('inset 1px 0 0 0 #1976D2');
+                            rangeBorderShadows.push(
+                              `inset 1px 0 0 0 ${gridPalette.primary}`,
+                            );
                           }
                         } else if (isSingleSelectedCell) {
-                          rangeBorderShadows.push('inset 0 0 0 1.5px #1976D2');
+                          rangeBorderShadows.push(
+                            `inset 0 0 0 1.5px ${gridPalette.primary}`,
+                          );
                         }
                         const rangeBoxShadow =
                           rangeBorderShadows.length > 0
@@ -3910,7 +3923,7 @@ export function DataGridPro<R extends GridValidRowModel>(
                               const label = firstCol
                                 ? `${row.original[firstCol.field] ?? rowId}`
                                 : String(rowId);
-                              attachRowDragGhost(e, label);
+                              attachRowDragGhost(e, label, gridPalette);
                               draggedRowIdRef.current = rowId;
                               setDraggedRowId(rowId);
                             }}
@@ -3971,7 +3984,7 @@ export function DataGridPro<R extends GridValidRowModel>(
                                 className="font-mono-tabular"
                                 sx={{
                                   fontSize: `${densityMetrics.fontSize}px`,
-                                  color: 'rgba(0, 0, 0, 0.87)',
+                                  color: gridPalette.textPrimary,
                                 }}
                               >
                                 {treeLeafNode?.label ?? String(rowId)}
@@ -4004,12 +4017,12 @@ export function DataGridPro<R extends GridValidRowModel>(
                           rawValue ? (
                             <CheckIcon
                               aria-label="是"
-                              sx={{ fontSize: 18, color: 'rgba(0, 0, 0, 0.6)' }}
+                              sx={{ fontSize: 18, color: gridPalette.textSecondary }}
                             />
                           ) : (
                             <CloseIcon
                               aria-label="否"
-                              sx={{ fontSize: 18, color: 'rgba(0, 0, 0, 0.38)' }}
+                              sx={{ fontSize: 18, color: gridPalette.textDisabled }}
                             />
                           )
                         ) : (
@@ -4027,8 +4040,8 @@ export function DataGridPro<R extends GridValidRowModel>(
                             sx={{
                               fontSize: `${densityMetrics.fontSize}px`,
                               color: isCellEditLocked
-                                ? 'rgba(0, 0, 0, 0.56)'
-                                : 'rgba(0, 0, 0, 0.87)',
+                                ? gridPalette.textSecondary
+                                : gridPalette.textPrimary,
                               whiteSpace: rowHeightCfg.isAuto
                                 ? 'normal'
                                 : undefined,
@@ -4084,7 +4097,7 @@ export function DataGridPro<R extends GridValidRowModel>(
                                   }}
                                   sx={{
                                     p: 0.25,
-                                    color: '#1976D2',
+                                    color: gridPalette.primary,
                                     flexShrink: 0,
                                   }}
                                 >
@@ -4158,7 +4171,7 @@ export function DataGridPro<R extends GridValidRowModel>(
                           justifyContent: contentJustify,
                           borderRight:
                             isInFillPreview && fillPreviewEdges?.right
-                              ? '1.5px dashed #1976D2'
+                              ? `1.5px dashed ${gridPalette.primary}`
                               : showCellVerticalBorder ||
                                   hasLeftSectionBorder ||
                                   isRowSpanAnchor
@@ -4166,17 +4179,17 @@ export function DataGridPro<R extends GridValidRowModel>(
                                 : 'none',
                           borderLeft:
                             isInFillPreview && fillPreviewEdges?.left
-                              ? '1.5px dashed #1976D2'
+                              ? `1.5px dashed ${gridPalette.primary}`
                               : hasRightSectionBorder || isRowSpanAnchor
                                 ? '1px solid var(--DataGrid-rowBorderColor, #E0E0E0)'
                                 : 'none',
                           borderTop:
                             isInFillPreview && fillPreviewEdges?.top
-                              ? '1.5px dashed #1976D2'
+                              ? `1.5px dashed ${gridPalette.primary}`
                               : undefined,
                           borderBottom:
                             isInFillPreview && fillPreviewEdges?.bottom
-                              ? '1.5px dashed #1976D2'
+                              ? `1.5px dashed ${gridPalette.primary}`
                               : isRowSpanAnchor
                                 ? '1px solid var(--DataGrid-rowBorderColor, #E0E0E0)'
                                 : undefined,
@@ -4197,38 +4210,42 @@ export function DataGridPro<R extends GridValidRowModel>(
                               ? 7
                               : 5;
                           cellStyle.backgroundColor = isEditing
-                            ? '#FFFFFF'
+                            ? 'var(--DataGrid-pinnedBackground, #FFFFFF)'
                             : isInRangeHighlight
-                              ? '#E3EFFB'
+                              ? gridPalette.cellRangePinnedBg
                               : isInFillPreview
-                                ? '#EEF5FC'
+                                ? gridPalette.cellFillPreviewPinnedBg
                                 : isColumnBeingDragged
-                                  ? '#EDF4FC'
+                                  ? gridPalette.cellDragColumnPinnedBg
                                   : isRowSpanAnchor
-                                    ? '#FFFFFF'
+                                    ? 'var(--DataGrid-pinnedBackground, #FFFFFF)'
                                     : rowBg;
                         } else if (isRowSpanAnchor) {
                           cellStyle.position = 'relative';
                           cellStyle.zIndex = isEditing ? 3 : 2;
-                          cellStyle.backgroundColor = '#FFFFFF';
+                          cellStyle.backgroundColor =
+                            'var(--DataGrid-containerBackground, #FFFFFF)';
                           cellStyle.alignSelf = 'flex-start';
                         } else if (isEditing) {
                           cellStyle.position = 'relative';
                           cellStyle.zIndex = 1;
-                          cellStyle.backgroundColor = '#FFFFFF';
+                          cellStyle.backgroundColor =
+                            'var(--DataGrid-containerBackground, #FFFFFF)';
                         } else if (isInRangeHighlight) {
                           cellStyle.position = 'relative';
                           cellStyle.zIndex = isFillHandleCorner ? 3 : 1;
-                          cellStyle.backgroundColor = 'rgba(25, 118, 210, 0.12)';
+                          cellStyle.backgroundColor = gridPalette.cellRangeBg;
                         } else if (isInFillPreview) {
                           cellStyle.position = 'relative';
                           cellStyle.zIndex = 1;
-                          cellStyle.backgroundColor = 'rgba(25, 118, 210, 0.06)';
+                          cellStyle.backgroundColor =
+                            gridPalette.cellFillPreviewBg;
                         } else if (isFillHandleCorner) {
                           cellStyle.position = 'relative';
                           cellStyle.zIndex = 3;
                         } else if (isColumnBeingDragged) {
-                          cellStyle.backgroundColor = 'rgba(25, 118, 210, 0.04)';
+                          cellStyle.backgroundColor =
+                            gridPalette.cellDragColumnBg;
                         }
                         if (!isEditing && rangeBoxShadow) {
                           cellStyle.boxShadow = rangeBoxShadow;
@@ -4628,8 +4645,8 @@ export function DataGridPro<R extends GridValidRowModel>(
                                   bottom: -3,
                                   width: 8,
                                   height: 8,
-                                  bgcolor: '#1976D2',
-                                  border: '1.5px solid #FFFFFF',
+                                  bgcolor: gridPalette.primary,
+                                  border: `1.5px solid ${gridPalette.bg}`,
                                   boxSizing: 'border-box',
                                   cursor: 'crosshair',
                                   zIndex: 6,
@@ -4794,11 +4811,11 @@ export function DataGridPro<R extends GridValidRowModel>(
                           backgroundColor: rowBg,
                           boxShadow:
                             rowDropPos === 'before'
-                              ? 'inset 0 2px 0 0 #1976D2'
+                              ? `inset 0 2px 0 0 ${gridPalette.primary}`
                               : rowDropPos === 'after'
-                                ? 'inset 0 -2px 0 0 #1976D2'
+                                ? `inset 0 -2px 0 0 ${gridPalette.primary}`
                                 : isRowInEditMode
-                                  ? 'inset 0 1px 0 0 rgba(25, 118, 210, 0.35), inset 0 -1px 0 0 rgba(25, 118, 210, 0.35)'
+                                  ? `inset 0 1px 0 0 ${alpha(gridPalette.primary, gridPalette.isDark ? 0.5 : 0.35)}, inset 0 -1px 0 0 ${alpha(gridPalette.primary, gridPalette.isDark ? 0.5 : 0.35)}`
                                   : 'none',
                           cursor:
                             (effectiveCheckboxSelection &&
@@ -4872,7 +4889,7 @@ export function DataGridPro<R extends GridValidRowModel>(
                           data-detail-row-id={rowId}
                           sx={{
                             width: '100%',
-                            bgcolor: '#FAFAFA',
+                            bgcolor: gridPalette.surfaceSubtle,
                             borderBottom:
                               '1px solid var(--DataGrid-rowBorderColor, #E0E0E0)',
                             boxSizing: 'border-box',
@@ -4930,13 +4947,13 @@ export function DataGridPro<R extends GridValidRowModel>(
                         alignItems: 'center',
                         justifyContent: 'center',
                         gap: 1,
-                        borderTop: '1px solid #F1F5F9',
-                        bgcolor: '#FAFCFF',
+                        borderTop: `1px solid ${gridPalette.border}`,
+                        bgcolor: gridPalette.surfaceSubtle,
                       }}
                     >
                       <CircularProgress size={16} thickness={4.5} />
                       <Typography
-                        sx={{ fontSize: '0.8125rem', color: '#475569' }}
+                        sx={{ fontSize: '0.8125rem', color: gridPalette.textSecondary }}
                       >
                         {localeText.lazyLoadingLabel}
                       </Typography>

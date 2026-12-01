@@ -8,12 +8,14 @@ import {
   Tooltip,
   type SelectChangeEvent,
 } from '@mui/material';
+import { alpha, useTheme } from '@mui/material/styles';
 import type { GridColDef, GridRowId, GridValidRowModel } from '../types';
 import {
   evaluateEditCellValidation,
   getDefaultAlignForType,
   normalizeValueOptions,
 } from '../core/gridCore';
+import { buildDataGridPalette } from '../gridStaticStyles';
 
 export type EditCommitNavigation = 'stay' | 'down' | 'next' | 'prev';
 
@@ -45,6 +47,8 @@ export function GridEditCell<R extends GridValidRowModel>({
   onCommit,
   onCancel,
 }: GridEditCellProps<R>) {
+  const theme = useTheme();
+  const palette = buildDataGridPalette(theme);
   const colType = colDef.type ?? 'string';
   const align = colDef.align ?? getDefaultAlignForType(colType);
   const committedRef = useRef(false);
@@ -137,15 +141,15 @@ export function GridEditCell<R extends GridValidRowModel>({
           tooltip: {
             role: 'alert',
             sx: {
-              bgcolor: '#D32F2F',
-              color: '#FFFFFF',
+              bgcolor: palette.error,
+              color: theme.palette.error.contrastText,
               fontSize: '0.75rem',
               fontWeight: 500,
               px: 1.25,
               py: 0.5,
             },
           },
-          arrow: { sx: { color: '#D32F2F' } },
+          arrow: { sx: { color: palette.error } },
         }}
       >
         <Box
@@ -155,7 +159,7 @@ export function GridEditCell<R extends GridValidRowModel>({
             height: '100%',
             display: 'flex',
             alignItems: 'center',
-            boxShadow: validationError ? 'inset 0 0 0 2px #D32F2F' : undefined,
+            boxShadow: validationError ? `inset 0 0 0 2px ${palette.error}` : undefined,
           }}
         >
           {colDef.renderEditCell({
@@ -281,7 +285,7 @@ export function GridEditCell<R extends GridValidRowModel>({
           width: '100%',
           height: '100%',
           fontSize: `${fontSize}px`,
-          color: 'rgba(0, 0, 0, 0.87)',
+          color: palette.textPrimary,
           '& .MuiSelect-select': {
             py: 0,
             display: 'flex',
@@ -321,17 +325,17 @@ export function GridEditCell<R extends GridValidRowModel>({
         tooltip: {
           role: 'alert',
           sx: {
-            bgcolor: '#D32F2F',
-            color: '#FFFFFF',
+            bgcolor: palette.error,
+            color: theme.palette.error.contrastText,
             fontSize: '0.75rem',
             fontWeight: 500,
             px: 1.25,
             py: 0.5,
-            boxShadow: '0 2px 8px rgba(211, 47, 47, 0.35)',
+            boxShadow: `0 2px 8px ${alpha(palette.error, 0.4)}`,
           },
         },
         arrow: {
-          sx: { color: '#D32F2F' },
+          sx: { color: palette.error },
         },
       }}
     >
@@ -345,8 +349,8 @@ export function GridEditCell<R extends GridValidRowModel>({
           mx: '-10px',
           px: '10px',
           boxSizing: 'content-box',
-          bgcolor: validationError ? 'rgba(211, 47, 47, 0.04)' : 'transparent',
-          boxShadow: validationError ? 'inset 0 0 0 2px #D32F2F' : undefined,
+          bgcolor: validationError ? palette.errorSoftBg : 'transparent',
+          boxShadow: validationError ? `inset 0 0 0 2px ${palette.error}` : undefined,
         }}
       >
         <InputBase
@@ -394,7 +398,7 @@ export function GridEditCell<R extends GridValidRowModel>({
           sx={{
             width: '100%',
             height: '100%',
-            color: validationError ? '#B71C1C' : 'rgba(0, 0, 0, 0.87)',
+            color: validationError ? palette.errorText : palette.textPrimary,
             fontFamily:
               colType === 'number' ||
               colType === 'date' ||

@@ -13,6 +13,7 @@ import {
   TextField,
   Typography,
 } from '@mui/material';
+import { useTheme } from '@mui/material/styles';
 import AddIcon from '@mui/icons-material/Add';
 import CloseIcon from '@mui/icons-material/Close';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutlined';
@@ -54,6 +55,7 @@ export function GridFilterPanel<R extends GridValidRowModel>({
   onFilterModelChange,
   localeText = GRID_ZH_CN_LOCALE_TEXT,
 }: GridFilterPanelProps<R>) {
+  const theme = useTheme();
   const filterableColumns = columns.filter(
     (c) => c.filterable !== false && c.type !== 'actions',
   );
@@ -165,7 +167,7 @@ export function GridFilterPanel<R extends GridValidRowModel>({
             maxWidth: 'calc(100vw - 32px)',
             borderRadius: '4px',
             mt: 0.5,
-            bgcolor: '#FFFFFF',
+            bgcolor: theme.palette.background.paper,
           },
         },
       }}
@@ -182,7 +184,7 @@ export function GridFilterPanel<R extends GridValidRowModel>({
               gap: 2,
             }}
           >
-            <Typography sx={{ fontSize: '0.875rem', color: 'rgba(0, 0, 0, 0.6)' }}>
+            <Typography sx={{ fontSize: '0.875rem', color: theme.palette.text.secondary }}>
               当前未添加筛选条件
             </Typography>
             <Button
@@ -222,8 +224,8 @@ export function GridFilterPanel<R extends GridValidRowModel>({
                   onClick={() => handleRemoveRule(item.id)}
                   sx={{
                     mb: 0.25,
-                    color: 'rgba(0, 0, 0, 0.54)',
-                    '&:hover': { color: 'rgba(0, 0, 0, 0.87)' },
+                    color: theme.palette.text.secondary,
+                    '&:hover': { color: theme.palette.text.primary },
                   }}
                 >
                   <CloseIcon fontSize="small" />
@@ -256,7 +258,7 @@ export function GridFilterPanel<R extends GridValidRowModel>({
                       <Typography
                         sx={{
                           fontSize: '0.875rem',
-                          color: 'rgba(0, 0, 0, 0.6)',
+                          color: theme.palette.text.secondary,
                           pb: 0.75,
                           pl: 0.5,
                         }}
@@ -397,7 +399,7 @@ export function GridFilterPanel<R extends GridValidRowModel>({
                                 return (
                                   <Box
                                     component="span"
-                                    sx={{ color: 'rgba(0, 0, 0, 0.38)' }}
+                                    sx={{ color: theme.palette.text.disabled }}
                                   >
                                     选择多个选项...
                                   </Box>

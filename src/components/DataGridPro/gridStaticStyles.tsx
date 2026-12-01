@@ -1,6 +1,159 @@
 import React from 'react';
 import { GlobalStyles } from '@mui/material';
-import { alpha, type Theme } from '@mui/material/styles';
+import {
+  alpha,
+  decomposeColor,
+  hslToRgb,
+  type Theme,
+} from '@mui/material/styles';
+
+function toRgbChannels(color: string): [number, number, number] | null {
+  try {
+    const normalized = color.trim().startsWith('hsl') ? hslToRgb(color) : color;
+    const parsed = decomposeColor(normalized);
+    if (
+      (parsed.type === 'rgb' || parsed.type === 'rgba') &&
+      parsed.values.length >= 3
+    ) {
+      return [parsed.values[0], parsed.values[1], parsed.values[2]];
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Alpha-composites `overlayColor` at `weight` (0..1) over an opaque `baseColor`
+ * so sticky pinned columns & rows stay 100% opaque (preventing scrolling cell
+ * bleed-through) while faithfully adapting to any Light/Dark MUI palette.
+ */
+export function blendOverSurface(
+  baseColor: string,
+  overlayColor: string,
+  weight: number,
+): string {
+  const base = toRgbChannels(baseColor);
+  const overlay = toRgbChannels(overlayColor);
+  if (!base || !overlay) {
+    return baseColor;
+  }
+  const w = Math.max(0, Math.min(1, weight));
+  const r = Math.round(base[0] * (1 - w) + overlay[0] * w);
+  const g = Math.round(base[1] * (1 - w) + overlay[1] * w);
+  const b = Math.round(base[2] * (1 - w) + overlay[2] * w);
+  return `rgb(${r}, ${g}, ${b})`;
+}
+
+export interface DataGridPaletteTokens {
+  isDark: boolean;
+  bg: string;
+  surfaceSubtle: string;
+  surfaceMuted: string;
+  surfaceHover: string;
+  aggregationBg: string;
+  pinnedTopBg: string;
+  pinnedBottomBg: string;
+  rowBg: string;
+  rowHoverBg: string;
+  rowSelectedBg: string;
+  rowSelectedHoverBg: string;
+  rowEditingBg: string;
+  cellRangeBg: string;
+  cellRangePinnedBg: string;
+  cellFillPreviewBg: string;
+  cellFillPreviewPinnedBg: string;
+  cellDragColumnBg: string;
+  cellDragColumnPinnedBg: string;
+  border: string;
+  borderStrong: string;
+  primary: string;
+  primaryDark: string;
+  primarySoftBg: string;
+  primarySoftHoverBg: string;
+  primaryBorder: string;
+  error: string;
+  errorSoftBg: string;
+  errorText: string;
+  success: string;
+  textPrimary: string;
+  textSecondary: string;
+  textDisabled: string;
+  actionIcon: string;
+  overlayBg: string;
+  skeletonBg: string;
+  dragGhostShadow: string;
+  pinnedRowShadowTop: string;
+  pinnedRowShadowBottom: string;
+  scrollShadowOpacity: string;
+}
+
+/**
+ * Computes semantic Light/Dark palette tokens from the active MUI Theme.
+ * Shared across DataGridPro and its subcomponents so sticky surfaces stay
+ * opaque and every panel/row/text/border adapts automatically to host themes.
+ */
+export function buildDataGridPalette(theme: Theme): DataGridPaletteTokens {
+  const isDark = theme.palette.mode === 'dark';
+  const bg = theme.palette.background.paper;
+  const primary = theme.palette.primary.main;
+  const primaryDark = theme.palette.primary.dark;
+  const error = theme.palette.error.main;
+  const success = theme.palette.success.main;
+  const contrastOverlay = isDark ? '#FFFFFF' : '#0F172A';
+  const neutralOverlay = isDark ? '#FFFFFF' : '#000000';
+
+  return {
+    isDark,
+    bg,
+    surfaceSubtle: blendOverSurface(bg, contrastOverlay, isDark ? 0.035 : 0.02),
+    surfaceMuted: blendOverSurface(bg, contrastOverlay, isDark ? 0.06 : 0.038),
+    surfaceHover: blendOverSurface(bg, contrastOverlay, isDark ? 0.085 : 0.055),
+    aggregationBg: blendOverSurface(bg, primary, isDark ? 0.12 : 0.055),
+    pinnedTopBg: blendOverSurface(bg, contrastOverlay, isDark ? 0.045 : 0.025),
+    pinnedBottomBg: blendOverSurface(bg, contrastOverlay, isDark ? 0.06 : 0.04),
+    rowBg: bg,
+    rowHoverBg: blendOverSurface(bg, neutralOverlay, isDark ? 0.065 : 0.04),
+    rowSelectedBg: blendOverSurface(bg, primary, isDark ? 0.16 : 0.08),
+    rowSelectedHoverBg: blendOverSurface(bg, primary, isDark ? 0.24 : 0.12),
+    rowEditingBg: blendOverSurface(bg, primary, isDark ? 0.11 : 0.045),
+    cellRangeBg: alpha(primary, isDark ? 0.22 : 0.12),
+    cellRangePinnedBg: blendOverSurface(bg, primary, isDark ? 0.22 : 0.12),
+    cellFillPreviewBg: alpha(primary, isDark ? 0.13 : 0.06),
+    cellFillPreviewPinnedBg: blendOverSurface(bg, primary, isDark ? 0.13 : 0.06),
+    cellDragColumnBg: alpha(primary, isDark ? 0.1 : 0.04),
+    cellDragColumnPinnedBg: blendOverSurface(bg, primary, isDark ? 0.12 : 0.06),
+    border: theme.palette.divider,
+    borderStrong: isDark
+      ? 'rgba(255, 255, 255, 0.22)'
+      : 'rgba(0, 0, 0, 0.16)',
+    primary,
+    primaryDark,
+    primarySoftBg: alpha(primary, isDark ? 0.16 : 0.08),
+    primarySoftHoverBg: alpha(primary, isDark ? 0.24 : 0.14),
+    primaryBorder: alpha(primary, isDark ? 0.45 : 0.32),
+    error,
+    errorSoftBg: alpha(error, isDark ? 0.14 : 0.05),
+    errorText: isDark ? theme.palette.error.light : theme.palette.error.dark,
+    success,
+    textPrimary: theme.palette.text.primary,
+    textSecondary: theme.palette.text.secondary,
+    textDisabled: theme.palette.text.disabled,
+    actionIcon: isDark ? 'rgba(255, 255, 255, 0.7)' : 'rgba(0, 0, 0, 0.54)',
+    overlayBg: alpha(bg, isDark ? 0.9 : 0.94),
+    skeletonBg: isDark ? 'rgba(255, 255, 255, 0.11)' : 'rgba(0, 0, 0, 0.08)',
+    dragGhostShadow: isDark
+      ? '0px 4px 12px rgba(0, 0, 0, 0.55), 0px 2px 4px rgba(0, 0, 0, 0.4)'
+      : '0px 3px 5px -1px rgba(0, 0, 0, 0.2), 0px 6px 10px 0px rgba(0, 0, 0, 0.14)',
+    pinnedRowShadowTop: isDark
+      ? '0 2px 8px -1px rgba(0, 0, 0, 0.5), 0 1px 3px 0 rgba(0, 0, 0, 0.36)'
+      : '0 2px 5px -1px rgba(0, 0, 0, 0.12), 0 1px 2px 0 rgba(0, 0, 0, 0.08)',
+    pinnedRowShadowBottom: isDark
+      ? '0 -2px 8px -1px rgba(0, 0, 0, 0.5), 0 -1px 3px 0 rgba(0, 0, 0, 0.36)'
+      : '0 -2px 5px -1px rgba(0, 0, 0, 0.12), 0 -1px 2px 0 rgba(0, 0, 0, 0.08)',
+    scrollShadowOpacity: isDark ? '0.42' : '0.11',
+  };
+}
 
 /**
  * Computes O(1) CSS custom property tokens from the active MUI Theme.
@@ -9,53 +162,36 @@ import { alpha, type Theme } from '@mui/material/styles';
  * automatically adapting to host Light/Dark palettes and primary/error colors.
  */
 export function buildDataGridThemeVars(theme: Theme): Record<string, string> {
-  const isDark = theme.palette.mode === 'dark';
+  const p = buildDataGridPalette(theme);
   return {
-    '--DataGrid-containerBackground': theme.palette.background.paper,
-    '--DataGrid-pinnedBackground': theme.palette.background.paper,
-    '--DataGrid-rowBorderColor': theme.palette.divider,
+    '--DataGrid-containerBackground': p.bg,
+    '--DataGrid-pinnedBackground': p.bg,
+    '--DataGrid-rowBorderColor': p.border,
     '--DataGrid-cellOffsetMultiplier': '2',
-    '--DataGrid-rowHoverBackground': theme.palette.action.hover,
-    '--DataGrid-rowSelectedBackground': alpha(
-      theme.palette.primary.main,
-      isDark ? 0.16 : 0.08,
-    ),
-    '--DataGrid-rowSelectedHoverBackground': alpha(
-      theme.palette.primary.main,
-      isDark ? 0.24 : 0.12,
-    ),
-    '--DataGrid-focusOutlineColor': theme.palette.primary.main,
-    '--DataGrid-focusOutlineDarkColor': theme.palette.primary.dark,
-    '--DataGrid-focusShadowColor': alpha(
-      theme.palette.primary.main,
-      isDark ? 0.32 : 0.16,
-    ),
-    '--DataGrid-editingRowBg': theme.palette.background.paper,
-    '--DataGrid-editingRowBorderColor': alpha(
-      theme.palette.primary.main,
-      isDark ? 0.36 : 0.22,
-    ),
-    '--DataGrid-errorColor': theme.palette.error.main,
-    '--DataGrid-errorShadowColor': alpha(
-      theme.palette.error.main,
-      isDark ? 0.42 : 0.28,
-    ),
-    '--DataGrid-actionColor': theme.palette.text.secondary,
-    '--DataGrid-disabledColor': theme.palette.text.disabled,
-    '--DataGrid-checkboxHoverBg': alpha(
-      theme.palette.primary.main,
-      isDark ? 0.12 : 0.04,
-    ),
-    '--DataGrid-dragHoverBg': alpha(
-      theme.palette.primary.main,
-      isDark ? 0.14 : 0.06,
-    ),
-    '--DataGrid-scrollbarThumb': isDark
+    '--DataGrid-rowHoverBackground': p.rowHoverBg,
+    '--DataGrid-rowSelectedBackground': p.rowSelectedBg,
+    '--DataGrid-rowSelectedHoverBackground': p.rowSelectedHoverBg,
+    '--DataGrid-focusOutlineColor': p.primary,
+    '--DataGrid-focusOutlineDarkColor': p.primaryDark,
+    '--DataGrid-focusShadowColor': alpha(p.primary, p.isDark ? 0.34 : 0.16),
+    '--DataGrid-editingRowBg': p.rowEditingBg,
+    '--DataGrid-editingRowBorderColor': alpha(p.primary, p.isDark ? 0.42 : 0.22),
+    '--DataGrid-errorColor': p.error,
+    '--DataGrid-errorShadowColor': alpha(p.error, p.isDark ? 0.42 : 0.28),
+    '--DataGrid-actionColor': p.actionIcon,
+    '--DataGrid-disabledColor': p.textDisabled,
+    '--DataGrid-checkboxHoverBg': alpha(p.primary, p.isDark ? 0.16 : 0.04),
+    '--DataGrid-dragHoverBg': alpha(p.primary, p.isDark ? 0.18 : 0.06),
+    '--DataGrid-scrollbarThumb': p.isDark
       ? 'rgba(255, 255, 255, 0.24)'
       : 'rgba(0, 0, 0, 0.2)',
-    '--DataGrid-scrollbarThumbHover': isDark
+    '--DataGrid-scrollbarThumbHover': p.isDark
       ? 'rgba(255, 255, 255, 0.4)'
       : 'rgba(0, 0, 0, 0.35)',
+    '--DataGrid-scrollShadowColor': '0, 0, 0',
+    '--DataGrid-scrollShadowOpacity': p.scrollShadowOpacity,
+    '--DataGrid-pinnedRowShadowTop': p.pinnedRowShadowTop,
+    '--DataGrid-pinnedRowShadowBottom': p.pinnedRowShadowBottom,
   };
 }
 
@@ -75,7 +211,7 @@ export const DATA_GRID_STATIC_STYLES = (
           "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace",
         fontVariantNumeric: 'tabular-nums',
       },
-      '.MuiDataGrid-root': {
+      ':where(.MuiDataGrid-root)': {
         '--DataGrid-containerBackground': '#ffffff',
         '--DataGrid-rowBorderColor': 'rgba(224, 224, 224, 1)',
         '--DataGrid-cellOffsetMultiplier': 2,
@@ -86,8 +222,8 @@ export const DATA_GRID_STATIC_STYLES = (
         '--DataGrid-focusOutlineColor': '#1976d2',
       },
       '.MuiDataGrid-scrollShadow': {
-        '--color': '0, 0, 0',
-        '--opacity': 0.11,
+        '--color': 'var(--DataGrid-scrollShadowColor, 0, 0, 0)',
+        '--opacity': 'var(--DataGrid-scrollShadowOpacity, 0.11)',
         position: 'absolute',
         top: 0,
         bottom: '-1px',
@@ -119,11 +255,11 @@ export const DATA_GRID_STATIC_STYLES = (
       },
       '.MuiDataGrid-pinnedRows--top': {
         boxShadow:
-          '0 2px 5px -1px rgba(0, 0, 0, 0.12), 0 1px 2px 0 rgba(0, 0, 0, 0.08)',
+          'var(--DataGrid-pinnedRowShadowTop, 0 2px 5px -1px rgba(0, 0, 0, 0.12), 0 1px 2px 0 rgba(0, 0, 0, 0.08))',
       },
       '.MuiDataGrid-pinnedRows--bottom': {
         boxShadow:
-          '0 -2px 5px -1px rgba(0, 0, 0, 0.12), 0 -1px 2px 0 rgba(0, 0, 0, 0.08)',
+          'var(--DataGrid-pinnedRowShadowBottom, 0 -2px 5px -1px rgba(0, 0, 0, 0.12), 0 -1px 2px 0 rgba(0, 0, 0, 0.08))',
       },
       '.MuiDataGrid-row': {
         position: 'relative',

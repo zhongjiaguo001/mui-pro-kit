@@ -1,5 +1,6 @@
 import React from 'react';
 import { Box, Typography } from '@mui/material';
+import { useTheme } from '@mui/material/styles';
 import CheckIcon from '@mui/icons-material/Check';
 import CloseIcon from '@mui/icons-material/Close';
 import PushPinOutlinedIcon from '@mui/icons-material/PushPinOutlined';
@@ -23,6 +24,7 @@ import {
   type DensityMetrics,
   type PinnedColumnLayout,
 } from '../core/gridCore';
+import { buildDataGridPalette } from '../gridStaticStyles';
 
 interface GridPinnedRowsSectionProps<R extends GridValidRowModel> {
   position: 'top' | 'bottom';
@@ -53,6 +55,8 @@ export function GridPinnedRowsSection<R extends GridValidRowModel>({
   isScrolledRight,
   showVerticalShadow,
 }: GridPinnedRowsSectionProps<R>) {
+  const theme = useTheme();
+  const palette = buildDataGridPalette(theme);
   if (rows.length === 0) return null;
 
   const showPinnedBorder =
@@ -62,7 +66,8 @@ export function GridPinnedRowsSection<R extends GridValidRowModel>({
     pinnedColumnsSectionSeparator === 'border-and-shadow' ||
     pinnedColumnsSectionSeparator === 'shadow';
 
-  const rowBg = position === 'bottom' ? '#F5F7FA' : '#F8FAFC';
+  const rowBg =
+    position === 'bottom' ? palette.pinnedBottomBg : palette.pinnedTopBg;
 
   return (
     <Box
@@ -110,10 +115,10 @@ export function GridPinnedRowsSection<R extends GridValidRowModel>({
               height: densityMetrics.rowHeight,
               bgcolor: rowBg,
               borderTop: isFirstBottom
-                ? '1px solid rgba(0, 0, 0, 0.16)'
+                ? `1px solid ${palette.borderStrong}`
                 : 'none',
               borderBottom: isLastTop
-                ? '1px solid rgba(0, 0, 0, 0.16)'
+                ? `1px solid ${palette.borderStrong}`
                 : '1px solid var(--DataGrid-rowBorderColor, #E0E0E0)',
               boxSizing: 'border-box',
             }}
@@ -168,7 +173,7 @@ export function GridPinnedRowsSection<R extends GridValidRowModel>({
                     sx={{
                       fontSize: 15,
                       color:
-                        position === 'top' ? '#1976D2' : 'rgba(0, 0, 0, 0.45)',
+                        position === 'top' ? palette.primary : palette.actionIcon,
                       transform: 'rotate(35deg)',
                     }}
                   />
@@ -185,7 +190,7 @@ export function GridPinnedRowsSection<R extends GridValidRowModel>({
                     component="span"
                     sx={{
                       fontSize: `${densityMetrics.fontSize}px`,
-                      color: 'rgba(0, 0, 0, 0.3)',
+                      color: palette.textDisabled,
                     }}
                   >
                     —
@@ -202,9 +207,9 @@ export function GridPinnedRowsSection<R extends GridValidRowModel>({
                 });
               } else if (colDef?.type === 'boolean') {
                 content = rawValue ? (
-                  <CheckIcon sx={{ fontSize: 18, color: 'rgba(0, 0, 0, 0.6)' }} />
+                  <CheckIcon sx={{ fontSize: 18, color: palette.textSecondary }} />
                 ) : (
-                  <CloseIcon sx={{ fontSize: 18, color: 'rgba(0, 0, 0, 0.38)' }} />
+                  <CloseIcon sx={{ fontSize: 18, color: palette.textDisabled }} />
                 );
               } else {
                 content = (
@@ -215,10 +220,7 @@ export function GridPinnedRowsSection<R extends GridValidRowModel>({
                     sx={{
                       fontSize: `${densityMetrics.fontSize}px`,
                       fontWeight: position === 'bottom' ? 600 : 500,
-                      color:
-                        position === 'bottom'
-                          ? '#0F172A'
-                          : 'rgba(0, 0, 0, 0.87)',
+                      color: palette.textPrimary,
                     }}
                   >
                     {formattedValue}

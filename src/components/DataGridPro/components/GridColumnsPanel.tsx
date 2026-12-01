@@ -11,6 +11,7 @@ import {
   Tooltip,
   Typography,
 } from '@mui/material';
+import { useTheme } from '@mui/material/styles';
 import SearchIcon from '@mui/icons-material/Search';
 import DragIndicatorIcon from '@mui/icons-material/DragIndicator';
 import PushPinOutlinedIcon from '@mui/icons-material/PushPinOutlined';
@@ -27,6 +28,7 @@ import {
   GRID_ZH_CN_LOCALE_TEXT,
   type GridLocaleText,
 } from '../core/localeText';
+import { buildDataGridPalette } from '../gridStaticStyles';
 
 interface GridColumnsPanelProps<R extends GridValidRowModel> {
   anchorEl: HTMLElement | null;
@@ -57,6 +59,8 @@ export function GridColumnsPanel<R extends GridValidRowModel>({
   onAutosizeAll,
   localeText = GRID_ZH_CN_LOCALE_TEXT,
 }: GridColumnsPanelProps<R>) {
+  const theme = useTheme();
+  const palette = buildDataGridPalette(theme);
   const [search, setSearch] = useState('');
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<{
@@ -103,7 +107,7 @@ export function GridColumnsPanel<R extends GridValidRowModel>({
             borderRadius: '4px',
             mt: 0.5,
             overflow: 'hidden',
-            bgcolor: '#FFFFFF',
+            bgcolor: palette.bg,
           },
         } as Record<string, unknown>,
       }}
@@ -122,7 +126,7 @@ export function GridColumnsPanel<R extends GridValidRowModel>({
               startAdornment: (
                 <InputAdornment position="start">
                   <SearchIcon
-                    sx={{ fontSize: 18, color: 'rgba(0, 0, 0, 0.54)' }}
+                    sx={{ fontSize: 18, color: palette.actionIcon }}
                   />
                 </InputAdornment>
               ),
@@ -149,7 +153,7 @@ export function GridColumnsPanel<R extends GridValidRowModel>({
               py: 2,
               textAlign: 'center',
               fontSize: '0.875rem',
-              color: 'rgba(0, 0, 0, 0.6)',
+              color: palette.textSecondary,
             }}
           >
             {localeText.columnsManagementNoColumns}
@@ -231,12 +235,12 @@ export function GridColumnsPanel<R extends GridValidRowModel>({
                   opacity: isDragged ? 0.45 : 1,
                   boxShadow:
                     dropPos === 'before'
-                      ? 'inset 0 2px 0 0 #1976D2'
+                      ? `inset 0 2px 0 0 ${palette.primary}`
                       : dropPos === 'after'
-                        ? 'inset 0 -2px 0 0 #1976D2'
+                        ? `inset 0 -2px 0 0 ${palette.primary}`
                         : 'none',
                   '&:hover': {
-                    bgcolor: 'rgba(0, 0, 0, 0.03)',
+                    bgcolor: theme.palette.action.hover,
                   },
                 }}
               >
@@ -248,8 +252,8 @@ export function GridColumnsPanel<R extends GridValidRowModel>({
                       display: 'inline-flex',
                       alignItems: 'center',
                       color: canReorder
-                        ? 'rgba(0, 0, 0, 0.38)'
-                        : 'rgba(0, 0, 0, 0.16)',
+                        ? palette.actionIcon
+                        : palette.textDisabled,
                       cursor: canReorder ? 'grab' : 'default',
                       flexShrink: 0,
                     }}
@@ -273,8 +277,8 @@ export function GridColumnsPanel<R extends GridValidRowModel>({
                     minWidth: 0,
                     fontSize: '0.84rem',
                     color: canHide
-                      ? 'rgba(0, 0, 0, 0.87)'
-                      : 'rgba(0, 0, 0, 0.45)',
+                      ? palette.textPrimary
+                      : palette.textDisabled,
                   }}
                 >
                   {label}
@@ -310,14 +314,14 @@ export function GridColumnsPanel<R extends GridValidRowModel>({
                         sx={{
                           p: 0.4,
                           color: isPinnedLeft
-                            ? '#1976D2'
-                            : 'rgba(0, 0, 0, 0.38)',
+                            ? palette.primary
+                            : palette.textDisabled,
                           bgcolor: isPinnedLeft
-                            ? 'rgba(25, 118, 210, 0.1)'
+                            ? palette.primarySoftBg
                             : 'transparent',
                           '&:hover': {
-                            color: '#1976D2',
-                            bgcolor: 'rgba(25, 118, 210, 0.08)',
+                            color: palette.primary,
+                            bgcolor: palette.primarySoftBg,
                           },
                         }}
                       >
@@ -347,14 +351,14 @@ export function GridColumnsPanel<R extends GridValidRowModel>({
                         sx={{
                           p: 0.4,
                           color: isPinnedRight
-                            ? '#1976D2'
-                            : 'rgba(0, 0, 0, 0.38)',
+                            ? palette.primary
+                            : palette.textDisabled,
                           bgcolor: isPinnedRight
-                            ? 'rgba(25, 118, 210, 0.1)'
+                            ? palette.primarySoftBg
                             : 'transparent',
                           '&:hover': {
-                            color: '#1976D2',
-                            bgcolor: 'rgba(25, 118, 210, 0.08)',
+                            color: palette.primary,
+                            bgcolor: palette.primarySoftBg,
                           },
                         }}
                       >
@@ -381,7 +385,7 @@ export function GridColumnsPanel<R extends GridValidRowModel>({
           alignItems: 'center',
           justifyContent: 'space-between',
           gap: 0.5,
-          bgcolor: '#FFFFFF',
+          bgcolor: palette.bg,
         }}
       >
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.25 }}>

@@ -112,7 +112,7 @@ export function CreateOrderDialog({
       <Box component="form" onSubmit={handleSubmit} noValidate>
         <DialogTitle
           id="create-order-dialog-title"
-          sx={{ fontSize: '1.05rem', fontWeight: 600, color: '#0F172A' }}
+          sx={{ fontSize: '1.05rem', fontWeight: 600, color: 'text.primary' }}
         >
           新增订单记录
         </DialogTitle>

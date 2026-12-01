@@ -1,5 +1,6 @@
 import React from 'react';
 import { Box, TablePagination, Typography } from '@mui/material';
+import { useTheme } from '@mui/material/styles';
 import type { GridCellRangeStats, GridSlotComponent } from '../types';
 import {
   GRID_ZH_CN_LOCALE_TEXT,
@@ -48,6 +49,7 @@ export function GridFooter({
   paginationSlot,
   paginationSlotProps,
 }: GridFooterProps) {
+  const theme = useTheme();
   const showRangeStats =
     cellRangeStats !== null && cellRangeStats.cellCount > 1;
   const isProgressiveLazy =
@@ -95,14 +97,14 @@ export function GridFooter({
           flexWrap: 'wrap',
           gap: 1.5,
           fontSize: '0.875rem',
-          color: 'rgba(0, 0, 0, 0.87)',
+          color: theme.palette.text.primary,
         }}
       >
         {selectedCount > 0 && !hideSelectedRowCount ? (
           <Typography
             component="span"
             className="tabular-nums"
-            sx={{ fontSize: '0.875rem', color: 'rgba(0, 0, 0, 0.87)' }}
+            sx={{ fontSize: '0.875rem', color: theme.palette.text.primary }}
           >
             {localeText.footerRowSelected(selectedCount)}
           </Typography>
@@ -110,7 +112,7 @@ export function GridFooter({
           <Typography
             component="span"
             className="tabular-nums"
-            sx={{ fontSize: '0.875rem', color: 'rgba(0, 0, 0, 0.6)' }}
+            sx={{ fontSize: '0.875rem', color: theme.palette.text.secondary }}
           >
             {typeof treeVisibleRowCount === 'number'
               ? hierarchyMode === 'rowGrouping'
@@ -143,15 +145,19 @@ export function GridFooter({
               alignItems: 'center',
               gap: 1,
               pl: 1.25,
-              borderLeft: '1px solid #E0E0E0',
+              borderLeft: `1px solid ${theme.palette.divider}`,
               fontSize: '0.8125rem',
-              color: '#1976D2',
+              color: theme.palette.primary.main,
             }}
           >
             <Typography
               component="span"
               className="font-mono-tabular"
-              sx={{ fontSize: '0.8125rem', fontWeight: 500, color: '#1976D2' }}
+              sx={{
+                fontSize: '0.8125rem',
+                fontWeight: 500,
+                color: theme.palette.primary.main,
+              }}
             >
               {localeText.footerCellRangeStats(
                 cellRangeStats.cellCount,
