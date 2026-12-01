@@ -52,39 +52,38 @@ export const DocsThemeProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const setMode = useCallback((next: PaletteMode) => {
     setModeState(next);
-    try {
-      window.localStorage.setItem(MODE_STORAGE_KEY, next);
-    } catch {
-      // ignore
-    }
   }, []);
 
   const toggleMode = useCallback(() => {
-    setModeState((prev) => {
-      const next: PaletteMode = prev === 'light' ? 'dark' : 'light';
-      try {
-        window.localStorage.setItem(MODE_STORAGE_KEY, next);
-      } catch {
-        // ignore
-      }
-      return next;
-    });
+    setModeState((prev) => (prev === 'light' ? 'dark' : 'light'));
   }, []);
 
   const setAccent = useCallback((next: MuiAccentKey) => {
     setAccentState(next);
-    try {
-      window.localStorage.setItem(ACCENT_STORAGE_KEY, next);
-    } catch {
-      // ignore
-    }
   }, []);
 
   const theme = useMemo(() => createMuiDateTheme(mode, accent), [mode, accent]);
 
   useEffect(() => {
-    document.documentElement.dataset.docsTheme = mode;
+    const root = document.documentElement;
+    root.dataset.docsTheme = mode;
+    // Clear pre-paint anti-flicker inline styles once MUI CssBaseline + GlobalStyles take over
+    root.style.removeProperty('background-color');
+    root.style.removeProperty('color-scheme');
+    try {
+      window.localStorage.setItem(MODE_STORAGE_KEY, mode);
+    } catch {
+      // ignore
+    }
   }, [mode]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(ACCENT_STORAGE_KEY, accent);
+    } catch {
+      // ignore
+    }
+  }, [accent]);
 
   const docsGlobalStyles = useMemo(
     () => ({

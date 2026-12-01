@@ -1,11 +1,30 @@
-import React, { useState } from 'react';
-import { Box, Tab, Tabs } from '@mui/material';
+import React, { Suspense, useState } from 'react';
+import { Box, LinearProgress, Tab, Tabs } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
-import { DatePickerShowcase } from '../../components/DatePickerShowcase';
-import { MessageShowcase } from '../../components/MessageShowcase';
-import { NavMenuShowcase } from '../../components/NavMenuShowcase';
 import { DocPageShell } from '../components/DocPageShell';
 import type { DocsRouteId } from '../navigation';
+
+const DatePickerShowcase = React.lazy(() =>
+  import('../../components/DatePickerShowcase').then((m) => ({
+    default: m.DatePickerShowcase,
+  })),
+);
+const MessageShowcase = React.lazy(() =>
+  import('../../components/MessageShowcase').then((m) => ({
+    default: m.MessageShowcase,
+  })),
+);
+const NavMenuShowcase = React.lazy(() =>
+  import('../../components/NavMenuShowcase').then((m) => ({
+    default: m.NavMenuShowcase,
+  })),
+);
+
+const TAB_FALLBACK = (
+  <Box sx={{ width: '100%', py: 2 }}>
+    <LinearProgress sx={{ borderRadius: 1 }} />
+  </Box>
+);
 
 interface InteractiveLabsPageProps {
   onNavigate: (routeId: DocsRouteId) => void;
@@ -50,9 +69,11 @@ export const InteractiveLabsPage: React.FC<InteractiveLabsPageProps> = ({
           />
         </Tabs>
 
-        {tab === 'date-picker' && <DatePickerShowcase />}
-        {tab === 'message' && <MessageShowcase />}
-        {tab === 'nav-menu' && <NavMenuShowcase />}
+        <Suspense fallback={TAB_FALLBACK}>
+          {tab === 'date-picker' && <DatePickerShowcase />}
+          {tab === 'message' && <MessageShowcase />}
+          {tab === 'nav-menu' && <NavMenuShowcase />}
+        </Suspense>
       </Box>
     </DocPageShell>
   );

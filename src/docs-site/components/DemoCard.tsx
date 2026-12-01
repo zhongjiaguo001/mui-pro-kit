@@ -6,6 +6,7 @@ import ContentCopyOutlinedIcon from '@mui/icons-material/ContentCopyOutlined';
 import CheckIcon from '@mui/icons-material/Check';
 import RestartAltIcon from '@mui/icons-material/RestartAlt';
 import { CodeBlock } from './CodeBlock';
+import { useCopyToClipboard } from '../hooks/useCopyToClipboard';
 
 export interface DemoCardProps {
   id: string;
@@ -40,7 +41,7 @@ export const DemoCard: React.FC<DemoCardProps> = ({
   const theme = useTheme();
   const isDark = theme.palette.mode === 'dark';
   const [codeOpen, setCodeOpen] = useState(defaultExpanded);
-  const [copied, setCopied] = useState(false);
+  const { copied, copy } = useCopyToClipboard();
 
   const borderColor = isDark ? 'rgba(148, 163, 184, 0.16)' : '#E2E8F0';
   const canvasBg =
@@ -50,22 +51,8 @@ export const DemoCard: React.FC<DemoCardProps> = ({
         : '#F8FAFC'
       : theme.palette.background.paper;
 
-  const handleCopy = async () => {
-    const clean = code.trim();
-    try {
-      await navigator.clipboard.writeText(clean);
-    } catch {
-      const textarea = document.createElement('textarea');
-      textarea.value = clean;
-      textarea.style.position = 'fixed';
-      textarea.style.opacity = '0';
-      document.body.appendChild(textarea);
-      textarea.select();
-      document.execCommand('copy');
-      document.body.removeChild(textarea);
-    }
-    setCopied(true);
-    window.setTimeout(() => setCopied(false), 1800);
+  const handleCopy = () => {
+    void copy(code.trim());
   };
 
   return (

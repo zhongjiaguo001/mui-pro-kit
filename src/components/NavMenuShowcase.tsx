@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useDeferredValue, useMemo, useRef, useState } from 'react';
 import {
   Box,
   Button,
@@ -10,6 +10,7 @@ import {
   TextField,
   Typography,
 } from '@mui/material';
+import { useTheme } from '@mui/material/styles';
 import DashboardOutlinedIcon from '@mui/icons-material/DashboardOutlined';
 import ShoppingBagOutlinedIcon from '@mui/icons-material/ShoppingBagOutlined';
 import InsightsOutlinedIcon from '@mui/icons-material/InsightsOutlined';
@@ -293,7 +294,11 @@ export const NavMenuShowcase: React.FC = () => {
   const [multiple, setMultiple] = useState(false);
   const [triggerAction, setTriggerAction] =
     useState<NavMenuTriggerSubMenuAction>('hover');
+  const muiTheme = useTheme();
+  const isHostDark = muiTheme.palette.mode === 'dark';
   const [searchQuery, setSearchQuery] = useState('');
+  const deferredSearchQuery = useDeferredValue(searchQuery);
+  const logSeqRef = useRef(1);
 
   const [selectedKeys, setSelectedKeys] = useState<string[]>(['orders-all']);
   const [openKeys, setOpenKeys] = useState<string[]>(['orders']);
@@ -316,18 +321,21 @@ export const NavMenuShowcase: React.FC = () => {
   );
 
   const { filteredItems, matchedOpenKeys } = useMemo(
-    () => filterMenuItems(ENTERPRISE_MENU_ITEMS, searchQuery),
-    [searchQuery],
+    () => filterMenuItems(ENTERPRISE_MENU_ITEMS, deferredSearchQuery),
+    [deferredSearchQuery],
   );
 
-  const effectiveOpenKeys = searchQuery.trim() ? matchedOpenKeys : openKeys;
+  const effectiveOpenKeys = deferredSearchQuery.trim()
+    ? matchedOpenKeys
+    : openKeys;
 
   const pushLog = (
     event: MenuEventLogEntry['event'],
     detail: string,
   ) => {
+    const nextId = logSeqRef.current++;
     setEventLog((prev) => [
-      { id: Date.now() + Math.random(), time: formatTimeNow(), event, detail },
+      { id: nextId, time: formatTimeNow(), event, detail },
       ...prev.slice(0, 7),
     ]);
   };
@@ -389,11 +397,11 @@ export const NavMenuShowcase: React.FC = () => {
       >
         <Box>
           <Typography
-            component="h1"
+            component="h2"
             sx={{
               fontSize: '1.25rem',
               fontWeight: 700,
-              color: '#0F172A',
+              color: muiTheme.palette.text.primary,
               letterSpacing: '-0.02em',
               lineHeight: 1.3,
             }}
@@ -404,7 +412,7 @@ export const NavMenuShowcase: React.FC = () => {
             sx={{
               mt: 0.4,
               fontSize: '0.82rem',
-              color: '#64748B',
+              color: muiTheme.palette.text.secondary,
             }}
           >
             内嵌展开 / 垂直级联弹出 / 水平响应式溢出 · 亮暗双主题 · 手风琴 · 折叠图标栏 · 多选 · 键盘导航
@@ -427,7 +435,7 @@ export const NavMenuShowcase: React.FC = () => {
             sx={{
               display: 'inline-flex',
               p: '3px',
-              bgcolor: '#F1F5F9',
+              bgcolor: isHostDark ? 'rgba(255, 255, 255, 0.08)' : '#F1F5F9',
               borderRadius: '8px',
             }}
           >

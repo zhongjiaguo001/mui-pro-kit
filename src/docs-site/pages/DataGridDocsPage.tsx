@@ -405,6 +405,31 @@ const APIREF_ROWS: ApiRow[] = [
   { name: 'subscribeEvent(event, handler)', description: '订阅内置 20 项表格生命周期事件，返回取消订阅函数。', type: '(event: GridEventName, fn) => () => void' },
 ];
 
+const BASIC_PAGE_SIZE_OPTIONS = [5, 10];
+const BASIC_INITIAL_STATE = {
+  pagination: { paginationModel: { page: 0, pageSize: 5 } },
+};
+const BASIC_SLOT_PROPS = {
+  toolbar: {
+    showQuickFilter: true,
+    quickFilterPlaceholder: '搜索订单号或客户...',
+  },
+};
+const DEMO_ROW_GROUPING_MODEL = ['region'];
+const DEMO_AGGREGATION_MODEL = {
+  amount: 'sum' as const,
+  itemsCount: 'avg' as const,
+};
+const DEMO_TREE_GROUPING_COL_DEF = {
+  headerName: '区域 / 行业 / 订单',
+  width: 224,
+};
+const getDemoOrderTreePath = (row: DemoOrder) => [
+  row.region,
+  row.industry,
+  row.orderNo,
+];
+
 export const DataGridDocsPage: React.FC<DataGridDocsPageProps> = ({
   onNavigate,
 }) => {
@@ -632,16 +657,9 @@ export const DataGridDocsPage: React.FC<DataGridDocsPageProps> = ({
           rows={SAMPLE_ORDERS}
           columns={basicColumns}
           height={408}
-          pageSizeOptions={[5, 10]}
-          initialState={{
-            pagination: { paginationModel: { page: 0, pageSize: 5 } },
-          }}
-          slotProps={{
-            toolbar: {
-              showQuickFilter: true,
-              quickFilterPlaceholder: '搜索订单号或客户...',
-            },
-          }}
+          pageSizeOptions={BASIC_PAGE_SIZE_OPTIONS}
+          initialState={BASIC_INITIAL_STATE}
+          slotProps={BASIC_SLOT_PROPS}
         />
       </DemoCard>
 
@@ -792,8 +810,8 @@ export const DataGridDocsPage: React.FC<DataGridDocsPageProps> = ({
             height={380}
             showToolbar={false}
             hideFooter
-            rowGroupingModel={['region']}
-            aggregationModel={{ amount: 'sum', itemsCount: 'avg' }}
+            rowGroupingModel={DEMO_ROW_GROUPING_MODEL}
+            aggregationModel={DEMO_AGGREGATION_MODEL}
             defaultGroupingExpansionDepth={1}
           />
         ) : (
@@ -805,8 +823,8 @@ export const DataGridDocsPage: React.FC<DataGridDocsPageProps> = ({
             showToolbar={false}
             hideFooter
             treeData
-            getTreeDataPath={(row) => [row.region, row.industry, row.orderNo]}
-            groupingColDef={{ headerName: '区域 / 行业 / 订单', width: 224 }}
+            getTreeDataPath={getDemoOrderTreePath}
+            groupingColDef={DEMO_TREE_GROUPING_COL_DEF}
             defaultGroupingExpansionDepth={1}
           />
         )}

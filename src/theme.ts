@@ -148,7 +148,7 @@ export function createMuiDateTheme(
           }
         : {
             hover: 'rgba(0, 0, 0, 0.04)',
-            selected: 'rgba(25, 118, 210, 0.08)',
+            selected: alpha(primaryPalette.main, 0.08),
             disabledBackground: 'rgba(0, 0, 0, 0.04)',
             selectedOpacity: 0.08,
             hoverOpacity: 0.04,

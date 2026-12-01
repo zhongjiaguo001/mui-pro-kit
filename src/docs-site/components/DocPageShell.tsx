@@ -9,6 +9,7 @@ import {
   getAdjacentNavItems,
   type DocsRouteId,
 } from '../navigation';
+import { useCopyToClipboard } from '../hooks/useCopyToClipboard';
 
 export interface TocItem {
   id: string;
@@ -29,13 +30,15 @@ export interface DocPageShellProps {
   children: React.ReactNode;
 }
 
+const EMPTY_TOC: TocItem[] = [];
+
 export const DocPageShell: React.FC<DocPageShellProps> = ({
   routeId,
   title,
   description,
   importStatement,
   headerAction,
-  toc = [],
+  toc = EMPTY_TOC,
   onNavigate,
   wide = false,
   children,
@@ -43,7 +46,7 @@ export const DocPageShell: React.FC<DocPageShellProps> = ({
   const theme = useTheme();
   const isDark = theme.palette.mode === 'dark';
   const [activeTocId, setActiveTocId] = useState<string>(toc[0]?.id ?? '');
-  const [copiedImport, setCopiedImport] = useState(false);
+  const { copied: copiedImport, copy: copyImport } = useCopyToClipboard();
 
   const borderColor = isDark ? 'rgba(148, 163, 184, 0.16)' : '#E2E8F0';
   const { prev, next } = getAdjacentNavItems(routeId);
@@ -85,22 +88,9 @@ export const DocPageShell: React.FC<DocPageShellProps> = ({
     }
   };
 
-  const handleCopyImport = async () => {
+  const handleCopyImport = () => {
     if (!importStatement) return;
-    try {
-      await navigator.clipboard.writeText(importStatement);
-    } catch {
-      const textarea = document.createElement('textarea');
-      textarea.value = importStatement;
-      textarea.style.position = 'fixed';
-      textarea.style.opacity = '0';
-      document.body.appendChild(textarea);
-      textarea.select();
-      document.execCommand('copy');
-      document.body.removeChild(textarea);
-    }
-    setCopiedImport(true);
-    window.setTimeout(() => setCopiedImport(false), 1800);
+    void copyImport(importStatement);
   };
 
   return (

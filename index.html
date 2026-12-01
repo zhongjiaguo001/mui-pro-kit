@@ -21,6 +21,19 @@
       href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600;700&family=Source+Sans+3:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
+    <script>
+      (function () {
+        try {
+          var mode = window.localStorage.getItem('mui_pro_kit_docs_mode_v1');
+          if (mode === 'dark') {
+            var root = document.documentElement;
+            root.dataset.docsTheme = 'dark';
+            root.style.colorScheme = 'dark';
+            root.style.backgroundColor = '#0F141B';
+          }
+        } catch (e) {}
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

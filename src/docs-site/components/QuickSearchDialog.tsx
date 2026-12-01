@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Box,
   Dialog,
@@ -90,6 +90,26 @@ const SECTION_SHORTCUTS: SearchEntry[] = [
   },
 ];
 
+interface IndexedSearchEntry extends SearchEntry {
+  searchHaystack: string;
+}
+
+const PRECOMPUTED_SEARCH_ENTRIES: readonly IndexedSearchEntry[] = [
+  ...DOCS_NAV_ITEMS.map((item) => ({
+    routeId: item.id,
+    title: item.title,
+    subtitle: item.subtitle ?? item.importPath ?? '',
+    category: item.group,
+    keywords: item.keywords,
+  })),
+  ...SECTION_SHORTCUTS,
+].map((entry) => ({
+  ...entry,
+  searchHaystack: [entry.title, entry.subtitle, ...entry.keywords]
+    .join(' ')
+    .toLowerCase(),
+}));
+
 export interface QuickSearchDialogProps {
   open: boolean;
   onClose: () => void;
@@ -104,52 +124,39 @@ export const QuickSearchDialog: React.FC<QuickSearchDialogProps> = ({
   const theme = useTheme();
   const isDark = theme.palette.mode === 'dark';
   const [query, setQuery] = useState('');
+  const deferredQuery = useDeferredValue(query);
   const [activeIndex, setActiveIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
-  const allEntries = useMemo<SearchEntry[]>(
-    () => [
-      ...DOCS_NAV_ITEMS.map((item) => ({
-        routeId: item.id,
-        title: item.title,
-        subtitle: item.subtitle ?? item.importPath ?? '',
-        category: item.group,
-        keywords: item.keywords,
-      })),
-      ...SECTION_SHORTCUTS,
-    ],
-    [],
-  );
-
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return allEntries.slice(0, 9);
-    return allEntries.filter((entry) => {
-      const hay = [entry.title, entry.subtitle, ...entry.keywords]
-        .join(' ')
-        .toLowerCase();
-      return hay.includes(q);
-    });
-  }, [allEntries, query]);
+    const q = deferredQuery.trim().toLowerCase();
+    if (!q) return PRECOMPUTED_SEARCH_ENTRIES.slice(0, 9);
+    return PRECOMPUTED_SEARCH_ENTRIES.filter((entry) =>
+      entry.searchHaystack.includes(q),
+    );
+  }, [deferredQuery]);
+
+  const safeActiveIndex =
+    filtered.length > 0 ? Math.min(activeIndex, filtered.length - 1) : 0;
 
   useEffect(() => {
-    setActiveIndex(0);
-  }, [query, open]);
-
-  useEffect(() => {
-    if (open) {
-      setQuery('');
-      const timer = window.setTimeout(() => {
-        inputRef.current?.focus();
-      }, 40);
-      return () => window.clearTimeout(timer);
-    }
+    if (!open) return;
+    const timer = window.setTimeout(() => {
+      inputRef.current?.focus();
+    }, 40);
+    return () => window.clearTimeout(timer);
   }, [open]);
+
+  const handleClose = () => {
+    setQuery('');
+    setActiveIndex(0);
+    onClose();
+  };
 
   const handleConfirm = (entry: SearchEntry | undefined) => {
     if (!entry) return;
     onSelect(entry.routeId, entry.sectionId);
-    onClose();
+    handleClose();
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -167,7 +174,7 @@ export const QuickSearchDialog: React.FC<QuickSearchDialogProps> = ({
       );
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      handleConfirm(filtered[activeIndex]);
+      handleConfirm(filtered[safeActiveIndex]);
     }
   };
 
@@ -176,7 +183,7 @@ export const QuickSearchDialog: React.FC<QuickSearchDialogProps> = ({
   return (
     <Dialog
       open={open}
-      onClose={onClose}
+      onClose={handleClose}
       fullWidth
       maxWidth="sm"
       slotProps={{
@@ -205,7 +212,10 @@ export const QuickSearchDialog: React.FC<QuickSearchDialogProps> = ({
           variant="standard"
           placeholder="搜索组件、场景示例或 API（如 DataGridPro、RangePicker、apiRef）..."
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setActiveIndex(0);
+          }}
           slotProps={{
             input: {
               disableUnderline: true,
@@ -248,7 +258,7 @@ export const QuickSearchDialog: React.FC<QuickSearchDialogProps> = ({
           </Box>
         ) : (
           filtered.map((entry, idx) => {
-            const active = idx === activeIndex;
+            const active = idx === safeActiveIndex;
             const IconComp =
               entry.category === 'components'
                 ? WidgetsOutlinedIcon

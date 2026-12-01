@@ -207,6 +207,8 @@ const ITEM_API: ApiRow[] = [
   { name: 'NavMenuDividerItem', description: '分割线（type: "divider"），key 可选，支持 dashed 虚线样式。', type: "{ type: 'divider', dashed? }" },
 ];
 
+const FLAT_HORIZONTAL_ITEMS = HORIZONTAL_ITEMS.filter((i) => !('children' in i));
+
 export const NavMenuDocsPage: React.FC<NavMenuDocsPageProps> = ({
   onNavigate,
 }) => {
@@ -477,7 +479,7 @@ export const NavMenuDocsPage: React.FC<NavMenuDocsPageProps> = ({
                 theme={isDark ? 'dark' : 'light'}
                 multiple
                 selectable={selectable}
-                items={HORIZONTAL_ITEMS.filter((i) => !('children' in i))}
+                items={FLAT_HORIZONTAL_ITEMS}
                 selectedKeys={multiKeys}
                 onSelect={({ selectedKeys }) => setMultiKeys(selectedKeys)}
                 onDeselect={({ selectedKeys }) => setMultiKeys(selectedKeys)}

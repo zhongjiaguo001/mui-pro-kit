@@ -3,6 +3,7 @@ import { Box, IconButton, Tooltip, Typography } from '@mui/material';
 import { alpha, useTheme } from '@mui/material/styles';
 import ContentCopyOutlinedIcon from '@mui/icons-material/ContentCopyOutlined';
 import CheckIcon from '@mui/icons-material/Check';
+import { useCopyToClipboard } from '../hooks/useCopyToClipboard';
 import TerminalOutlinedIcon from '@mui/icons-material/TerminalOutlined';
 
 type PackageManager = 'npm' | 'pnpm' | 'yarn' | 'bun';
@@ -31,26 +32,13 @@ export const InstallCommandBar: React.FC<InstallCommandBarProps> = ({
   const theme = useTheme();
   const isDark = theme.palette.mode === 'dark';
   const [pm, setPm] = useState<PackageManager>('npm');
-  const [copied, setCopied] = useState(false);
+  const { copied, copy } = useCopyToClipboard();
 
   const cmd = compact ? SHORT_COMMANDS[pm] : COMMANDS[pm];
   const borderColor = isDark ? 'rgba(148, 163, 184, 0.2)' : '#DCE3EC';
 
-  const handleCopy = async () => {
-    try {
-      await navigator.clipboard.writeText(cmd);
-    } catch {
-      const textarea = document.createElement('textarea');
-      textarea.value = cmd;
-      textarea.style.position = 'fixed';
-      textarea.style.opacity = '0';
-      document.body.appendChild(textarea);
-      textarea.select();
-      document.execCommand('copy');
-      document.body.removeChild(textarea);
-    }
-    setCopied(true);
-    window.setTimeout(() => setCopied(false), 1800);
+  const handleCopy = () => {
+    void copy(cmd);
   };
 
   return (

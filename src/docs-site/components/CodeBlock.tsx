@@ -1,8 +1,9 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import { Box, IconButton, Tooltip, Typography } from '@mui/material';
 import { alpha, useTheme } from '@mui/material/styles';
 import ContentCopyOutlinedIcon from '@mui/icons-material/ContentCopyOutlined';
 import CheckIcon from '@mui/icons-material/Check';
+import { useCopyToClipboard } from '../hooks/useCopyToClipboard';
 
 export type CodeLanguage = 'tsx' | 'ts' | 'bash' | 'css' | 'markdown';
 
@@ -45,6 +46,21 @@ const TS_KEYWORDS = new Set([
 
 const BASH_KEYWORDS = new Set(['npm', 'pnpm', 'yarn', 'bun', 'install', 'add', 'run', 'npx']);
 
+const BASH_TOKEN_REGEX =
+  /("[^"]*"|'[^']*'|--?[\w-]+|\b[a-zA-Z0-9_@/.:-]+\b|\s+|[^\s]+)/g;
+const CSS_TOKEN_REGEX =
+  /(\/\*.*?\*\/|--[\w-]+|"[^"]*"|'[^']*'|#[0-9a-fA-F]{3,8}\b|\b\d+(?:\.\d+)?(?:px|rem|em|%|ms|s)?\b|\.[a-zA-Z_-][\w-]*|[a-zA-Z-]+(?=\s*:)|[\s\S])/g;
+const TS_TOKEN_REGEX =
+  /(\/\/.*$|\/\*.*?\*\/|`[^`]*`|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|<\/?[A-Z][\w.]*|<\/?[a-z][\w-]*|\b\d+(?:_\d+)*(?:\.\d+)?\b|\b[A-Za-z_$][\w$]*\b|[^\s])/gm;
+const LEADING_DIGIT_REGEX = /^\d/;
+const CSS_PROP_NAME_REGEX = /^[a-zA-Z-]+$/;
+const PASCAL_TYPE_REGEX = /^[A-Z][\w$]*$/;
+
+const CODE_LINE_STYLE: React.CSSProperties = {
+  display: 'block',
+  minHeight: '1.35em',
+};
+
 function tokenizeLine(line: string, language: CodeLanguage): Token[] {
   if (language === 'markdown') {
     if (line.trimStart().startsWith('#')) {
@@ -59,9 +75,9 @@ function tokenizeLine(line: string, language: CodeLanguage): Token[] {
       return [{ type: 'comment', value: line }];
     }
     const tokens: Token[] = [];
-    const regex = /("[^"]*"|'[^']*'|--?[\w-]+|\b[a-zA-Z0-9_@/.:-]+\b|\s+|[^\s]+)/g;
+    BASH_TOKEN_REGEX.lastIndex = 0;
     let m: RegExpExecArray | null;
-    while ((m = regex.exec(line)) !== null) {
+    while ((m = BASH_TOKEN_REGEX.exec(line)) !== null) {
       const value = m[0];
       if (value.startsWith('"') || value.startsWith("'")) {
         tokens.push({ type: 'string', value });
@@ -78,9 +94,9 @@ function tokenizeLine(line: string, language: CodeLanguage): Token[] {
 
   if (language === 'css') {
     const tokens: Token[] = [];
-    const regex = /(\/\*.*?\*\/|--[\w-]+|"[^"]*"|'[^']*'|#[0-9a-fA-F]{3,8}\b|\b\d+(?:\.\d+)?(?:px|rem|em|%|ms|s)?\b|\.[a-zA-Z_-][\w-]*|[a-zA-Z-]+(?=\s*:)|[\s\S])/g;
+    CSS_TOKEN_REGEX.lastIndex = 0;
     let m: RegExpExecArray | null;
-    while ((m = regex.exec(line)) !== null) {
+    while ((m = CSS_TOKEN_REGEX.exec(line)) !== null) {
       const value = m[0];
       if (value.startsWith('/*')) {
         tokens.push({ type: 'comment', value });
@@ -90,9 +106,12 @@ function tokenizeLine(line: string, language: CodeLanguage): Token[] {
         tokens.push({ type: 'string', value });
       } else if (value.startsWith('.')) {
         tokens.push({ type: 'tag', value });
-      } else if (/^\d/.test(value)) {
+      } else if (LEADING_DIGIT_REGEX.test(value)) {
         tokens.push({ type: 'number', value });
-      } else if (/^[a-zA-Z-]+$/.test(value) && line.slice(m.index + value.length).trimStart().startsWith(':')) {
+      } else if (
+        CSS_PROP_NAME_REGEX.test(value) &&
+        line.slice(m.index + value.length).trimStart().startsWith(':')
+      ) {
         tokens.push({ type: 'keyword', value });
       } else {
         tokens.push({ type: 'plain', value });
@@ -103,12 +122,11 @@ function tokenizeLine(line: string, language: CodeLanguage): Token[] {
 
   // TypeScript / TSX tokenizer
   const tokens: Token[] = [];
-  const regex =
-    /(\/\/.*$|\/\*.*?\*\/|`[^`]*`|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|<\/?[A-Z][\w.]*|<\/?[a-z][\w-]*|\b\d+(?:_\d+)*(?:\.\d+)?\b|\b[A-Za-z_$][\w$]*\b|[^\s])/gm;
+  TS_TOKEN_REGEX.lastIndex = 0;
   let lastIndex = 0;
   let m: RegExpExecArray | null;
 
-  while ((m = regex.exec(line)) !== null) {
+  while ((m = TS_TOKEN_REGEX.exec(line)) !== null) {
     if (m.index > lastIndex) {
       tokens.push({ type: 'plain', value: line.slice(lastIndex, m.index) });
     }
@@ -119,21 +137,15 @@ function tokenizeLine(line: string, language: CodeLanguage): Token[] {
       tokens.push({ type: 'string', value });
     } else if (value.startsWith('<')) {
       tokens.push({ type: 'tag', value });
-    } else if (/^\d/.test(value)) {
+    } else if (LEADING_DIGIT_REGEX.test(value)) {
       tokens.push({ type: 'number', value });
     } else if (TS_KEYWORDS.has(value)) {
       tokens.push({ type: 'keyword', value });
-    } else if (/^[A-Z][\w$]*$/.test(value)) {
+    } else if (PASCAL_TYPE_REGEX.test(value)) {
       tokens.push({ type: 'type', value });
     } else {
       const nextChar = line[m.index + value.length];
-      if (nextChar === '=' && !value.startsWith('on') === false) {
-        tokens.push({ type: 'prop', value });
-      } else if (nextChar === '=') {
-        tokens.push({ type: 'prop', value });
-      } else {
-        tokens.push({ type: 'plain', value });
-      }
+      tokens.push({ type: nextChar === '=' ? 'prop' : 'plain', value });
     }
     lastIndex = m.index + value.length;
   }
@@ -154,7 +166,7 @@ export interface CodeBlockProps {
   maxHeight?: number;
 }
 
-export const CodeBlock: React.FC<CodeBlockProps> = ({
+export const CodeBlock: React.FC<CodeBlockProps> = React.memo(({
   code,
   language = 'tsx',
   filename,
@@ -166,7 +178,7 @@ export const CodeBlock: React.FC<CodeBlockProps> = ({
 }) => {
   const theme = useTheme();
   const isDark = theme.palette.mode === 'dark';
-  const [copied, setCopied] = useState(false);
+  const { copied, copy } = useCopyToClipboard();
 
   const trimmedCode = useMemo(() => code.trim(), [code]);
   const lines = useMemo(
@@ -208,24 +220,20 @@ export const CodeBlock: React.FC<CodeBlockProps> = ({
     [isDark],
   );
 
-  const handleCopy = async () => {
-    try {
-      await navigator.clipboard.writeText(trimmedCode);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1800);
-    } catch {
-      // Fallback copy for restricted contexts
-      const textarea = document.createElement('textarea');
-      textarea.value = trimmedCode;
-      textarea.style.position = 'fixed';
-      textarea.style.opacity = '0';
-      document.body.appendChild(textarea);
-      textarea.select();
-      document.execCommand('copy');
-      document.body.removeChild(textarea);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1800);
-    }
+  const lineNumberStyle = useMemo<React.CSSProperties>(
+    () => ({
+      display: 'inline-block',
+      width: 28,
+      marginRight: 12,
+      textAlign: 'right',
+      userSelect: 'none',
+      color: palette.lineNum,
+    }),
+    [palette.lineNum],
+  );
+
+  const handleCopy = () => {
+    void copy(trimmedCode);
   };
 
   return (
@@ -300,7 +308,7 @@ export const CodeBlock: React.FC<CodeBlockProps> = ({
         </Tooltip>
       )}
 
-      {filename && (
+      {filename && !hideCopyButton && (
         <Tooltip title={copied ? '已复制代码' : '复制代码'} placement="left">
           <IconButton
             size="small"
@@ -342,38 +350,18 @@ export const CodeBlock: React.FC<CodeBlockProps> = ({
       >
         <code>
           {lines.map((tokens, idx) => (
-            <Box
-              key={idx}
-              component="span"
-              sx={{
-                display: 'block',
-                minHeight: '1.35em',
-              }}
-            >
-              {showLineNumbers && (
-                <Box
-                  component="span"
-                  sx={{
-                    display: 'inline-block',
-                    width: 28,
-                    mr: 1.5,
-                    textAlign: 'right',
-                    userSelect: 'none',
-                    color: palette.lineNum,
-                  }}
-                >
-                  {idx + 1}
-                </Box>
-              )}
+            <span key={idx} style={CODE_LINE_STYLE}>
+              {showLineNumbers && <span style={lineNumberStyle}>{idx + 1}</span>}
               {tokens.map((tok, tIdx) => (
                 <span key={tIdx} style={{ color: palette[tok.type] }}>
                   {tok.value}
                 </span>
               ))}
-            </Box>
+            </span>
           ))}
         </code>
       </Box>
     </Box>
   );
-};
+});
+CodeBlock.displayName = 'CodeBlock';

@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Box,
   Button,
@@ -161,6 +161,17 @@ const MessageShowcaseBody: React.FC<MessageShowcaseBodyProps> = ({
       });
   };
 
+  const keyUpdateTimerRef = useRef<number | null>(null);
+  useEffect(
+    () => () => {
+      if (keyUpdateTimerRef.current !== null) {
+        window.clearTimeout(keyUpdateTimerRef.current);
+        keyUpdateTimerRef.current = null;
+      }
+    },
+    [],
+  );
+
   const handleKeyUpdate = () => {
     const key = 'sync-order-key';
     pushLog('open(key)', `key="${key}" loading (duration=0)`);
@@ -170,7 +181,11 @@ const MessageShowcaseBody: React.FC<MessageShowcaseBodyProps> = ({
       content: '正在同步 ERP 订单台账，请稍候...',
       duration: 0,
     });
-    window.setTimeout(() => {
+    if (keyUpdateTimerRef.current !== null) {
+      window.clearTimeout(keyUpdateTimerRef.current);
+    }
+    keyUpdateTimerRef.current = window.setTimeout(() => {
+      keyUpdateTimerRef.current = null;
       pushLog('update(key)', `key="${key}" 原地更新为 success`);
       messageApi.open({
         key,

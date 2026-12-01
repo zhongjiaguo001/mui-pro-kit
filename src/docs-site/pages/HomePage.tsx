@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Box, Button, Divider, Stack, Typography } from '@mui/material';
 import { alpha, useTheme } from '@mui/material/styles';
 import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
@@ -122,6 +122,31 @@ const CATALOG_ROWS: {
   },
 ];
 
+const PREVIEW_DATE_PRESETS = [
+  { label: '今天', value: () => new Date() },
+  {
+    label: '三天后',
+    value: () => new Date(Date.now() + 3 * 86_400_000),
+  },
+];
+
+const PREVIEW_RANGE_PRESETS = [
+  {
+    label: '近 7 天',
+    value: (): [Date, Date] => [
+      new Date(Date.now() - 6 * 86_400_000),
+      new Date(),
+    ],
+  },
+  {
+    label: '近 30 天',
+    value: (): [Date, Date] => [
+      new Date(Date.now() - 29 * 86_400_000),
+      new Date(),
+    ],
+  },
+];
+
 export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
   const theme = useTheme();
   const isDark = theme.palette.mode === 'dark';
@@ -136,6 +161,24 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
   ]);
   const [previewMenuKeys, setPreviewMenuKeys] = useState<string[]>(['orders-all']);
   const [messageApi, contextHolder] = useMessage({ maxCount: 3, top: 72 });
+  const demoTimerRef = useRef<number | null>(null);
+
+  useEffect(
+    () => () => {
+      if (demoTimerRef.current !== null) {
+        window.clearTimeout(demoTimerRef.current);
+        demoTimerRef.current = null;
+      }
+    },
+    [],
+  );
+
+  const handlePreviewRowUpdate = useCallback((nextRow: PreviewOrderRow) => {
+    setPreviewRows((prev) =>
+      prev.map((row) => (row.id === nextRow.id ? nextRow : row)),
+    );
+    return nextRow;
+  }, []);
 
   const previewColumns = useMemo<GridColDef<PreviewOrderRow>[]>(
     () => [
@@ -355,12 +398,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
                   hideFooter
                   density="compact"
                   checkboxSelection
-                  processRowUpdate={(nextRow) => {
-                    setPreviewRows((prev) =>
-                      prev.map((row) => (row.id === nextRow.id ? nextRow : row)),
-                    );
-                    return nextRow;
-                  }}
+                  processRowUpdate={handlePreviewRowUpdate}
                 />
               </Box>
             )}
@@ -380,13 +418,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
                   </Typography>
                   <DatePicker
                     value={previewDate}
-                    presets={[
-                      { label: '今天', value: () => new Date() },
-                      {
-                        label: '三天后',
-                        value: () => new Date(Date.now() + 3 * 86_400_000),
-                      },
-                    ]}
+                    presets={PREVIEW_DATE_PRESETS}
                     onChange={(next) =>
                       setPreviewDate(Array.isArray(next) ? next[0] ?? null : next)
                     }
@@ -400,22 +432,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
                   </Typography>
                   <DatePicker.RangePicker
                     value={previewRange}
-                    presets={[
-                      {
-                        label: '近 7 天',
-                        value: () => [
-                          new Date(Date.now() - 6 * 86_400_000),
-                          new Date(),
-                        ],
-                      },
-                      {
-                        label: '近 30 天',
-                        value: () => [
-                          new Date(Date.now() - 29 * 86_400_000),
-                          new Date(),
-                        ],
-                      },
-                    ]}
+                    presets={PREVIEW_RANGE_PRESETS}
                     onChange={(next) => setPreviewRange(next)}
                   />
                 </Box>
@@ -479,7 +496,11 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
                         content: '正在同步远程结算单...',
                         duration: 0,
                       });
-                      window.setTimeout(() => {
+                      if (demoTimerRef.current !== null) {
+                        window.clearTimeout(demoTimerRef.current);
+                      }
+                      demoTimerRef.current = window.setTimeout(() => {
+                        demoTimerRef.current = null;
                         messageApi.open({
                           key,
                           type: 'success',

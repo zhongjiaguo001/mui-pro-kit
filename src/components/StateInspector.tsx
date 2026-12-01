@@ -193,11 +193,16 @@ export function StateInspector({
             <Button
               size="small"
               variant="outlined"
-              onClick={() =>
-                runApiCommand('已执行 apiRef.setDensity(compact)', (api) => {
-                  api.setDensity(snapshot.density === 'compact' ? 'standard' : 'compact');
-                })
-              }
+              onClick={() => {
+                const nextDensity =
+                  snapshot.density === 'compact' ? 'standard' : 'compact';
+                runApiCommand(
+                  `已执行 apiRef.setDensity(${nextDensity})`,
+                  (api) => {
+                    api.setDensity(nextDensity);
+                  },
+                );
+              }}
             >
               切换紧凑密度 (setDensity)
             </Button>

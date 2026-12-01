@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Box, Button, Stack, Tab, Tabs, Typography } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
 import TuneIcon from '@mui/icons-material/Tune';
@@ -182,7 +182,24 @@ export const MessageDocsPage: React.FC<MessageDocsPageProps> = ({
   const borderColor = isDark ? 'rgba(148, 163, 184, 0.16)' : '#E2E8F0';
   const [apiTab, setApiTab] = useState<'methods' | 'args' | 'config'>('args');
   const [messageApi, contextHolder] = useMessage({ top: 72, maxCount: 4 });
-  const [burstIdx, setBurstIdx] = useState(0);
+  const burstIdxRef = useRef(0);
+  const demoTimersRef = useRef<Set<number>>(new Set());
+
+  useEffect(() => {
+    const timers = demoTimersRef.current;
+    return () => {
+      timers.forEach((id) => window.clearTimeout(id));
+      timers.clear();
+    };
+  }, []);
+
+  const scheduleDemoTimer = (fn: () => void, ms: number) => {
+    const id = window.setTimeout(() => {
+      demoTimersRef.current.delete(id);
+      fn();
+    }, ms);
+    demoTimersRef.current.add(id);
+  };
 
   const scopedPanelRef = useRef<HTMLDivElement | null>(null);
   const [scopedApi, scopedHolder] = useMessage({
@@ -294,7 +311,7 @@ export const MessageDocsPage: React.FC<MessageDocsPageProps> = ({
                 content: '正在提交结算单...',
                 duration: 0,
               });
-              window.setTimeout(() => {
+              scheduleDemoTimer(() => {
                 messageApi.open({
                   key,
                   type: 'success',
@@ -318,7 +335,7 @@ export const MessageDocsPage: React.FC<MessageDocsPageProps> = ({
                 content: '正在校验权限签名...',
                 duration: 0,
               });
-              window.setTimeout(() => {
+              scheduleDemoTimer(() => {
                 messageApi.open({
                   key,
                   type: 'error',
@@ -365,7 +382,7 @@ export const MessageDocsPage: React.FC<MessageDocsPageProps> = ({
                 duration: 0,
                 closable: true,
               });
-              window.setTimeout(() => hide(), 5000);
+              scheduleDemoTimer(() => hide(), 5000);
             }}
           >
             弹出可关闭常驻消息
@@ -419,9 +436,11 @@ export const MessageDocsPage: React.FC<MessageDocsPageProps> = ({
               size="small"
               variant="contained"
               onClick={() => {
-                const next = burstIdx + 1;
-                setBurstIdx(next);
-                scopedApi.success(`局部面板通知 #${next}（maxCount = 2）`, 3.5);
+                burstIdxRef.current += 1;
+                scopedApi.success(
+                  `局部面板通知 #${burstIdxRef.current}（maxCount = 2）`,
+                  3.5,
+                );
               }}
             >
               在容器内弹出一条消息
