@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.2.0 - 2026-12-01
+
+### Features
+- Add interactive documentation site and migrate local demo to Rsbuild with MUI CssBaseline (removing Tailwind CSS).
+- Add optional `signal?: AbortSignal` to `GridGetRowsParams` and automatically cancel superseded, collapsed, unmounted, or off-screen `dataSource.getRows` requests.
+- Add live midnight-aware `today` updates (`useToday` / `msUntilNextMidnight`) across `DatePicker`, `RangePicker`, and `CalendarPanel`.
+
+### Fixes
+- Fix `DataGridPro` dark mode tokens and subcomponent theme adaptation.
+- Fix viewport lazy loading row identity mismatch for rows without explicit `id` / `getRowId` by preserving sparse absolute indices across TanStack Table, `idLookup`, `apiRef`, and render lookups.
+- Fix canonical `rowId` resolution across `dataSource.updateRow`, `isCellEditable`, clipboard paste, autofill, range clear, and cell/row editing (eliminating hardcoded index `0` fallbacks).
+- Harden `MessageStore` with silent unmount `dispose()`, re-entrant same-key revival safety, `onClose` error isolation, single-primary `MessageGlobalHost`, and documented unmount Promise lifecycle semantics.
+- Fix tree-shakeable pure compound export for `DatePicker.RangePicker` and nested popup click-away handling in `NavMenu`.
+
+### Performance
+- Split `DataGridPro` body rendering into memoized `GridBodyRow`, `GridBodyCell`, and `GridLazySkeletonRow` components with row-scoped props.
+- Stabilize inline array/object props (`rows`, `columns`, controlled models, `dataSource` wrappers, `NavMenu` keys/items) to avoid unnecessary recomputation and redundant `dataSource` fetches.
+- Replace `JSON.stringify` state signatures in `DataGridPro` and `useDataGridPro` with zero-allocation structural equality helpers.
+- Upgrade `apiRef.current.getRow` / `getColumn` to lazy O(1) lookups and eliminate full-key `Set` copying on viewport lazy scroll via direct `Map` + `loadedChunkIds` checks.
+- Cache `NavMenu` horizontal mirror item widths and use `ResizeObserverEntry.contentRect.width` with `requestAnimationFrame` coalescing to avoid forced layout reads during resize.
+
 ## 0.1.2 - 2026-11-24
 
 ### Features
