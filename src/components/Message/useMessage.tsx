@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useMemo, useRef } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   MessageStore,
   normalizeTypeOpenArgs,
@@ -35,7 +35,7 @@ export function createMessageApi(store: MessageStore): MessageInstance {
 }
 
 /**
- * Ant Design v5 `message.useMessage(config?)` hook implemented with Material UI v7.
+ * Ant Design v5 `message.useMessage(config?)` hook implemented with Material UI.
  * Returns `[messageApi, contextHolder]`. Render `contextHolder` inside your MUI
  * `<ThemeProvider>` tree so all notices automatically inherit Light/Dark & primary tokens.
  */
@@ -43,10 +43,35 @@ export function useMessage(
   config?: ConfigOptions,
 ): readonly [MessageInstance, React.ReactElement] {
   const holderId = useId();
-  const storeRef = useRef<MessageStore | null>(null);
-  if (!storeRef.current) {
-    storeRef.current = new MessageStore(config);
-  }
+  const getContainerRef = useRef(config?.getContainer);
+  const hasGetContainer = Boolean(config?.getContainer);
+
+  const stableGetContainer = useCallback(
+    () =>
+      getContainerRef.current?.() ??
+      (typeof document !== 'undefined'
+        ? document.body
+        : (null as unknown as HTMLElement)),
+    [],
+  );
+
+  const [store] = useState(
+    () =>
+      new MessageStore(
+        config
+          ? {
+              ...config,
+              getContainer: config.getContainer
+                ? stableGetContainer
+                : undefined,
+            }
+          : undefined,
+      ),
+  );
+
+  useEffect(() => {
+    getContainerRef.current = config?.getContainer;
+  });
 
   const hasConfig = Boolean(config);
   const top = config?.top;
@@ -55,37 +80,47 @@ export function useMessage(
   const rtl = config?.rtl;
   const prefixCls = config?.prefixCls;
   const pauseOnHover = config?.pauseOnHover;
-  const getContainer = config?.getContainer;
 
   useEffect(() => {
     if (!hasConfig) return;
-    storeRef.current?.setConfig({
+    store.setConfig({
       top,
       duration,
       maxCount,
       rtl,
       prefixCls,
       pauseOnHover,
-      getContainer,
+      getContainer: hasGetContainer ? stableGetContainer : undefined,
     });
-  }, [hasConfig, duration, getContainer, maxCount, pauseOnHover, prefixCls, rtl, top]);
+  }, [
+    duration,
+    hasConfig,
+    hasGetContainer,
+    maxCount,
+    pauseOnHover,
+    prefixCls,
+    rtl,
+    stableGetContainer,
+    store,
+    top,
+  ]);
 
   useEffect(() => {
-    const store = storeRef.current;
+    store.setDisposed(false);
     return () => {
-      store?.destroy();
+      store.dispose();
     };
-  }, []);
+  }, [store]);
 
-  const api = useMemo(() => createMessageApi(storeRef.current!), []);
+  const api = useMemo(() => createMessageApi(store), [store]);
   const contextHolder = useMemo(
     () => (
       <MessageContainer
         key={`mui-message-holder-${holderId}`}
-        store={storeRef.current!}
+        store={store}
       />
     ),
-    [holderId],
+    [holderId, store],
   );
 
   return [api, contextHolder] as const;

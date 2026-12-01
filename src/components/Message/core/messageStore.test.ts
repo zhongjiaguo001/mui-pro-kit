@@ -265,3 +265,71 @@ test('MessageStore handles numeric key=0, pauseOnHover=false, dynamic maxCount s
   store.destroy();
   assert.equal(store.getSnapshot().length, 0);
 });
+
+test('MessageStore closeInternal preserves re-entrant same-key open, isolates onClose throws, and dispose prevents ghost continuations', async () => {
+  const store = new MessageStore({ maxCount: 3 }, { exitDurationMs: 25 });
+
+  // 1. Re-entrant open inside onClose with the same key must NOT be removed after exitDurationMs
+  store.open({
+    key: 'reentrant',
+    type: 'loading',
+    content: 'Step 1',
+    duration: 0,
+    onClose: () => {
+      store.open({
+        key: 'reentrant',
+        type: 'success',
+        content: 'Step 2',
+        duration: 0,
+      });
+    },
+  });
+  store.close('reentrant');
+  await new Promise((r) => setTimeout(r, 45));
+  const afterWait = store.getSnapshot();
+  assert.equal(afterWait.length, 1);
+  assert.equal(afterWait[0].content, 'Step 2');
+  assert.equal(afterWait[0].closing, false);
+
+  // 2. Throwing onClose must still emit and remove the closing entry cleanly
+  const origError = console.error;
+  console.error = () => {};
+  try {
+    store.open({
+      key: 'throws',
+      type: 'info',
+      content: 'Will throw',
+      duration: 0,
+      onClose: () => {
+        throw new Error('boom');
+      },
+    });
+    store.close('throws');
+    await new Promise((r) => setTimeout(r, 45));
+    assert.equal(
+      store.getSnapshot().some((m) => m.key === 'throws'),
+      false,
+      'Entry whose onClose threw must still be cleaned up',
+    );
+  } finally {
+    console.error = origError;
+  }
+
+  // 3. dispose() clears entries silently without settling pending promises and blocks subsequent opens
+  let settledAfterDispose = false;
+  const pending = store.open({
+    key: 'pending-chain',
+    type: 'loading',
+    content: 'Pending',
+    duration: 0,
+  });
+  pending.then(() => {
+    settledAfterDispose = true;
+  });
+  store.dispose();
+  assert.equal(store.getSnapshot().length, 0);
+  store.open({ key: 'ghost', type: 'info', content: 'Should be ignored', duration: 0 });
+  assert.equal(store.getSnapshot().length, 0);
+  await Promise.resolve();
+  assert.equal(settledAfterDispose, false);
+});

@@ -32,8 +32,12 @@ export const MessageContainer: React.FC<MessageContainerProps> = ({ store }) => 
     return null;
   }
 
-  const customContainer = config.getContainer?.();
-  const isScoped = Boolean(customContainer && customContainer !== document.body);
+  const customContainer = config.getContainer?.() ?? undefined;
+  const isScoped = Boolean(
+    customContainer &&
+      typeof document !== 'undefined' &&
+      customContainer !== document.body,
+  );
   const topCss = typeof config.top === 'number' ? `${config.top}px` : config.top;
 
   return (

@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState, useSyncExternalStore } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { createTheme, ThemeProvider, type Theme } from '@mui/material/styles';
 import { MessageStore } from './core/messageStore';
@@ -16,11 +16,29 @@ import type {
 const globalStore = new MessageStore();
 const baseStaticApi = createMessageApi(globalStore);
 
-let mountedHostCount = 0;
+const activeHostIds: symbol[] = [];
+const hostListeners = new Set<() => void>();
+let activePrimaryHostId: symbol | null = null;
 let fallbackRoot: Root | null = null;
 let fallbackHostEl: HTMLDivElement | null = null;
 let customFallbackTheme: Theme | undefined;
 let defaultFallbackTheme: Theme | null = null;
+
+function notifyHostChange(): void {
+  activePrimaryHostId = activeHostIds[0] ?? null;
+  hostListeners.forEach((fn) => fn());
+}
+
+function subscribePrimaryHost(listener: () => void): () => void {
+  hostListeners.add(listener);
+  return () => {
+    hostListeners.delete(listener);
+  };
+}
+
+function getPrimaryHostSnapshot(): symbol | null {
+  return activePrimaryHostId;
+}
 
 function resolveFallbackTheme(): Theme {
   if (customFallbackTheme) {
@@ -42,7 +60,11 @@ function renderFallbackHost(): void {
 }
 
 function ensureGlobalHostMounted(): void {
-  if (typeof document === 'undefined' || mountedHostCount > 0 || fallbackRoot) {
+  if (
+    typeof document === 'undefined' ||
+    activeHostIds.length > 0 ||
+    fallbackRoot
+  ) {
     return;
   }
   fallbackHostEl = document.createElement('div');
@@ -58,25 +80,42 @@ function teardownFallbackHost(): void {
   const elToRemove = fallbackHostEl;
   fallbackRoot = null;
   fallbackHostEl = null;
-  queueMicrotask(() => {
+  setTimeout(() => {
     rootToUnmount.unmount();
     elToRemove?.remove();
-  });
+  }, 0);
 }
 
 /**
  * Optional host component mounted inside your app's MUI `<ThemeProvider>`
  * so static imperative `message.success(...)` calls inherit your app theme
- * without creating an extra React root.
+ * without creating an extra React root. Only the primary mounted host renders
+ * the container, preventing duplicate notices if mounted more than once.
  */
 export const MessageGlobalHost: React.FC = () => {
+  const [hostId] = useState(() => Symbol('mui-message-global-host'));
+  const primaryHostId = useSyncExternalStore(
+    subscribePrimaryHost,
+    getPrimaryHostSnapshot,
+    getPrimaryHostSnapshot,
+  );
+
   useEffect(() => {
-    mountedHostCount += 1;
+    activeHostIds.push(hostId);
+    notifyHostChange();
     teardownFallbackHost();
     return () => {
-      mountedHostCount = Math.max(0, mountedHostCount - 1);
+      const idx = activeHostIds.indexOf(hostId);
+      if (idx !== -1) {
+        activeHostIds.splice(idx, 1);
+      }
+      notifyHostChange();
     };
-  }, []);
+  }, [hostId]);
+
+  if (primaryHostId !== hostId) {
+    return null;
+  }
 
   return <MessageContainer store={globalStore} />;
 };

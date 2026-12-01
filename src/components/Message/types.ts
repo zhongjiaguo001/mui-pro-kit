@@ -53,6 +53,10 @@ export interface ConfigOptions {
  * Ant Design compatible callable + PromiseLike handle returned by every message call.
  * - Call `handle()` to dismiss the message immediately.
  * - Chain `handle.then(onClose)` or `await handle` to run logic after it closes.
+ * - Note: If the hosting `useMessage()` component unmounts while a notice is still open,
+ *   the store is disposed silently without settling pending promises (preventing ghost
+ *   continuations or unhandled rejections after unmount). Use explicit `destroy()` if
+ *   guaranteed promise settlement is required.
  */
 export interface MessageType extends PromiseLike<boolean> {
   (): void;

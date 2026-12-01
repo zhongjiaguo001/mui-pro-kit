@@ -110,6 +110,7 @@ export class MessageStore {
   private exitDurationMs: number;
   private now: () => number;
   private cachedSnapshot: readonly MessageRecord[] = [];
+  private disposed = false;
 
   constructor(
     initialConfig?: ConfigOptions,
@@ -128,7 +129,7 @@ export class MessageStore {
   }
 
   public setConfig(next: ConfigOptions): void {
-    this.config = {
+    const updated: ResolvedMessageConfig = {
       ...this.config,
       ...(next.top !== undefined ? { top: next.top } : {}),
       ...(next.duration !== undefined ? { duration: next.duration } : {}),
@@ -140,9 +141,42 @@ export class MessageStore {
       ...('maxCount' in next ? { maxCount: next.maxCount } : {}),
       ...('getContainer' in next ? { getContainer: next.getContainer } : {}),
     };
+    const unchanged =
+      updated.top === this.config.top &&
+      updated.duration === this.config.duration &&
+      updated.prefixCls === this.config.prefixCls &&
+      updated.rtl === this.config.rtl &&
+      updated.pauseOnHover === this.config.pauseOnHover &&
+      updated.maxCount === this.config.maxCount &&
+      updated.getContainer === this.config.getContainer;
+    if (unchanged) return;
+    this.config = updated;
     if (this.config.maxCount && this.config.maxCount > 0) {
       this.enforceMaxCount();
     }
+    this.emit();
+  }
+
+  public setDisposed(disposed: boolean): void {
+    this.disposed = disposed;
+  }
+
+  /**
+   * Silently tears down the store on host unmount: clears all entries and timers
+   * and blocks subsequent `open()` calls without firing `onClose` or settling
+   * pending `MessageType` promises. This intentionally prevents ghost `.then()`
+   * continuations and `UnhandledPromiseRejection` after unmount (matches Ant Design's
+   * `message.loading().then(...)` pattern). Call `destroy()` instead when explicit
+   * settlement and `onClose` callbacks are desired.
+   */
+  public dispose(): void {
+    this.disposed = true;
+    if (this.entries.length === 0) return;
+    for (const entry of this.entries) {
+      this.clearAutoTimer(entry);
+      this.clearExitTimer(entry);
+    }
+    this.entries = [];
     this.emit();
   }
 
@@ -203,6 +237,10 @@ export class MessageStore {
     entry.settled = true;
     try {
       entry.record.onClose?.();
+    } catch (err) {
+      if (typeof console !== 'undefined' && typeof console.error === 'function') {
+        console.error('[MessageStore] onClose callback threw an error:', err);
+      }
     } finally {
       entry.resolveClosed(true);
     }
@@ -233,6 +271,13 @@ export class MessageStore {
   }
 
   public open(args: ArgsProps): MessageType {
+    if (this.disposed) {
+      const noop = (() => {}) as MessageType;
+      const pending = new Promise<boolean>(() => {});
+      noop.then = (onfulfilled, onrejected) => pending.then(onfulfilled, onrejected);
+      return noop;
+    }
+
     const key =
       args.key !== undefined && args.key !== null
         ? String(args.key)
@@ -378,19 +423,23 @@ export class MessageStore {
     this.clearAutoTimer(entry);
     entry.timer = null;
     entry.record = { ...entry.record, closing: true };
-    this.settleEntry(entry);
 
     if (this.exitDurationMs <= 0) {
       this.removeImmediately(key, silent);
+      this.settleEntry(entry);
       return;
     }
+
+    const timerId = setTimeout(() => {
+      if (entry.exitTimerId !== timerId || !entry.record.closing) return;
+      this.removeImmediately(key, false);
+    }, this.exitDurationMs);
+    entry.exitTimerId = timerId;
 
     if (!silent) {
       this.emit();
     }
-    entry.exitTimerId = setTimeout(() => {
-      this.removeImmediately(key, false);
-    }, this.exitDurationMs);
+    this.settleEntry(entry);
   }
 
   private removeImmediately(key: string, silent = false): void {
