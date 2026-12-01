@@ -1,15 +1,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { ThemeProvider, createTheme } from '@mui/material/styles';
 import {
   computeCollapseSizes,
   computeDragSizes,
   computeKeyboardStepDelta,
+  getPanelBounds,
   getSplitBarCapabilities,
+  isPanelCollapsed,
   normalizeCollapsible,
   parseSizeValue,
   resolvePanelSizes,
   sizesToPercentages,
 } from './splitterCore';
+import { Splitter } from '../Splitter';
 import type { NormalizedPanelMeta } from '../types';
 
 function makePanel(
@@ -24,14 +30,26 @@ function makePanel(
   };
 }
 
-test('parseSizeValue handles px numbers, px strings, percentages, and invalid inputs', () => {
+test('parseSizeValue handles px numbers, px strings, percentages, and invalid/extreme inputs', () => {
   assert.equal(parseSizeValue(240, 1000), 240);
   assert.equal(parseSizeValue('240px', 1000), 240);
   assert.equal(parseSizeValue('30%', 1000), 300);
   assert.equal(parseSizeValue('0%', 1000), 0);
   assert.equal(parseSizeValue(-20, 1000), 0);
+  assert.equal(parseSizeValue(Number.NaN, 1000), null);
+  assert.equal(parseSizeValue(Number.POSITIVE_INFINITY, 1000), null);
+  assert.equal(parseSizeValue('50%', Number.NaN), 0);
   assert.equal(parseSizeValue(undefined, 1000), null);
+  assert.equal(parseSizeValue('', 1000), null);
   assert.equal(parseSizeValue('invalid', 1000), null);
+});
+
+test('resolvePanelSizes handles empty, single-panel, zero, negative, and NaN container sizes safely', () => {
+  assert.deepEqual(resolvePanelSizes(1000, []), []);
+  assert.deepEqual(resolvePanelSizes(800, [makePanel('only')]), [800]);
+  assert.deepEqual(resolvePanelSizes(0, [makePanel('a'), makePanel('b')]), [0, 0]);
+  assert.deepEqual(resolvePanelSizes(-100, [makePanel('a'), makePanel('b')]), [0, 0]);
+  assert.deepEqual(resolvePanelSizes(Number.NaN, [makePanel('a'), makePanel('b')]), [0, 0]);
 });
 
 test('resolvePanelSizes distributes equal space for unspecified panels and respects defaultSize', () => {
@@ -46,7 +64,7 @@ test('resolvePanelSizes distributes equal space for unspecified panels and respe
   assert.deepEqual(resolvePanelSizes(1000, mixedPanels), [250, 550, 200]);
 });
 
-test('resolvePanelSizes enforces min and max bounds during initial distribution', () => {
+test('resolvePanelSizes enforces min and max bounds (including inverted min > max)', () => {
   const panels = [
     makePanel('a', { min: 300, max: 500 }),
     makePanel('b', { defaultSize: 900 }),
@@ -54,6 +72,29 @@ test('resolvePanelSizes enforces min and max bounds during initial distribution'
   const sizes = resolvePanelSizes(1000, panels);
   assert.equal(Math.round(sizes[0]), 300);
   assert.equal(Math.round(sizes[1]), 700);
+
+  // Inverted min > max clamps max up to min without NaN
+  const bounds = getPanelBounds([makePanel('x', { min: 400, max: 200 })], 1000);
+  assert.deepEqual(bounds, [{ min: 400, max: 400 }]);
+});
+
+test('resolvePanelSizes handles controlled size, partial controlled size, and collapsed controlled size=0', () => {
+  const partialControlled = [
+    makePanel('a', { size: 250, min: 100 }),
+    makePanel('b'),
+  ];
+  assert.deepEqual(resolvePanelSizes(1000, partialControlled), [250, 750]);
+
+  // Controlled size=0 on a collapsible panel must stay collapsed even when min > 0
+  const collapsedControlled = [
+    makePanel('a', {
+      size: 0,
+      min: 150,
+      collapsible: normalizeCollapsible({ start: true }),
+    }),
+    makePanel('b', { size: 1000 }),
+  ];
+  assert.deepEqual(resolvePanelSizes(1000, collapsedControlled), [0, 1000]);
 });
 
 test('resolvePanelSizes preserves user-dragged proportions across container resizes', () => {
@@ -64,7 +105,7 @@ test('resolvePanelSizes preserves user-dragged proportions across container resi
   assert.equal(Math.round(resized[1]), 350);
 });
 
-test('computeDragSizes clamps strictly to min and max and computes exact lazy clampedVisualDelta', () => {
+test('computeDragSizes clamps strictly to min and max and guards invalid inputs', () => {
   const panels = [
     makePanel('a', { min: 150, max: 600 }),
     makePanel('b', { min: 200, max: 700 }),
@@ -78,13 +119,26 @@ test('computeDragSizes clamps strictly to min and max and computes exact lazy cl
   const left = computeDragSizes([400, 600], 0, -500, panels, 1000, 'horizontal');
   assert.deepEqual(left.sizes, [300, 700]);
   assert.equal(left.clampedVisualDelta, -100);
+
+  // NaN delta or mismatched startSizes safely returns unchanged
+  const badDelta = computeDragSizes([400, 600], 0, Number.NaN, panels, 1000, 'horizontal');
+  assert.deepEqual(badDelta.sizes, [400, 600]);
+  assert.equal(badDelta.clampedVisualDelta, 0);
+
+  const badLen = computeDragSizes([400], 0, 100, panels, 1000, 'horizontal');
+  assert.deepEqual(badLen.sizes, [400]);
+  assert.equal(badLen.clampedVisualDelta, 0);
 });
 
-test('computeDragSizes inverts horizontal delta in RTL mode', () => {
+test('computeDragSizes inverts horizontal delta in RTL mode and ignores RTL in vertical mode', () => {
   const panels = [makePanel('a'), makePanel('b')];
-  const rtl = computeDragSizes([400, 600], 0, -100, panels, 1000, 'horizontal', true);
-  assert.deepEqual(rtl.sizes, [500, 500]);
-  assert.equal(rtl.clampedVisualDelta, -100);
+  const rtlH = computeDragSizes([400, 600], 0, -100, panels, 1000, 'horizontal', true);
+  assert.deepEqual(rtlH.sizes, [500, 500]);
+  assert.equal(rtlH.clampedVisualDelta, -100);
+
+  const rtlV = computeDragSizes([400, 600], 0, 100, panels, 1000, 'vertical', true);
+  assert.deepEqual(rtlV.sizes, [500, 500]);
+  assert.equal(rtlV.clampedVisualDelta, 100);
 });
 
 test('computeDragSizes refuses resize when either adjacent panel has resizable=false', () => {
@@ -97,16 +151,26 @@ test('computeDragSizes refuses resize when either adjacent panel has resizable=f
   assert.equal(res.clampedVisualDelta, 0);
 });
 
-test('collapse and expand preserve cached panel size in 2-panel and 3-panel splitters', () => {
+test('computeDragSizes smoothly expands a collapsed panel when dragged open', () => {
+  const panels = [
+    makePanel('a', { min: 150, collapsible: normalizeCollapsible({ start: true }) }),
+    makePanel('b', { min: 200 }),
+  ];
+  const res = computeDragSizes([0, 1000], 0, 80, panels, 1000, 'horizontal');
+  assert.deepEqual(res.sizes, [80, 920]);
+  assert.equal(isPanelCollapsed(res.sizes[0]), false);
+});
+
+test('collapse and expand preserve cached panel size, handle initial size=0, and spill past neighbor max', () => {
   const panels = [
     makePanel('left', { collapsible: normalizeCollapsible({ start: true }) }),
-    makePanel('center', { collapsible: normalizeCollapsible(true) }),
+    makePanel('center', { collapsible: normalizeCollapsible(true), max: 600 }),
     makePanel('right', { collapsible: normalizeCollapsible({ end: true }) }),
   ];
 
-  // Collapse left panel via bar 0 start button
+  // Collapse left (240px) when center (520px) has max 600px -> center takes 80px to hit 600, right takes remaining 160px
   const c1 = computeCollapseSizes([240, 520, 240], 0, 'start', panels, 1000, {});
-  assert.deepEqual(c1.sizes, [0, 760, 240]);
+  assert.deepEqual(c1.sizes, [0, 600, 400]);
   assert.deepEqual(c1.collapsed, [true, false, false]);
   assert.equal(c1.nextCache[0], 240);
 
@@ -116,20 +180,19 @@ test('collapse and expand preserve cached panel size in 2-panel and 3-panel spli
   assert.equal(capsAfterCollapse.endTargetIndex, 0);
   assert.equal(capsAfterCollapse.startAction, null);
 
-  // Restore left panel via bar 0 end button
+  // Restore left panel via bar 0 end button -> restores exact cached 240px
   const e1 = computeCollapseSizes(c1.sizes, 0, 'end', panels, 1000, c1.nextCache);
-  assert.deepEqual(e1.sizes, [240, 520, 240]);
+  assert.equal(e1.sizes[0], 240);
+  assert.equal(e1.sizes.reduce((a, b) => a + b, 0), 1000);
   assert.deepEqual(e1.collapsed, [false, false, false]);
 
-  // Collapse center panel toward start via bar 1 start button
-  const c2 = computeCollapseSizes([240, 520, 240], 1, 'start', panels, 1000, {});
-  assert.deepEqual(c2.sizes, [240, 0, 760]);
-  assert.deepEqual(c2.collapsed, [false, true, false]);
-
-  // Restore center panel via bar 1 end button
-  const e2 = computeCollapseSizes(c2.sizes, 1, 'end', panels, 1000, c2.nextCache);
-  assert.deepEqual(e2.sizes, [240, 520, 240]);
-  assert.deepEqual(e2.collapsed, [false, false, false]);
+  // Expand a panel that started collapsed (defaultSize: 0, no cache) falls back to min or equal share
+  const initCollapsedPanels = [
+    makePanel('p0', { defaultSize: 0, min: 180, collapsible: normalizeCollapsible({ start: true }) }),
+    makePanel('p1', { min: 200 }),
+  ];
+  const expanded = computeCollapseSizes([0, 1000], 0, 'end', initCollapsedPanels, 1000, {});
+  assert.deepEqual(expanded.sizes, [180, 820]);
 });
 
 test('computeKeyboardStepDelta maps arrow keys, shift modifier, Home, and End', () => {
@@ -139,4 +202,45 @@ test('computeKeyboardStepDelta maps arrow keys, shift modifier, Home, and End', 
   assert.equal(computeKeyboardStepDelta('ArrowDown', false, 'vertical', 600), 16);
   assert.equal(computeKeyboardStepDelta('Home', false, 'vertical', 600), -600);
   assert.equal(computeKeyboardStepDelta('End', false, 'vertical', 600), 600);
+});
+
+test('Splitter renders safely in SSR across empty, single, conditional, fragment, and nested panels', () => {
+  const theme = createTheme();
+  const render = (node: React.ReactElement) =>
+    renderToStaticMarkup(React.createElement(ThemeProvider, { theme }, node));
+
+  // Empty / null children
+  const emptyHtml = render(React.createElement(Splitter, null, null, false));
+  assert.match(emptyHtml, /MuiSplitter-root/);
+  assert.doesNotMatch(emptyHtml, /MuiSplitter-bar/);
+
+  // Single panel -> no separator bar
+  const singleHtml = render(
+    React.createElement(
+      Splitter,
+      null,
+      React.createElement(Splitter.Panel, null, 'Solo'),
+    ),
+  );
+  assert.match(singleHtml, /Solo/);
+  assert.doesNotMatch(singleHtml, /role="separator"/);
+
+  // Fragment + orientation alias + collapsible + custom ARIA
+  const fragHtml = render(
+    React.createElement(
+      Splitter,
+      { orientation: 'vertical', ariaLabel: 'Vertical Demo' },
+      React.createElement(
+        React.Fragment,
+        null,
+        React.createElement(Splitter.Panel, { defaultSize: '40%', collapsible: true }, 'Top'),
+        React.createElement(Splitter.Panel, null, 'Bottom'),
+      ),
+    ),
+  );
+  assert.match(fragHtml, /MuiSplitter-vertical/);
+  assert.match(fragHtml, /aria-label="Vertical Demo"/);
+  assert.match(fragHtml, /aria-orientation="horizontal"/);
+  assert.match(fragHtml, /Top/);
+  assert.match(fragHtml, /Bottom/);
 });

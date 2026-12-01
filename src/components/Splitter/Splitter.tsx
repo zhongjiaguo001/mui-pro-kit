@@ -134,6 +134,16 @@ const SplitterInner: React.FC<SplitterProps> = ({
   const collapseCacheRef = useRef<Record<number, number>>({});
   const [isAnyDragging, setIsAnyDragging] = useState(false);
 
+  // Keep latest panelMetas in a ref so the layout-resolution effect only fires when
+  // containerSize or structural/size props actually change (not on every parent re-render).
+  const panelMetasRef = useRef<NormalizedPanelMeta[]>(panelMetas);
+  panelMetasRef.current = panelMetas;
+
+  const panelKeysSignature = useMemo(
+    () => panelMetas.map((m) => m.key).join('|'),
+    [panelMetas],
+  );
+
   // Measure container size via ResizeObserver
   useIsomorphicLayoutEffect(() => {
     const node = containerRef.current;
@@ -159,14 +169,16 @@ const SplitterInner: React.FC<SplitterProps> = ({
     return () => observer.disconnect();
   }, [isHorizontal]);
 
-  // Re-resolve pixel sizes whenever containerSize, panel structure, or controlled `size` changes
-  useEffect(() => {
+  // Synchronously resolve pixel sizes before paint whenever containerSize or structural props change
+  useIsomorphicLayoutEffect(() => {
+    const latestMetas = panelMetasRef.current;
     if (containerSize <= 0 || panelCount === 0) {
-      if (panelCount === 0) setSizes([]);
+      if (panelCount === 0) {
+        setSizes((prev) => (prev.length === 0 ? prev : []));
+      }
       return;
     }
 
-    const panelKeysSignature = panelMetas.map((m) => m.key).join('|');
     if (prevPanelKeysRef.current !== panelKeysSignature) {
       // Panel list added/removed -> reset cached percentages and collapse memory
       prevPanelKeysRef.current = panelKeysSignature;
@@ -176,16 +188,25 @@ const SplitterInner: React.FC<SplitterProps> = ({
 
     const resolved = resolvePanelSizes(
       containerSize,
-      panelMetas,
+      latestMetas,
       percentagesRef.current,
     );
     percentagesRef.current = sizesToPercentages(resolved, containerSize);
-    setSizes(resolved);
-  }, [containerSize, panelCount, panelMetas, structureKey]);
+    setSizes((prev) => {
+      if (
+        prev.length === resolved.length &&
+        prev.every((val, idx) => Math.abs(val - resolved[idx]) <= 0.05)
+      ) {
+        return prev;
+      }
+      return resolved;
+    });
+  }, [containerSize, panelCount, panelKeysSignature, structureKey]);
 
   const applySizes = useCallback(
     (nextSizes: number[], notifyResize: boolean) => {
       if (!hasControlledSize) {
+        sizesRef.current = nextSizes;
         percentagesRef.current = sizesToPercentages(nextSizes, containerSize);
         setSizes(nextSizes);
       }
@@ -226,20 +247,38 @@ const SplitterInner: React.FC<SplitterProps> = ({
   );
 
   const handleDragEnd = useCallback(
-    (barIndex: number, rawVisualDelta: number) => {
+    (barIndex: number, rawVisualDelta: number, cancelled = false) => {
       setIsAnyDragging(false);
+      if (dragStartSizesRef.current.length !== panelMetasRef.current.length) {
+        return;
+      }
+      if (cancelled) {
+        const reverted = [...dragStartSizesRef.current];
+        if (!lazy) {
+          applySizes(reverted, true);
+        }
+        onResizeEnd?.(reverted);
+        return;
+      }
       const result = computeDragSizes(
         dragStartSizesRef.current,
         barIndex,
         rawVisualDelta,
-        panelMetas,
+        panelMetasRef.current,
         containerSize,
         resolvedLayout,
         isRtl,
       );
+      // Clear stale collapse cache for any panel manually dragged back open
+      result.sizes.forEach((sz, idx) => {
+        if (!isPanelCollapsed(sz) && collapseCacheRef.current[idx] !== undefined) {
+          delete collapseCacheRef.current[idx];
+        }
+      });
       if (lazy) {
         applySizes(result.sizes, true);
       } else if (!hasControlledSize) {
+        sizesRef.current = result.sizes;
         percentagesRef.current = sizesToPercentages(result.sizes, containerSize);
         setSizes(result.sizes);
       }
@@ -252,7 +291,6 @@ const SplitterInner: React.FC<SplitterProps> = ({
       isRtl,
       lazy,
       onResizeEnd,
-      panelMetas,
       resolvedLayout,
     ],
   );

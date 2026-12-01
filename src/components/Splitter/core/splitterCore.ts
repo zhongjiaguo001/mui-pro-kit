@@ -20,6 +20,7 @@ export function parseSizeValue(
   containerSize: number,
 ): number | null {
   if (value === undefined || value === null) return null;
+  const safeContainer = Number.isFinite(containerSize) ? Math.max(0, containerSize) : 0;
   if (typeof value === 'number') {
     if (!Number.isFinite(value)) return null;
     return Math.max(0, value);
@@ -29,7 +30,7 @@ export function parseSizeValue(
   if (trimmed.endsWith('%')) {
     const pct = Number.parseFloat(trimmed.slice(0, -1));
     if (!Number.isFinite(pct)) return null;
-    return Math.max(0, (pct / 100) * Math.max(0, containerSize));
+    return Math.max(0, (pct / 100) * safeContainer);
   }
   const numeric = Number.parseFloat(trimmed.endsWith('px') ? trimmed.slice(0, -2) : trimmed);
   if (!Number.isFinite(numeric)) return null;
@@ -69,7 +70,7 @@ export function getPanelBounds(
   panels: readonly NormalizedPanelMeta[],
   containerSize: number,
 ): PanelBounds[] {
-  const safeTotal = Math.max(0, containerSize);
+  const safeTotal = Number.isFinite(containerSize) ? Math.max(0, containerSize) : 0;
   return panels.map((panel) => {
     const rawMin = parseSizeValue(panel.min, safeTotal);
     const rawMax = parseSizeValue(panel.max, safeTotal);
@@ -149,7 +150,7 @@ export function resolvePanelSizes(
 ): number[] {
   const count = panels.length;
   if (count === 0) return [];
-  const safeTotal = Math.max(0, containerSize);
+  const safeTotal = Number.isFinite(containerSize) ? Math.max(0, containerSize) : 0;
   if (safeTotal === 0) return panels.map(() => 0);
 
   const bounds = getPanelBounds(panels, safeTotal);
@@ -269,10 +270,10 @@ export function sizesToPercentages(
   sizes: readonly number[],
   containerSize: number,
 ): number[] {
-  if (containerSize <= 0) {
+  if (!Number.isFinite(containerSize) || containerSize <= 0) {
     return sizes.length > 0 ? sizes.map(() => 1 / sizes.length) : [];
   }
-  return sizes.map((s) => Math.max(0, s) / containerSize);
+  return sizes.map((s) => (Number.isFinite(s) ? Math.max(0, s) : 0) / containerSize);
 }
 
 /**
@@ -308,6 +309,10 @@ export function computeDragSizes(
   if (
     beforeIdx < 0 ||
     afterIdx >= panels.length ||
+    startSizes.length !== panels.length ||
+    !Number.isFinite(rawVisualDelta) ||
+    !Number.isFinite(containerSize) ||
+    containerSize <= 0 ||
     !panels[beforeIdx].resizable ||
     !panels[afterIdx].resizable
   ) {
@@ -468,8 +473,34 @@ export function computeCollapseSizes(
       nextCache[targetIndex] = collapsingSize;
     }
     sizes[targetIndex] = 0;
-    // Give freed space to adjacent neighbor panel (Ant Design standard collapse behavior).
-    sizes[neighborIndex] = (sizes[neighborIndex] ?? 0) + collapsingSize;
+
+    // Prefer giving freed space to the adjacent neighbor up to its max bound;
+    // spill any remainder across other non-collapsed panels, and if all panels
+    // are capped, let the neighbor absorb the rest so total width never shrinks.
+    let remaining = collapsingSize;
+    const neighborRoom = Math.max(
+      0,
+      bounds[neighborIndex].max - (sizes[neighborIndex] ?? 0),
+    );
+    const toNeighbor = Math.min(remaining, neighborRoom);
+    sizes[neighborIndex] = (sizes[neighborIndex] ?? 0) + toNeighbor;
+    remaining -= toNeighbor;
+
+    if (remaining > EPSILON) {
+      for (let i = 0; i < sizes.length && remaining > EPSILON; i += 1) {
+        if (i === targetIndex || i === neighborIndex) continue;
+        if (isPanelCollapsed(sizes[i])) continue;
+        const room = Math.max(0, bounds[i].max - sizes[i]);
+        if (room <= EPSILON) continue;
+        const grant = Math.min(room, remaining);
+        sizes[i] += grant;
+        remaining -= grant;
+      }
+    }
+
+    if (remaining > EPSILON) {
+      sizes[neighborIndex] = (sizes[neighborIndex] ?? 0) + remaining;
+    }
   } else {
     // Expand targetIndex by restoring its cached size (or default/min/equal fallback).
     const cached = nextCache[targetIndex];

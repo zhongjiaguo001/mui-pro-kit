@@ -31,7 +31,7 @@ export interface SplitBarProps {
   styles?: SplitterSemanticStyles;
   onDragStart: (barIndex: number) => void;
   onDragMove: (barIndex: number, rawVisualDelta: number) => number;
-  onDragEnd: (barIndex: number, rawVisualDelta: number) => void;
+  onDragEnd: (barIndex: number, rawVisualDelta: number, cancelled?: boolean) => void;
   onCollapseClick: (barIndex: number, direction: 'start' | 'end') => void;
   onKeyboardStep: (barIndex: number, visualDelta: number) => void;
 }
@@ -77,14 +77,14 @@ export const SplitBar: React.FC<SplitBarProps> = ({
   callbacksRef.current = { onDragStart, onDragMove, onDragEnd };
 
   const stopDragging = useCallback(
-    (finalDelta: number) => {
+    (finalDelta: number, cancelled = false) => {
       if (!isDraggingRef.current) return;
       isDraggingRef.current = false;
       setIsDragging(false);
       setLazyOffset(0);
       document.body.style.userSelect = '';
       document.body.style.cursor = '';
-      callbacksRef.current.onDragEnd(index, finalDelta);
+      callbacksRef.current.onDragEnd(index, cancelled ? 0 : finalDelta, cancelled);
     },
     [index],
   );
@@ -103,16 +103,25 @@ export const SplitBar: React.FC<SplitBarProps> = ({
     };
 
     const handlePointerUp = () => {
-      stopDragging(latestRawDeltaRef.current);
+      stopDragging(latestRawDeltaRef.current, false);
+    };
+
+    const handleEscapeCancel = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        stopDragging(0, true);
+      }
     };
 
     window.addEventListener('pointermove', handlePointerMove);
     window.addEventListener('pointerup', handlePointerUp);
     window.addEventListener('pointercancel', handlePointerUp);
+    window.addEventListener('keydown', handleEscapeCancel);
     return () => {
       window.removeEventListener('pointermove', handlePointerMove);
       window.removeEventListener('pointerup', handlePointerUp);
       window.removeEventListener('pointercancel', handlePointerUp);
+      window.removeEventListener('keydown', handleEscapeCancel);
       if (isDraggingRef.current) {
         document.body.style.userSelect = '';
         document.body.style.cursor = '';
@@ -143,7 +152,7 @@ export const SplitBar: React.FC<SplitBarProps> = ({
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (!capabilities.resizable) return;
-    if (e.key === 'Enter') {
+    if (e.key === 'Enter' || e.key === ' ') {
       if (capabilities.startAction) {
         e.preventDefault();
         onCollapseClick(index, 'start');
@@ -227,16 +236,6 @@ export const SplitBar: React.FC<SplitBarProps> = ({
   const getButtonAriaLabel = (direction: 'start' | 'end') => {
     const action =
       direction === 'start' ? capabilities.startAction : capabilities.endAction;
-    if (isHorizontal) {
-      if (direction === 'start') {
-        return action === 'expand'
-          ? `展开第 ${index + 2} 个面板`
-          : `折叠第 ${index + 1} 个面板`;
-      }
-      return action === 'expand'
-        ? `展开第 ${index + 1} 个面板`
-        : `折叠第 ${index + 2} 个面板`;
-    }
     if (direction === 'start') {
       return action === 'expand'
         ? `展开第 ${index + 2} 个面板`
@@ -317,6 +316,12 @@ export const SplitBar: React.FC<SplitBarProps> = ({
       data-dragging={isDragging ? 'true' : 'false'}
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
+      onFocus={() => setIsFocused(true)}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+          setIsFocused(false);
+        }
+      }}
       sx={{
         position: 'relative',
         flex: 'none',
@@ -342,8 +347,6 @@ export const SplitBar: React.FC<SplitBarProps> = ({
         style={styles?.dragger}
         onPointerDown={handlePointerDown}
         onKeyDown={handleKeyDown}
-        onFocus={() => setIsFocused(true)}
-        onBlur={() => setIsFocused(false)}
         sx={{
           position: 'absolute',
           ...(isHorizontal
