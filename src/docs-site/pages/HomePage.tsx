@@ -15,6 +15,7 @@ import { DataGridPro, type GridColDef } from '../../components/DataGridPro';
 import { DatePicker, type DateRangeValue } from '../../components/DatePicker';
 import { useMessage } from '../../components/Message';
 import { NavMenu, type NavMenuItem } from '../../components/NavMenu';
+import { Splitter } from '../../components/Splitter';
 import { InstallCommandBar } from '../components/InstallCommandBar';
 import { CodeBlock } from '../components/CodeBlock';
 import type { DocsRouteId } from '../navigation';
@@ -23,7 +24,7 @@ interface HomePageProps {
   onNavigate: (routeId: DocsRouteId) => void;
 }
 
-type StudioTab = 'data-grid' | 'date-picker' | 'message' | 'nav-menu';
+type StudioTab = 'data-grid' | 'date-picker' | 'message' | 'nav-menu' | 'splitter';
 
 type PreviewOrderRow = {
   id: string;
@@ -118,6 +119,20 @@ const CATALOG_ROWS: {
       'inlineCollapsed 图标导轨与 accordion 手风琴展开',
       '水平模式 ResizeObserver 自动溢出收纳为 ··· 菜单',
       '内置 light / dark 调色板与键盘方向键导航',
+    ],
+  },
+  {
+    id: 'splitter',
+    name: 'Splitter',
+    zhName: '可拖拽分隔面板',
+    importPath: 'mui-pro-kit/splitter',
+    summary:
+      '参考 Ant Design Splitter 规范构建，基于 Material UI 生态与无头 splitterCore 布局引擎，支持嵌套工作台与延迟拖拽。',
+    highlights: [
+      'horizontal / vertical 布局与多级自由嵌套',
+      'min / max 像素与百分比约束 + 受控尺寸模式',
+      '面板快速折叠/展开记忆缓存与自定义手柄图标',
+      'lazy 预览虚线拖拽与 WAI-ARIA 键盘方向键微调',
     ],
   },
 ];
@@ -256,7 +271,8 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
             </Box>{' '}
             基于 Material UI（v7 / v9）与 TanStack Table v9 构建，提供{' '}
             <strong>DataGridPro</strong>、<strong>DatePicker</strong>、
-            <strong>Message</strong> 与 <strong>NavMenu</strong>
+            <strong>Message</strong>、<strong>NavMenu</strong> 与{' '}
+            <strong>Splitter</strong>
             。开箱即用、无需手动引入 CSS，并自动联动宿主项目的 MUI 主题与暗色模式。
           </Typography>
 
@@ -334,6 +350,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
                   { key: 'date-picker', label: 'DatePicker' },
                   { key: 'message', label: 'Message' },
                   { key: 'nav-menu', label: 'NavMenu' },
+                  { key: 'splitter', label: 'Splitter' },
                 ] as const
               ).map((tab) => {
                 const active = studioTab === tab.key;
@@ -574,6 +591,98 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
                   >
                     支持展开/折叠子菜单、分组、分割线、徽标 extra、禁用项、危险项以及水平模式响应式溢出收纳。
                   </Typography>
+                </Box>
+              </Box>
+            )}
+
+            {studioTab === 'splitter' && (
+              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.25 }}>
+                <Typography
+                  sx={{ fontSize: '0.79rem', color: theme.palette.text.secondary }}
+                >
+                  拖动分隔条自由调整左右及上下比例，或点击分隔条上的折叠箭头收起与恢复面板：
+                </Typography>
+                <Box
+                  sx={{
+                    height: 268,
+                    border: `1px solid ${borderColor}`,
+                    borderRadius: '8px',
+                    overflow: 'hidden',
+                  }}
+                >
+                  <Splitter ariaLabel="首页 Splitter 交互预览">
+                    <Splitter.Panel
+                      defaultSize="36%"
+                      min="22%"
+                      max="60%"
+                      collapsible={{ start: true, showCollapsibleIcon: true }}
+                    >
+                      <Box
+                        sx={{
+                          height: '100%',
+                          p: 2,
+                          display: 'flex',
+                          flexDirection: 'column',
+                          justifyContent: 'center',
+                          alignItems: 'center',
+                          textAlign: 'center',
+                          bgcolor: alpha(theme.palette.primary.main, isDark ? 0.09 : 0.045),
+                        }}
+                      >
+                        <Typography sx={{ fontSize: '0.86rem', fontWeight: 700 }}>
+                          左侧导航面板
+                        </Typography>
+                        <Typography sx={{ fontSize: '0.75rem', color: theme.palette.text.secondary, mt: 0.4 }}>
+                          支持拖拽与一键折叠
+                        </Typography>
+                      </Box>
+                    </Splitter.Panel>
+                    <Splitter.Panel min="35%">
+                      <Splitter layout="vertical" ariaLabel="首页垂直嵌套预览">
+                        <Splitter.Panel defaultSize="58%" min={76}>
+                          <Box
+                            sx={{
+                              height: '100%',
+                              p: 2,
+                              display: 'flex',
+                              flexDirection: 'column',
+                              justifyContent: 'center',
+                              alignItems: 'center',
+                              textAlign: 'center',
+                            }}
+                          >
+                            <Typography sx={{ fontSize: '0.86rem', fontWeight: 700 }}>
+                              主工作区画布
+                            </Typography>
+                            <Typography sx={{ fontSize: '0.75rem', color: theme.palette.text.secondary, mt: 0.4 }}>
+                              自动嵌套垂直 Splitter
+                            </Typography>
+                          </Box>
+                        </Splitter.Panel>
+                        <Splitter.Panel
+                          min={64}
+                          collapsible={{ end: true, showCollapsibleIcon: 'auto' }}
+                        >
+                          <Box
+                            sx={{
+                              height: '100%',
+                              p: 1.75,
+                              display: 'flex',
+                              flexDirection: 'column',
+                              justifyContent: 'center',
+                              alignItems: 'center',
+                              textAlign: 'center',
+                              bgcolor: isDark ? '#141B24' : '#F8FAFC',
+                            }}
+                          >
+                            <Typography sx={{ fontSize: '0.82rem', fontWeight: 600 }}>
+                              底部详情 / 控制台
+                            </Typography>
+                          </Box>
+                        </Splitter.Panel>
+                      </Splitter>
+                    </Splitter.Panel>
+                  </Splitter>
                 </Box>
               </Box>
             )}

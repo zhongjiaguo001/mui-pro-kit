@@ -1,7 +1,7 @@
 {
   "name": "mui-pro-kit",
   "version": "0.2.0",
-  "description": "Enterprise React UI component kit (DataGridPro, DatePicker, Message, NavMenu) built with MUI and TanStack Table.",
+  "description": "Enterprise React UI component kit (DataGridPro, DatePicker, Message, NavMenu, Splitter) built with MUI and TanStack Table.",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -21,6 +21,7 @@
     "date-picker",
     "message",
     "nav-menu",
+    "splitter",
     "tanstack-table"
   ],
   "type": "module",
@@ -86,6 +87,16 @@
       "require": {
         "types": "./dist/cjs/components/NavMenu/index.d.cts",
         "default": "./dist/cjs/components/NavMenu/index.cjs"
+      }
+    },
+    "./splitter": {
+      "import": {
+        "types": "./dist/esm/components/Splitter/index.d.ts",
+        "default": "./dist/esm/components/Splitter/index.js"
+      },
+      "require": {
+        "types": "./dist/cjs/components/Splitter/index.d.cts",
+        "default": "./dist/cjs/components/Splitter/index.cjs"
       }
     },
     "./styles.css": "./dist/styles.css",

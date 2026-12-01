@@ -5,6 +5,7 @@ export type DocsRouteId =
   | 'date-picker'
   | 'message'
   | 'nav-menu'
+  | 'splitter'
   | 'workbench'
   | 'labs'
   | 'architecture';
@@ -142,6 +143,30 @@ export const DOCS_NAV_ITEMS: DocsNavItem[] = [
     ],
   },
   {
+    id: 'splitter',
+    path: '/components/splitter',
+    title: 'Splitter',
+    subtitle: '分隔面板布局',
+    group: 'components',
+    importPath: 'mui-pro-kit/splitter',
+    badge: 'New',
+    keywords: [
+      'splitter',
+      'panel',
+      'split',
+      'resize',
+      'collapsible',
+      'lazy',
+      'horizontal',
+      'vertical',
+      'nested',
+      '分隔面板',
+      '分割',
+      '拖拽调整',
+      '折叠',
+    ],
+  },
+  {
     id: 'workbench',
     path: '/playground/data-grid',
     title: '企业订单演练场',
@@ -153,7 +178,7 @@ export const DOCS_NAV_ITEMS: DocsNavItem[] = [
     id: 'labs',
     path: '/playground/interactive',
     title: '交互参数实验室',
-    subtitle: 'DatePicker / Message / NavMenu 深度调试台',
+    subtitle: 'DatePicker / Message / NavMenu / Splitter 调试台',
     group: 'playground',
     keywords: ['lab', 'playground', 'showcase', 'debug', '实验室', '调试台', '参数'],
   },

@@ -13,7 +13,8 @@
     "src/components/DataGridPro/**/*",
     "src/components/DatePicker/**/*",
     "src/components/Message/**/*",
-    "src/components/NavMenu/**/*"
+    "src/components/NavMenu/**/*",
+    "src/components/Splitter/**/*"
   ],
   "exclude": [
     "dist",

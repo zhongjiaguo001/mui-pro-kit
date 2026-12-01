@@ -35,6 +35,11 @@ const NavMenuDocsPage = React.lazy(() =>
     default: m.NavMenuDocsPage,
   })),
 );
+const SplitterDocsPage = React.lazy(() =>
+  import('./docs-site/pages/SplitterDocsPage').then((m) => ({
+    default: m.SplitterDocsPage,
+  })),
+);
 const WorkbenchPage = React.lazy(() =>
   import('./docs-site/pages/WorkbenchPage').then((m) => ({
     default: m.WorkbenchPage,
@@ -119,6 +124,7 @@ function DocsAppRouter() {
         {route === 'date-picker' && <DatePickerDocsPage onNavigate={navigate} />}
         {route === 'message' && <MessageDocsPage onNavigate={navigate} />}
         {route === 'nav-menu' && <NavMenuDocsPage onNavigate={navigate} />}
+        {route === 'splitter' && <SplitterDocsPage onNavigate={navigate} />}
         {route === 'workbench' && <WorkbenchPage onNavigate={navigate} />}
         {route === 'labs' && <InteractiveLabsPage onNavigate={navigate} />}
         {route === 'architecture' && <ArchitecturePage onNavigate={navigate} />}
