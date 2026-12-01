@@ -56,6 +56,13 @@ export function GridPrintPreviewDialog<R extends GridValidRowModel>({
   const palette = buildDataGridPalette(theme);
   const [selectedOnly, setSelectedOnly] = useState(false);
   const [showSummary, setShowSummary] = useState(true);
+  const generatedDateLabel = useMemo(() => {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const d = String(now.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }, []);
 
   const printableRows = useMemo(
     () => (selectedOnly && selectedRows.length > 0 ? selectedRows : rows),
@@ -202,8 +209,7 @@ export function GridPrintPreviewDialog<R extends GridValidRowModel>({
                 className="font-mono-tabular"
                 sx={{ fontSize: '0.78rem', color: palette.textSecondary }}
               >
-                记录数：{printableRows.length} · 生成日期：
-                {new Date().toISOString().slice(0, 10)}
+                记录数：{printableRows.length} · 生成日期：{generatedDateLabel}
               </Typography>
             </Box>
           )}
@@ -235,8 +241,14 @@ export function GridPrintPreviewDialog<R extends GridValidRowModel>({
               </TableRow>
             </TableHead>
             <TableBody>
-              {printableRows.slice(0, 100).map((row, rIdx) => (
-                <TableRow key={rIdx}>
+              {printableRows.slice(0, 100).map((row, rIdx) => {
+                const rawId = (row as Record<string, unknown>).id;
+                const rowKey =
+                  rawId !== undefined && rawId !== null
+                    ? String(rawId)
+                    : `print-row-${rIdx}`;
+                return (
+                <TableRow key={rowKey}>
                   {printableColumns.map((col) => {
                     const raw = resolveCellValue(row, col);
                     const formatted = formatCellValue(raw, row, col);
@@ -252,7 +264,8 @@ export function GridPrintPreviewDialog<R extends GridValidRowModel>({
                     );
                   })}
                 </TableRow>
-              ))}
+                );
+              })}
               {hasAggregation && aggregationModel && (
                 <TableRow sx={{ bgcolor: palette.surfaceSubtle }}>
                   {printableColumns.map((col, idx) => {

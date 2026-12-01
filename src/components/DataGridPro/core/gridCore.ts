@@ -65,34 +65,32 @@ export interface DensityMetrics {
  * compact (0.7x): row 36px / header 40px
  * comfortable (1.3x): row 67px / header 68px
  */
+const DENSITY_METRICS_BY_MODE: Record<GridDensity, DensityMetrics> = {
+  compact: {
+    rowHeight: 36,
+    headerHeight: 40,
+    cellPaddingX: 10,
+    fontSize: 14,
+    label: '紧凑',
+  },
+  comfortable: {
+    rowHeight: 67,
+    headerHeight: 68,
+    cellPaddingX: 10,
+    fontSize: 14,
+    label: '宽松',
+  },
+  standard: {
+    rowHeight: 52,
+    headerHeight: 56,
+    cellPaddingX: 10,
+    fontSize: 14,
+    label: '标准',
+  },
+};
+
 export function getDensityMetrics(density: GridDensity): DensityMetrics {
-  switch (density) {
-    case 'compact':
-      return {
-        rowHeight: 36,
-        headerHeight: 40,
-        cellPaddingX: 10,
-        fontSize: 14,
-        label: '紧凑',
-      };
-    case 'comfortable':
-      return {
-        rowHeight: 67,
-        headerHeight: 68,
-        cellPaddingX: 10,
-        fontSize: 14,
-        label: '宽松',
-      };
-    case 'standard':
-    default:
-      return {
-        rowHeight: 52,
-        headerHeight: 56,
-        cellPaddingX: 10,
-        fontSize: 14,
-        label: '标准',
-      };
-  }
+  return DENSITY_METRICS_BY_MODE[density] ?? DENSITY_METRICS_BY_MODE.standard;
 }
 
 export function normalizeValueOptions(
@@ -1201,7 +1199,7 @@ export function validateAndMergeRowEdits<R extends GridValidRowModel>(
   drafts: Record<string, unknown>,
   columns: GridColDef<R>[],
   rowId: GridRowId = resolveRowId(row, 0),
-  canEditCell?: (row: R, colDef: GridColDef<R>) => boolean,
+  canEditCell?: (row: R, colDef: GridColDef<R>, rowId?: GridRowId) => boolean,
 ): RowEditMergeResult<R> {
   let changed = false;
   let nextRow = { ...row } as R;
@@ -1209,7 +1207,7 @@ export function validateAndMergeRowEdits<R extends GridValidRowModel>(
   for (const [field, rawDraft] of Object.entries(drafts)) {
     const colDef = columns.find((c) => c.field === field);
     if (!colDef || !colDef.editable) continue;
-    if (canEditCell && !canEditCell(row, colDef)) continue;
+    if (canEditCell && !canEditCell(row, colDef, rowId)) continue;
     const validation = evaluateEditCellValidation(rawDraft, nextRow, rowId, colDef);
     if (!validation.valid) {
       return {
@@ -1350,7 +1348,7 @@ function buildInternalTree<R extends GridValidRowModel>(
   };
 
   rows.forEach((row, idx) => {
-    const rawPath = getTreeDataPath(row);
+    const rawPath = (getTreeDataPath as (r: R, i: number) => string[])(row, idx);
     const segments =
       rawPath && rawPath.length > 0
         ? rawPath.map((s) => String(s))
@@ -1576,10 +1574,10 @@ export function collectDefaultExpandedRowGroups<R extends GridValidRowModel>(
   const colMap = new Map(columns.map((c) => [c.field, c]));
   return collectDefaultExpandedTreeGroups(
     rows,
-    (row) => {
-      const id = resolveRowId(row, 0, getRowId);
+    ((row: R, idx = 0) => {
+      const id = resolveRowId(row, idx, getRowId);
       return getRowGroupingPath(row, rowGroupingModel, colMap, id);
-    },
+    }) as (row: R) => string[],
     defaultDepth,
     getRowId,
   );
@@ -1603,10 +1601,10 @@ export function buildRowGroupingRows<R extends GridValidRowModel>(
   );
   const built = buildTreeDataRows(
     rows,
-    (row) => {
-      const id = resolveRowId(row, 0, getRowId);
+    ((row: R, idx = 0) => {
+      const id = resolveRowId(row, idx, getRowId);
       return getRowGroupingPath(row, rowGroupingModel, colMap, id);
-    },
+    }) as (row: R) => string[],
     expandedGroupKeys,
     getRowId,
   );
@@ -1794,8 +1792,9 @@ export function applyClipboardPasteMatrix<R extends GridValidRowModel>(
   startRowIndex: number,
   startColIndex: number,
   matrix: string[][],
-  canEditCell?: (row: R, colDef: GridColDef<R>) => boolean,
+  canEditCell?: (row: R, colDef: GridColDef<R>, rowId?: GridRowId) => boolean,
   processCellPaste?: (params: GridProcessCellPasteParams<R>) => unknown,
+  resolveRowIdFn?: (row: R, index: number) => GridRowId,
 ): {
   updates: Array<{ rowIndex: number; nextRow: R; oldRow: R }>;
   updatedCells: number;
@@ -1810,13 +1809,15 @@ export function applyClipboardPasteMatrix<R extends GridValidRowModel>(
 
     const rowValues = matrix[rOffset];
     let nextRow: R | null = null;
-    const rowId = resolveRowId(oldRow, targetRowIdx);
+    const rowId = resolveRowIdFn
+      ? resolveRowIdFn(oldRow, targetRowIdx)
+      : resolveRowId(oldRow, targetRowIdx);
 
     for (let cOffset = 0; cOffset < rowValues.length; cOffset += 1) {
       const targetColIdx = startColIndex + cOffset;
       const colDef = columns[targetColIdx];
       if (!colDef || !colDef.editable || colDef.type === 'actions') continue;
-      if (canEditCell && !canEditCell(oldRow, colDef)) continue;
+      if (canEditCell && !canEditCell(oldRow, colDef, rowId)) continue;
 
       const rawText = rowValues[cOffset];
       let rawCell: unknown = rawText;
@@ -1884,7 +1885,8 @@ export function buildCellRangeClearUpdates<R extends GridValidRowModel>(
   rows: Array<R | null>,
   columns: Array<GridColDef<R> | undefined>,
   range: GridCellRange,
-  canEditCell?: (row: R, colDef: GridColDef<R>) => boolean,
+  canEditCell?: (row: R, colDef: GridColDef<R>, rowId?: GridRowId) => boolean,
+  resolveRowIdFn?: (row: R, index: number) => GridRowId,
 ): {
   updates: Array<{ rowIndex: number; nextRow: R; oldRow: R }>;
   updatedCells: number;
@@ -1897,11 +1899,14 @@ export function buildCellRangeClearUpdates<R extends GridValidRowModel>(
     const oldRow = rows[r];
     if (!oldRow) continue;
     let nextRow: R | null = null;
+    const rowId = resolveRowIdFn
+      ? resolveRowIdFn(oldRow, r)
+      : resolveRowId(oldRow, r);
 
     for (let c = minCol; c <= maxCol; c += 1) {
       const colDef = columns[c];
       if (!colDef || !colDef.editable || colDef.type === 'actions') continue;
-      if (canEditCell && !canEditCell(oldRow, colDef)) continue;
+      if (canEditCell && !canEditCell(oldRow, colDef, rowId)) continue;
 
       let clearedValue: unknown;
       if (colDef.type === 'number') {
@@ -1979,7 +1984,8 @@ export function computeAutoFillUpdates<R extends GridValidRowModel>(
   columns: Array<GridColDef<R> | undefined>,
   sourceRange: GridCellRange,
   targetRange: GridCellRange,
-  canEditCell?: (row: R, colDef: GridColDef<R>) => boolean,
+  canEditCell?: (row: R, colDef: GridColDef<R>, rowId?: GridRowId) => boolean,
+  resolveRowIdFn?: (row: R, index: number) => GridRowId,
 ): {
   updates: Array<{ rowIndex: number; nextRow: R; oldRow: R }>;
   updatedCells: number;
@@ -2085,6 +2091,9 @@ export function computeAutoFillUpdates<R extends GridValidRowModel>(
     const oldRow = rows[r];
     if (!oldRow) continue;
     let nextRow: R | null = null;
+    const rowId = resolveRowIdFn
+      ? resolveRowIdFn(oldRow, r)
+      : resolveRowId(oldRow, r);
 
     for (let c = tgt.minCol; c <= tgt.maxCol; c += 1) {
       // Skip cells already inside the source selection
@@ -2106,7 +2115,7 @@ export function computeAutoFillUpdates<R extends GridValidRowModel>(
       ) {
         continue;
       }
-      if (canEditCell && !canEditCell(oldRow, colDef)) {
+      if (canEditCell && !canEditCell(oldRow, colDef, rowId)) {
         continue;
       }
 
@@ -2133,7 +2142,6 @@ export function computeAutoFillUpdates<R extends GridValidRowModel>(
         rawFillVal = resolveCellValue(srcRow, srcCol);
       }
 
-      const rowId = resolveRowId(oldRow, r);
       const validation: EditCellValidationResult = evaluateEditCellValidation(
         rawFillVal,
         nextRow ?? oldRow,

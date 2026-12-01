@@ -189,7 +189,7 @@ export function OrdersTable() {
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `dataSource` | `GridDataSource<R>` | `undefined` | Official server datasource: `{ getRows, getGroupKey?, getChildrenCount?, updateRow? }`. |
+| `dataSource` | `GridDataSource<R>` | `undefined` | Official server datasource: `{ getRows, getGroupKey?, getChildrenCount?, updateRow? }`. `getRows` receives an optional `signal?: AbortSignal` canceled on query change, collapse, unmount, or off-screen lazy scroll. |
 | `dataSourceCache` | `GridDataSourceCache<R> \| null` | Built-in LRU+TTL cache | Custom cache (`createDataSourceCache({ ttl, maxEntries })`) or `null` to disable caching. |
 | `onDataSourceError` | `(error: unknown) => void` | `undefined` | Error callback when `dataSource.getRows` rejects. |
 | `lazyLoading` | `boolean` | `false` | Viewport chunk lazy loading (fetches `{ start, end }` chunks on scroll with skeleton rows). |

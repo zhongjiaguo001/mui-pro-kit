@@ -87,6 +87,7 @@ export function applyRowUpdates<R extends GridValidRowModel>(
   const deleteIds = new Set<string>();
   const patchById = new Map<string, GridRowUpdate<R>>();
   const orderedUpdateIds: string[] = [];
+  const orderedUpdateIdSet = new Set<string>();
 
   for (const update of updates) {
     const key = String(update.id);
@@ -97,7 +98,8 @@ export function applyRowUpdates<R extends GridValidRowModel>(
       deleteIds.delete(key);
       const existingPatch = patchById.get(key);
       patchById.set(key, existingPatch ? { ...existingPatch, ...update } : update);
-      if (!orderedUpdateIds.includes(key)) {
+      if (!orderedUpdateIdSet.has(key)) {
+        orderedUpdateIdSet.add(key);
         orderedUpdateIds.push(key);
       }
     }

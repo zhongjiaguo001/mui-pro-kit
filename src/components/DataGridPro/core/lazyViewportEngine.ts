@@ -3,17 +3,51 @@ export interface LazyChunkRange {
   end: number;
 }
 
+export interface LazyIndexLookup {
+  has: (index: number) => boolean;
+}
+
+export interface LazyHydratedSnapshot<R> {
+  rows: R[];
+  absIndices: number[];
+  absIndexByRow: Map<R, number>;
+}
+
+/**
+ * Builds a dense row array for TanStack Table alongside exact absolute index
+ * mappings so viewport lazy rows without explicit `id` / `getRowId` keep their
+ * true sparse row index as row identity.
+ */
+export function buildLazyHydratedSnapshot<R>(
+  lazyRowMap: ReadonlyMap<number, R>,
+): LazyHydratedSnapshot<R> {
+  const rows: R[] = [];
+  const absIndices: number[] = [];
+  const absIndexByRow = new Map<R, number>();
+
+  for (const [absIndex, row] of lazyRowMap.entries()) {
+    rows.push(row);
+    absIndices.push(absIndex);
+    absIndexByRow.set(row, absIndex);
+  }
+
+  return { rows, absIndices, absIndexByRow };
+}
+
 /**
  * Computes contiguous, chunk-aligned missing row index ranges for MUI X Pro
  * Viewport Lazy Loading. Skips chunks that are already cached or in-flight.
+ * Accepts any O(1) `.has(index)` container (Set or Map directly) plus an
+ * optional `loadedChunkIds` fast-path set to avoid scanning already-complete chunks.
  */
 export function computeMissingChunkRanges(params: {
   startIndex: number;
   endIndex: number;
   totalRowCount: number;
   chunkSize: number;
-  loadedIndices: ReadonlySet<number>;
+  loadedIndices: LazyIndexLookup;
   inFlightChunkIds: ReadonlySet<number>;
+  loadedChunkIds?: ReadonlySet<number>;
 }): { ranges: LazyChunkRange[]; chunkIds: number[] } {
   const {
     startIndex,
@@ -22,6 +56,7 @@ export function computeMissingChunkRanges(params: {
     chunkSize,
     loadedIndices,
     inFlightChunkIds,
+    loadedChunkIds,
   } = params;
 
   if (totalRowCount <= 0 || chunkSize <= 0 || endIndex < startIndex) {
@@ -40,7 +75,9 @@ export function computeMissingChunkRanges(params: {
   const missingChunkIds: number[] = [];
 
   for (let chunkId = firstChunk; chunkId <= lastChunk; chunkId += 1) {
-    if (inFlightChunkIds.has(chunkId)) continue;
+    if (inFlightChunkIds.has(chunkId) || loadedChunkIds?.has(chunkId)) {
+      continue;
+    }
     const chunkStart = chunkId * chunkSize;
     const chunkEnd = Math.min(totalRowCount - 1, chunkStart + chunkSize - 1);
     let hasMissing = false;
@@ -84,6 +121,64 @@ export function computeMissingChunkRanges(params: {
   });
 
   return { ranges, chunkIds: missingChunkIds };
+}
+
+/**
+ * Returns chunk IDs fully covered by a fetched `[rangeStart .. rangeStart + fetchedLength - 1]` slice.
+ */
+export function collectCompletedChunkIds(params: {
+  rangeStart: number;
+  fetchedLength: number;
+  chunkSize: number;
+  totalRowCount: number;
+}): number[] {
+  const { rangeStart, fetchedLength, chunkSize, totalRowCount } = params;
+  if (fetchedLength <= 0 || chunkSize <= 0 || totalRowCount <= 0) {
+    return [];
+  }
+  const fetchedEnd = rangeStart + fetchedLength - 1;
+  const firstChunk = Math.floor(rangeStart / chunkSize);
+  const lastChunk = Math.floor(fetchedEnd / chunkSize);
+  const completed: number[] = [];
+
+  for (let cid = firstChunk; cid <= lastChunk; cid += 1) {
+    const chunkStart = cid * chunkSize;
+    const chunkEnd = Math.min(totalRowCount - 1, chunkStart + chunkSize - 1);
+    if (rangeStart <= chunkStart && fetchedEnd >= chunkEnd) {
+      completed.push(cid);
+    }
+  }
+  return completed;
+}
+
+/**
+ * Identifies active lazy-chunk request keys whose chunk span has scrolled
+ * completely outside the active viewport plus a buffer margin.
+ */
+export function isChunkSpanOutsideViewport(params: {
+  chunkStart: number;
+  chunkEnd: number;
+  viewportStartIndex: number;
+  viewportEndIndex: number;
+  chunkSize: number;
+  bufferChunks?: number;
+}): boolean {
+  const {
+    chunkStart,
+    chunkEnd,
+    viewportStartIndex,
+    viewportEndIndex,
+    chunkSize,
+    bufferChunks = 1,
+  } = params;
+  if (chunkSize <= 0) return false;
+  const activeFirstChunk = Math.max(
+    0,
+    Math.floor(Math.max(0, viewportStartIndex) / chunkSize) - bufferChunks,
+  );
+  const activeLastChunk =
+    Math.floor(Math.max(0, viewportEndIndex) / chunkSize) + bufferChunks;
+  return chunkEnd < activeFirstChunk || chunkStart > activeLastChunk;
 }
 
 /**

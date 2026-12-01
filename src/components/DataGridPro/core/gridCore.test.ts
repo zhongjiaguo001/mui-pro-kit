@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   applyClipboardPasteMatrix,
   applyValueSetter,
+  buildCellRangeClearUpdates,
   buildColumnGroupHeaderRows,
   buildRowGroupingRows,
   buildTreeDataRows,
@@ -1127,6 +1128,121 @@ test('resolveRowHeightConfig handles default, fixed pixel height, and auto dynam
     height: 52,
     minHeight: 52,
   });
+});
+
+test('getDensityMetrics returns referentially stable constants and buildRowGroupingRows preserves distinct fallback row indices', () => {
+  assert.equal(getDensityMetrics('standard'), getDensityMetrics('standard'));
+  assert.equal(getDensityMetrics('compact'), getDensityMetrics('compact'));
+  assert.equal(getDensityMetrics('comfortable'), getDensityMetrics('comfortable'));
+
+  const idlessRows = [
+    { region: '华东', amount: 100 },
+    { region: '华东', amount: 200 },
+    { region: '华南', amount: 300 },
+  ];
+  const cols: GridColDef<(typeof idlessRows)[number]>[] = [
+    { field: 'region', headerName: '区域' },
+    { field: 'amount', headerName: '金额', type: 'number' },
+  ];
+  const expanded = new Set(
+    collectDefaultExpandedRowGroups(idlessRows, ['region'], cols, -1),
+  );
+  const flat = buildRowGroupingRows(idlessRows, ['region'], cols, expanded);
+  const leaves = flat.filter((n) => !n.isGroup);
+  assert.equal(leaves.length, 3);
+  assert.deepEqual(
+    leaves.map((l) => l.rowId),
+    [0, 1, 2],
+  );
+});
+
+test('paste, range clear, autofill, and row edit forward canonical row IDs to canEditCell and preProcessEditCellProps', () => {
+  type CustomKeyRow = { code: string; qty: number };
+  const rows: CustomKeyRow[] = [
+    { code: 'SKU-10', qty: 1 },
+    { code: 'SKU-20', qty: 2 },
+    { code: 'SKU-30', qty: 3 },
+  ];
+  const seenPreProcessIds: Array<string | number> = [];
+  const seenCanEditIds: Array<string | number | undefined> = [];
+  const cols: GridColDef<CustomKeyRow>[] = [
+    {
+      field: 'qty',
+      headerName: '数量',
+      type: 'number',
+      editable: true,
+      preProcessEditCellProps: ({ id, props }) => {
+        seenPreProcessIds.push(id);
+        return props;
+      },
+    },
+  ];
+  const resolveCanonical = (row: CustomKeyRow) => row.code;
+  const canEdit = (
+    _row: CustomKeyRow,
+    _col: GridColDef<CustomKeyRow>,
+    rowId?: string | number,
+  ) => {
+    seenCanEditIds.push(rowId);
+    return rowId !== 'SKU-20';
+  };
+
+  // Paste into rows 0..2
+  const pasted = applyClipboardPasteMatrix(
+    rows,
+    cols,
+    0,
+    0,
+    [['10'], ['20'], ['30']],
+    canEdit,
+    undefined,
+    resolveCanonical,
+  );
+  assert.deepEqual(seenCanEditIds, ['SKU-10', 'SKU-20', 'SKU-30']);
+  assert.deepEqual(seenPreProcessIds, ['SKU-10', 'SKU-30']);
+  assert.equal(pasted.updates.length, 2);
+
+  // AutoFill from row 0..1 into row 2
+  seenPreProcessIds.length = 0;
+  seenCanEditIds.length = 0;
+  const filled = computeAutoFillUpdates(
+    rows,
+    cols,
+    { start: { rowIndex: 0, colIndex: 0 }, end: { rowIndex: 1, colIndex: 0 } },
+    { start: { rowIndex: 0, colIndex: 0 }, end: { rowIndex: 2, colIndex: 0 } },
+    canEdit,
+    resolveCanonical,
+  );
+  assert.deepEqual(seenCanEditIds, ['SKU-30']);
+  assert.deepEqual(seenPreProcessIds, ['SKU-30']);
+  assert.equal(filled.updates.length, 0); // series predicts 3, already 3
+
+  // Range clear forwards canonical IDs
+  seenCanEditIds.length = 0;
+  const cleared = buildCellRangeClearUpdates(
+    rows,
+    cols,
+    { start: { rowIndex: 0, colIndex: 0 }, end: { rowIndex: 2, colIndex: 0 } },
+    canEdit,
+    resolveCanonical,
+  );
+  assert.deepEqual(seenCanEditIds, ['SKU-10', 'SKU-20', 'SKU-30']);
+  assert.equal(cleared.updates.length, 2);
+
+  // validateAndMergeRowEdits forwards explicit rowId to canEditCell and preProcessEditCellProps
+  seenPreProcessIds.length = 0;
+  seenCanEditIds.length = 0;
+  const merged = validateAndMergeRowEdits(
+    rows[2],
+    { qty: 99 },
+    cols,
+    'SKU-30',
+    canEdit,
+  );
+  assert.equal(merged.valid, true);
+  assert.equal(merged.nextRow.qty, 99);
+  assert.deepEqual(seenCanEditIds, ['SKU-30']);
+  assert.deepEqual(seenPreProcessIds, ['SKU-30']);
 });
 
 

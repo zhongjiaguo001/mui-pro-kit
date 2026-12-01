@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Box, Typography } from '@mui/material';
 import { alpha, useTheme } from '@mui/material/styles';
 import type { Column } from '@tanstack/react-table';
@@ -37,7 +37,7 @@ interface GridAggregationFooterRowProps<R extends GridValidRowModel> {
   showVerticalShadow: boolean;
 }
 
-export function GridAggregationFooterRow<R extends GridValidRowModel>({
+function GridAggregationFooterRowInner<R extends GridValidRowModel>({
   rows,
   visibleColumns,
   aggregationModel,
@@ -52,7 +52,39 @@ export function GridAggregationFooterRow<R extends GridValidRowModel>({
 }: GridAggregationFooterRowProps<R>) {
   const theme = useTheme();
   const palette = buildDataGridPalette(theme);
-  const activeEntries = Object.entries(aggregationModel);
+  const activeEntries = useMemo(
+    () => Object.entries(aggregationModel),
+    [aggregationModel],
+  );
+
+  const aggregatedDisplayByCol = useMemo(() => {
+    const map = new Map<string, { displayVal: string; fnLabel: string }>();
+    if (activeEntries.length === 0) return map;
+    for (const col of visibleColumns) {
+      const colId = col.id;
+      const meta = col.columnDef.meta as ColumnMetaExt<R> | undefined;
+      const colDef = meta?.colDef as GridColDef<R> | undefined;
+      if (
+        !colDef ||
+        colId === GRID_CHECKBOX_SELECTION_FIELD ||
+        colId === GRID_REORDER_COL_FIELD ||
+        colId === GRID_DETAIL_PANEL_TOGGLE_FIELD ||
+        isHierarchyColId(colId) ||
+        colDef.type === 'actions'
+      ) {
+        continue;
+      }
+      const aggFn = aggregationModel[colId];
+      if (!aggFn) continue;
+      const rawVal = computeColumnAggregation(rows, colDef, aggFn);
+      map.set(colId, {
+        displayVal: formatAggregatedValue(rawVal, aggFn, colDef),
+        fnLabel: AGGREGATION_FUNCTION_LABELS[aggFn],
+      });
+    }
+    return map;
+  }, [activeEntries.length, aggregationModel, rows, visibleColumns]);
+
   if (activeEntries.length === 0) return null;
 
   const showPinnedBorder =
@@ -141,10 +173,10 @@ export function GridAggregationFooterRow<R extends GridValidRowModel>({
               : undefined;
 
           let content: React.ReactNode = null;
-          if (aggFn && colDef) {
-            const rawVal = computeColumnAggregation(rows, colDef, aggFn);
-            const displayVal = formatAggregatedValue(rawVal, aggFn, colDef);
-            const fnLabel = AGGREGATION_FUNCTION_LABELS[aggFn];
+          const computedAgg =
+            aggFn && colDef ? aggregatedDisplayByCol.get(colId) : undefined;
+          if (computedAgg) {
+            const { displayVal, fnLabel } = computedAgg;
             content = (
               <Box
                 sx={{
@@ -298,3 +330,7 @@ export function GridAggregationFooterRow<R extends GridValidRowModel>({
     </Box>
   );
 }
+
+export const GridAggregationFooterRow = React.memo(
+  GridAggregationFooterRowInner,
+) as typeof GridAggregationFooterRowInner;

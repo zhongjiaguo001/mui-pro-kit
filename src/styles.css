@@ -101,6 +101,31 @@
   box-sizing: border-box;
 }
 
+.MuiDataGrid-cellText {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--DataGrid-cellFontSize, 14px);
+  color: var(--DataGrid-textPrimary, rgba(0, 0, 0, 0.87));
+  line-height: 1.43;
+}
+
+.MuiDataGrid-cellText--wrap {
+  white-space: normal;
+  word-break: break-word;
+  line-height: 1.45;
+}
+
+.MuiDataGrid-cellText--locked {
+  color: var(--DataGrid-textSecondary, rgba(0, 0, 0, 0.6));
+}
+
+.MuiDataGrid-cellText--tabular {
+  font-variant-numeric: tabular-nums;
+}
+
 .MuiDataGrid-cell:not(.MuiDataGrid-cell--editing):focus,
 .MuiDataGrid-cell:not(.MuiDataGrid-cell--editing):focus-within {
   outline: solid var(--DataGrid-focusOutlineColor, #1976d2) 1px;

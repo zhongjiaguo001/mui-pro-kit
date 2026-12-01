@@ -88,12 +88,17 @@ export interface DataGridPaletteTokens {
   scrollShadowOpacity: string;
 }
 
+const dataGridPaletteCache = new WeakMap<Theme, DataGridPaletteTokens>();
+
 /**
  * Computes semantic Light/Dark palette tokens from the active MUI Theme.
- * Shared across DataGridPro and its subcomponents so sticky surfaces stay
- * opaque and every panel/row/text/border adapts automatically to host themes.
+ * Cached in a module-level WeakMap keyed by Theme reference for O(1) lookups
+ * across DataGridPro and all 16 subcomponents.
  */
 export function buildDataGridPalette(theme: Theme): DataGridPaletteTokens {
+  const cached = dataGridPaletteCache.get(theme);
+  if (cached) return cached;
+
   const isDark = theme.palette.mode === 'dark';
   const bg = theme.palette.background.paper;
   const primary = theme.palette.primary.main;
@@ -103,7 +108,7 @@ export function buildDataGridPalette(theme: Theme): DataGridPaletteTokens {
   const contrastOverlay = isDark ? '#FFFFFF' : '#0F172A';
   const neutralOverlay = isDark ? '#FFFFFF' : '#000000';
 
-  return {
+  const palette: DataGridPaletteTokens = {
     isDark,
     bg,
     surfaceSubtle: blendOverSurface(bg, contrastOverlay, isDark ? 0.035 : 0.02),
@@ -153,6 +158,8 @@ export function buildDataGridPalette(theme: Theme): DataGridPaletteTokens {
       : '0 -2px 5px -1px rgba(0, 0, 0, 0.12), 0 -1px 2px 0 rgba(0, 0, 0, 0.08)',
     scrollShadowOpacity: isDark ? '0.42' : '0.11',
   };
+  dataGridPaletteCache.set(theme, palette);
+  return palette;
 }
 
 /**
@@ -179,6 +186,8 @@ export function buildDataGridThemeVars(theme: Theme): Record<string, string> {
     '--DataGrid-errorColor': p.error,
     '--DataGrid-errorShadowColor': alpha(p.error, p.isDark ? 0.42 : 0.28),
     '--DataGrid-actionColor': p.actionIcon,
+    '--DataGrid-textPrimary': p.textPrimary,
+    '--DataGrid-textSecondary': p.textSecondary,
     '--DataGrid-disabledColor': p.textDisabled,
     '--DataGrid-checkboxHoverBg': alpha(p.primary, p.isDark ? 0.16 : 0.04),
     '--DataGrid-dragHoverBg': alpha(p.primary, p.isDark ? 0.18 : 0.06),
@@ -281,6 +290,27 @@ export const DATA_GRID_STATIC_STYLES = (
         display: 'flex',
         alignItems: 'center',
         boxSizing: 'border-box',
+      },
+      '.MuiDataGrid-cellText': {
+        display: 'block',
+        minWidth: 0,
+        overflow: 'hidden',
+        textOverflow: 'ellipsis',
+        whiteSpace: 'nowrap',
+        fontSize: 'var(--DataGrid-cellFontSize, 14px)',
+        color: 'var(--DataGrid-textPrimary, rgba(0, 0, 0, 0.87))',
+        lineHeight: 1.43,
+      },
+      '.MuiDataGrid-cellText--wrap': {
+        whiteSpace: 'normal',
+        wordBreak: 'break-word',
+        lineHeight: 1.45,
+      },
+      '.MuiDataGrid-cellText--locked': {
+        color: 'var(--DataGrid-textSecondary, rgba(0, 0, 0, 0.6))',
+      },
+      '.MuiDataGrid-cellText--tabular': {
+        fontVariantNumeric: 'tabular-nums',
       },
       '.MuiDataGrid-cell:not(.MuiDataGrid-cell--editing):focus, .MuiDataGrid-cell:not(.MuiDataGrid-cell--editing):focus-within':
         {

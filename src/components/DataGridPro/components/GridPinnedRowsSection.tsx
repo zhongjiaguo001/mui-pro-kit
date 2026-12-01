@@ -41,7 +41,7 @@ interface GridPinnedRowsSectionProps<R extends GridValidRowModel> {
   showVerticalShadow: boolean;
 }
 
-export function GridPinnedRowsSection<R extends GridValidRowModel>({
+function GridPinnedRowsSectionInner<R extends GridValidRowModel>({
   position,
   rows,
   visibleColumns,
@@ -322,3 +322,7 @@ export function GridPinnedRowsSection<R extends GridValidRowModel>({
     </Box>
   );
 }
+
+export const GridPinnedRowsSection = React.memo(
+  GridPinnedRowsSectionInner,
+) as typeof GridPinnedRowsSectionInner;

@@ -68,15 +68,18 @@ export function GridColumnsPanel<R extends GridValidRowModel>({
     position: 'before' | 'after';
   } | null>(null);
 
-  const allColumns = table
-    .getAllLeafColumns()
-    .filter(
-      (col) =>
-        col.id !== GRID_CHECKBOX_SELECTION_FIELD &&
-        col.id !== GRID_REORDER_COL_FIELD &&
-        col.id !== GRID_DETAIL_PANEL_TOGGLE_FIELD &&
-        !isHierarchyColId(col.id),
-    );
+  const allLeafCols = table.getAllLeafColumns();
+  const allColumns = useMemo(
+    () =>
+      allLeafCols.filter(
+        (col) =>
+          col.id !== GRID_CHECKBOX_SELECTION_FIELD &&
+          col.id !== GRID_REORDER_COL_FIELD &&
+          col.id !== GRID_DETAIL_PANEL_TOGGLE_FIELD &&
+          !isHierarchyColId(col.id),
+      ),
+    [allLeafCols],
+  );
 
   const filteredColumns = useMemo(() => {
     const q = search.trim().toLowerCase();

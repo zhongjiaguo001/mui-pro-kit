@@ -1,5 +1,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  useControlledState,
+  useLatest,
+  useStableArray,
+  useStableValue,
+} from './reactHooks';
+import {
+  areFilterModelsEqual,
+  areGridStateSnapshotsEqual,
+  arePaginationModelsEqual,
+  arePinnedColumnsEqual,
+  areShallowArraysEqual,
+  areShallowRecordsEqual,
+  areSortModelsEqual,
+  areTanStackSortingsEqual,
+} from './stateEquality';
+import {
   useTable,
   tableFeatures,
   columnVisibilityFeature,
@@ -66,7 +82,6 @@ import {
   computePinnedOffsets,
   computeShiftRowSelectionRange,
   createRowFilterPredicate,
-  evaluateFilterModel,
   formatCellValue,
   getMultipleGroupingColId,
   getOperatorsForColumn,
@@ -181,17 +196,20 @@ function buildColumnOrder<R extends GridValidRowModel>(
   hierarchyFields: string[],
 ): ColumnOrderState {
   const dataFieldSet = new Set(columns.map((c) => c.field));
+  const seen = new Set<string>();
   const orderedDataFields: string[] = [];
 
   if (baseOrder && baseOrder.length > 0) {
     for (const id of baseOrder) {
-      if (dataFieldSet.has(id) && !orderedDataFields.includes(id)) {
+      if (dataFieldSet.has(id) && !seen.has(id)) {
+        seen.add(id);
         orderedDataFields.push(id);
       }
     }
   }
   for (const col of columns) {
-    if (!orderedDataFields.includes(col.field)) {
+    if (!seen.has(col.field)) {
+      seen.add(col.field);
       orderedDataFields.push(col.field);
     }
   }
@@ -206,20 +224,26 @@ function buildColumnOrder<R extends GridValidRowModel>(
   return [...prefix, ...orderedDataFields];
 }
 
-export interface UseDataGridProInternalOptions {
+export interface UseDataGridProInternalOptions<
+  R extends GridValidRowModel = GridValidRowModel,
+> {
   pivotMode?: boolean;
   pivotModel?: GridPivotModel;
   pivotPinnedOverride?: { left: string[]; right: string[] } | null;
   viewportWidth?: number;
+  /** Sparse absolute indices matching `props.rows` 1-to-1 in viewport lazy mode. */
+  lazyRowAbsIndices?: readonly number[];
+  /** Fallback row -> absolute index map when client filtering reorders/filters lazy rows. */
+  lazyAbsIndexByRow?: ReadonlyMap<R, number>;
 }
 
 export function useDataGridPro<R extends GridValidRowModel>(
   props: DataGridProProps<R>,
-  internalOptions?: UseDataGridProInternalOptions,
+  internalOptions?: UseDataGridProInternalOptions<R>,
 ) {
   const {
-    rows,
-    columns,
+    rows: rawRows,
+    columns: rawColumns,
     getRowId,
     checkboxSelection = false,
     disableMultipleRowSelection = false,
@@ -229,16 +253,16 @@ export function useDataGridPro<R extends GridValidRowModel>(
     columnGroupingModel,
     treeData = false,
     getTreeDataPath,
-    rowGroupingModel: controlledRowGroupingModel,
+    rowGroupingModel: rawControlledRowGroupingModel,
     onRowGroupingModelChange,
     rowGroupingColumnMode: controlledRowGroupingColumnMode,
     onRowGroupingColumnModeChange,
     groupingColDef,
     defaultGroupingExpansionDepth = 1,
-    aggregationModel: controlledAggregationModel,
+    aggregationModel: rawControlledAggregationModel,
     onAggregationModelChange,
     getDetailPanelContent,
-    detailPanelExpandedRowIds: controlledExpandedIds,
+    detailPanelExpandedRowIds: rawControlledExpandedIds,
     onDetailPanelExpandedRowIdsChange,
     pagination = true,
     paginationMode = 'client',
@@ -246,19 +270,19 @@ export function useDataGridPro<R extends GridValidRowModel>(
     filterMode = 'client',
     rowCount: externalRowCount,
     initialState,
-    sortModel: controlledSortModel,
+    sortModel: rawControlledSortModel,
     onSortModelChange,
-    filterModel: controlledFilterModel,
+    filterModel: rawControlledFilterModel,
     onFilterModelChange,
-    paginationModel: controlledPaginationModel,
+    paginationModel: rawControlledPaginationModel,
     onPaginationModelChange,
-    columnVisibilityModel: controlledColumnVisibilityModel,
+    columnVisibilityModel: rawControlledColumnVisibilityModel,
     onColumnVisibilityModelChange,
-    pinnedColumns: controlledPinnedColumns,
+    pinnedColumns: rawControlledPinnedColumns,
     onPinnedColumnsChange,
     density: controlledDensity,
     onDensityChange,
-    rowSelectionModel: controlledRowSelection,
+    rowSelectionModel: rawControlledRowSelection,
     onRowSelectionModelChange,
     sortingOrder,
     disableColumnSorting = false,
@@ -268,6 +292,46 @@ export function useDataGridPro<R extends GridValidRowModel>(
     onColumnWidthChange,
     onStateChange,
   } = props;
+
+  // Stabilize parent inline arrays & controlled models so unchanged values do not trigger full rebuilds
+  const rows = useStableArray(rawRows);
+  const columns = useStableArray(rawColumns);
+  const controlledRowGroupingModel = useStableValue(
+    rawControlledRowGroupingModel,
+    areShallowArraysEqual,
+  );
+  const controlledAggregationModel = useStableValue(
+    rawControlledAggregationModel,
+    areShallowRecordsEqual,
+  );
+  const controlledExpandedIds = useStableValue(
+    rawControlledExpandedIds,
+    areShallowArraysEqual,
+  );
+  const controlledSortModel = useStableValue(
+    rawControlledSortModel,
+    areSortModelsEqual,
+  );
+  const controlledFilterModel = useStableValue(
+    rawControlledFilterModel,
+    areFilterModelsEqual,
+  );
+  const controlledPaginationModel = useStableValue(
+    rawControlledPaginationModel,
+    arePaginationModelsEqual,
+  );
+  const controlledColumnVisibilityModel = useStableValue(
+    rawControlledColumnVisibilityModel,
+    areShallowRecordsEqual,
+  );
+  const controlledPinnedColumns = useStableValue(
+    rawControlledPinnedColumns,
+    arePinnedColumnsEqual,
+  );
+  const controlledRowSelection = useStableValue(
+    rawControlledRowSelection,
+    areShallowArraysEqual,
+  );
 
   const isServerPagination = paginationMode === 'server';
   const isServerSorting = sortingMode === 'server';
@@ -415,26 +479,60 @@ export function useDataGridPro<R extends GridValidRowModel>(
     [aggregationModel, setAggregationModel],
   );
 
-  // Sorting state (multi-sort enabled, controlled or uncontrolled)
-  const [internalSorting, setInternalSorting] = useState<SortingState>(() =>
-    toTanStackSorting(initialState?.sorting?.sortModel),
+  // Pagination state (controlled or uncontrolled) — declared before sorting/filtering so page resets batch synchronously
+  const controlledPaginationState = useMemo<PaginationState | undefined>(
+    () =>
+      controlledPaginationModel !== undefined
+        ? {
+            pageIndex: controlledPaginationModel.page,
+            pageSize: controlledPaginationModel.pageSize,
+          }
+        : undefined,
+    [controlledPaginationModel],
   );
-  const sorting = useMemo(
+  const [paginationState, setPaginationState] = useControlledState<
+    PaginationState,
+    GridPaginationModel
+  >({
+    controlled: controlledPaginationState,
+    defaultValue: () => ({
+      pageIndex: initialState?.pagination?.paginationModel?.page ?? 0,
+      pageSize: initialState?.pagination?.paginationModel?.pageSize ?? 10,
+    }),
+    onChange: onPaginationModelChange,
+    mapOut: (next) => ({ page: next.pageIndex, pageSize: next.pageSize }),
+  });
+
+  // Sorting state (multi-sort enabled, controlled or uncontrolled)
+  const controlledTanStackSorting = useMemo<SortingState | undefined>(
     () =>
       controlledSortModel !== undefined
         ? toTanStackSorting(controlledSortModel)
-        : internalSorting,
-    [controlledSortModel, internalSorting],
+        : undefined,
+    [controlledSortModel],
+  );
+  const [sorting, setSortingRaw] = useControlledState<
+    SortingState,
+    GridSortModel
+  >({
+    controlled: controlledTanStackSorting,
+    defaultValue: () => toTanStackSorting(initialState?.sorting?.sortModel),
+    onChange: onSortModelChange,
+    mapOut: toGridSortModel,
+  });
+  const isServerPaginationSortRef = useLatest(
+    isServerSorting && isServerPagination,
   );
   const setSorting = useCallback(
     (updater: SortingState | ((old: SortingState) => SortingState)) => {
-      const next = typeof updater === 'function' ? updater(sorting) : updater;
-      if (controlledSortModel === undefined) {
-        setInternalSorting(next);
+      setSortingRaw(updater);
+      if (isServerPaginationSortRef.current) {
+        setPaginationState((prev) =>
+          prev.pageIndex === 0 ? prev : { ...prev, pageIndex: 0 },
+        );
       }
-      onSortModelChange?.(toGridSortModel(next));
     },
-    [controlledSortModel, onSortModelChange, sorting],
+    [isServerPaginationSortRef, setPaginationState, setSortingRaw],
   );
 
   const setSortModel = useCallback(
@@ -445,54 +543,41 @@ export function useDataGridPro<R extends GridValidRowModel>(
   );
 
   // Filter state (MUI X Pro multi-filter + header filters + quick filter, controlled or uncontrolled)
-  const [internalFilterModel, setInternalFilterModel] =
-    useState<GridFilterModel>(() => ({
-      items: initialState?.filter?.filterModel?.items ?? [],
-      logicOperator: initialState?.filter?.filterModel?.logicOperator ?? 'and',
-      quickFilterValues:
-        initialState?.filter?.filterModel?.quickFilterValues ?? [],
-    }));
-  const filterModel = controlledFilterModel ?? internalFilterModel;
+  const [filterModel, setFilterModelRaw, filterModelRef] =
+    useControlledState<GridFilterModel>({
+      controlled: controlledFilterModel,
+      defaultValue: () => ({
+        items: initialState?.filter?.filterModel?.items ?? [],
+        logicOperator: initialState?.filter?.filterModel?.logicOperator ?? 'and',
+        quickFilterValues:
+          initialState?.filter?.filterModel?.quickFilterValues ?? [],
+      }),
+      onChange: onFilterModelChange,
+    });
   const setFilterModel = useCallback(
     (
       updater: GridFilterModel | ((old: GridFilterModel) => GridFilterModel),
     ) => {
-      const next =
-        typeof updater === 'function' ? updater(filterModel) : updater;
-      if (controlledFilterModel === undefined) {
-        setInternalFilterModel(next);
+      const prev = filterModelRef.current;
+      const next = setFilterModelRaw(updater);
+      if (!Object.is(next, prev)) {
+        setPaginationState((p) =>
+          p.pageIndex === 0 ? p : { ...p, pageIndex: 0 },
+        );
       }
-      onFilterModelChange?.(next);
     },
-    [controlledFilterModel, filterModel, onFilterModelChange],
+    [filterModelRef, setFilterModelRaw, setPaginationState],
   );
 
   // Column visibility state (controlled or uncontrolled)
-  const [internalColumnVisibility, setInternalColumnVisibility] =
-    useState<ColumnVisibilityState>(() => ({
-      ...(initialState?.columns?.columnVisibilityModel ?? {}),
-    }));
-  const columnVisibility =
-    controlledColumnVisibilityModel ?? internalColumnVisibility;
-  const setColumnVisibility = useCallback(
-    (
-      updater:
-        | ColumnVisibilityState
-        | ((old: ColumnVisibilityState) => ColumnVisibilityState),
-    ) => {
-      const next =
-        typeof updater === 'function' ? updater(columnVisibility) : updater;
-      if (controlledColumnVisibilityModel === undefined) {
-        setInternalColumnVisibility(next);
-      }
-      onColumnVisibilityModelChange?.(next);
-    },
-    [
-      columnVisibility,
-      controlledColumnVisibilityModel,
-      onColumnVisibilityModelChange,
-    ],
-  );
+  const [columnVisibility, setColumnVisibility] =
+    useControlledState<ColumnVisibilityState>({
+      controlled: controlledColumnVisibilityModel,
+      defaultValue: () => ({
+        ...(initialState?.columns?.columnVisibilityModel ?? {}),
+      }),
+      onChange: onColumnVisibilityModelChange,
+    });
 
   // Column ordering state (MUI X Pro drag-and-drop column reordering)
   const [columnOrder, setColumnOrder] = useState<ColumnOrderState>(() =>
@@ -506,39 +591,8 @@ export function useDataGridPro<R extends GridValidRowModel>(
     ),
   );
 
-  useEffect(() => {
-    if (internalOptions?.pivotMode) return;
-    setColumnOrder((prev) =>
-      buildColumnOrder(
-        columns,
-        prev,
-        checkboxSelection,
-        rowReordering,
-        hasDetailPanel,
-        hierarchyFields,
-      ),
-    );
-  }, [
-    columns,
-    checkboxSelection,
-    rowReordering,
-    hasDetailPanel,
-    hierarchyFields,
-    internalOptions?.pivotMode,
-  ]);
-
-  // Column pinning state (controlled or uncontrolled)
-  const [internalColumnPinning, setInternalColumnPinning] =
-    useState<ColumnPinningState>(() =>
-      normalizePinning(
-        initialState?.pinnedColumns,
-        checkboxSelection,
-        rowReordering,
-        hasDetailPanel,
-        hierarchyFields,
-      ),
-    );
-  const columnPinning = useMemo(
+  // Column pinning state (controlled or uncontrolled; utility prefixes derived during render)
+  const controlledPinningState = useMemo<ColumnPinningState | undefined>(
     () =>
       controlledPinnedColumns !== undefined
         ? normalizePinning(
@@ -548,68 +602,68 @@ export function useDataGridPro<R extends GridValidRowModel>(
             hasDetailPanel,
             hierarchyFields,
           )
-        : internalColumnPinning,
+        : undefined,
     [
       checkboxSelection,
       controlledPinnedColumns,
       hasDetailPanel,
       hierarchyFields,
-      internalColumnPinning,
       rowReordering,
     ],
   );
-  const setColumnPinning = useCallback(
-    (
-      updater:
-        | ColumnPinningState
-        | ((old: ColumnPinningState) => ColumnPinningState),
-    ) => {
-      const next =
-        typeof updater === 'function' ? updater(columnPinning) : updater;
-      if (controlledPinnedColumns === undefined) {
-        setInternalColumnPinning(next);
-      }
-      onPinnedColumnsChange?.({
-        left: (next.start ?? []).filter((id) => !isInternalField(id)),
-        right: [...(next.end ?? [])],
-      });
-    },
-    [columnPinning, controlledPinnedColumns, onPinnedColumnsChange],
-  );
-
-  useEffect(() => {
-    if (controlledPinnedColumns !== undefined) return;
-    setInternalColumnPinning((prev) => {
-      const dataStart = (prev.start ?? []).filter((id) => !isInternalField(id));
-      const nextStart = syncUtilityLeftPins(
-        dataStart,
+  const [rawColumnPinning, setRawColumnPinning] = useControlledState<
+    ColumnPinningState,
+    GridPinnedColumnFields
+  >({
+    controlled: controlledPinningState,
+    defaultValue: () =>
+      normalizePinning(
+        initialState?.pinnedColumns,
         checkboxSelection,
         rowReordering,
         hasDetailPanel,
         hierarchyFields,
-      );
-      if (
-        nextStart.length === (prev.start ?? []).length &&
-        nextStart.every((id, idx) => id === (prev.start ?? [])[idx])
-      ) {
-        return prev;
-      }
-      return { ...prev, start: nextStart };
-    });
+      ),
+    onChange: onPinnedColumnsChange,
+    mapOut: (next) => ({
+      left: (next.start ?? []).filter((id) => !isInternalField(id)),
+      right: [...(next.end ?? [])],
+    }),
+  });
+  const columnPinning = useMemo<ColumnPinningState>(() => {
+    const dataStart = (rawColumnPinning.start ?? []).filter(
+      (id) => !isInternalField(id),
+    );
+    const nextStart = syncUtilityLeftPins(
+      dataStart,
+      checkboxSelection,
+      rowReordering,
+      hasDetailPanel,
+      hierarchyFields,
+    );
+    const prevStart = rawColumnPinning.start ?? [];
+    if (
+      nextStart.length === prevStart.length &&
+      nextStart.every((id, idx) => id === prevStart[idx])
+    ) {
+      return rawColumnPinning;
+    }
+    return { ...rawColumnPinning, start: nextStart };
   }, [
     checkboxSelection,
-    controlledPinnedColumns,
-    rowReordering,
     hasDetailPanel,
     hierarchyFields,
+    rawColumnPinning,
+    rowReordering,
   ]);
+  const setColumnPinning = setRawColumnPinning;
 
-  // Column sizing state
+  // Column sizing state (pure updater — callbacks run outside setState for StrictMode safety)
   const [columnSizing, setColumnSizingState] = useState<ColumnSizingState>({});
-  const onColumnWidthChangeRef = useRef(onColumnWidthChange);
-  onColumnWidthChangeRef.current = onColumnWidthChange;
-  const onColumnOrderChangeRef = useRef(onColumnOrderChange);
-  onColumnOrderChangeRef.current = onColumnOrderChange;
+  const columnSizingRef = useRef<ColumnSizingState>(columnSizing);
+  const columnsRef = useLatest(columns);
+  const onColumnWidthChangeRef = useLatest(onColumnWidthChange);
+  const onColumnOrderChangeRef = useLatest(onColumnOrderChange);
 
   const setColumnSizing = useCallback(
     (
@@ -617,100 +671,68 @@ export function useDataGridPro<R extends GridValidRowModel>(
         | ColumnSizingState
         | ((old: ColumnSizingState) => ColumnSizingState),
     ) => {
-      setColumnSizingState((prev) => {
-        const next = typeof updater === 'function' ? updater(prev) : updater;
-        const cb = onColumnWidthChangeRef.current;
-        if (cb) {
-          for (const [field, width] of Object.entries(next)) {
-            if (prev[field] !== width && typeof width === 'number') {
-              const colDef = columns.find((c) => c.field === field);
-              if (colDef) {
-                cb({ colDef, width });
-              }
+      const prev = columnSizingRef.current;
+      const next = typeof updater === 'function' ? updater(prev) : updater;
+      if (Object.is(next, prev)) return;
+      columnSizingRef.current = next;
+      setColumnSizingState(next);
+      const cb = onColumnWidthChangeRef.current;
+      if (cb) {
+        const latestCols = columnsRef.current;
+        for (const [field, width] of Object.entries(next)) {
+          if (prev[field] !== width && typeof width === 'number') {
+            const colDef = latestCols.find((c) => c.field === field);
+            if (colDef) {
+              cb({ colDef, width });
             }
           }
         }
-        return next;
-      });
+      }
     },
-    [columns],
+    [columnsRef, onColumnWidthChangeRef],
   );
 
   // Master-Detail expanded rows state
-  const [internalExpandedIds, setInternalExpandedIds] = useState<GridRowId[]>(
-    () => initialState?.detailPanel?.expandedRowIds ?? [],
-  );
-  const expandedRowIds = controlledExpandedIds ?? internalExpandedIds;
+  const [expandedRowIds, setExpandedRowIds] = useControlledState<GridRowId[]>({
+    controlled: controlledExpandedIds,
+    defaultValue: () => initialState?.detailPanel?.expandedRowIds ?? [],
+    onChange: onDetailPanelExpandedRowIdsChange,
+  });
 
   const toggleDetailPanel = useCallback(
     (rowId: GridRowId) => {
-      const exists = expandedRowIds.includes(rowId);
-      const next = exists
-        ? expandedRowIds.filter((id) => id !== rowId)
-        : [...expandedRowIds, rowId];
-      if (controlledExpandedIds === undefined) {
-        setInternalExpandedIds(next);
-      }
-      onDetailPanelExpandedRowIdsChange?.(next);
+      setExpandedRowIds((prev) =>
+        prev.includes(rowId)
+          ? prev.filter((id) => id !== rowId)
+          : [...prev, rowId],
+      );
     },
-    [
-      controlledExpandedIds,
-      expandedRowIds,
-      onDetailPanelExpandedRowIdsChange,
-    ],
-  );
-
-  // Pagination state (controlled or uncontrolled)
-  const [internalPaginationState, setInternalPaginationState] =
-    useState<PaginationState>(() => ({
-      pageIndex: initialState?.pagination?.paginationModel?.page ?? 0,
-      pageSize: initialState?.pagination?.paginationModel?.pageSize ?? 10,
-    }));
-  const paginationState = useMemo<PaginationState>(
-    () =>
-      controlledPaginationModel !== undefined
-        ? {
-            pageIndex: controlledPaginationModel.page,
-            pageSize: controlledPaginationModel.pageSize,
-          }
-        : internalPaginationState,
-    [controlledPaginationModel, internalPaginationState],
-  );
-  const setPaginationState = useCallback(
-    (
-      updater: PaginationState | ((old: PaginationState) => PaginationState),
-    ) => {
-      const next =
-        typeof updater === 'function' ? updater(paginationState) : updater;
-      if (controlledPaginationModel === undefined) {
-        setInternalPaginationState(next);
-      }
-      onPaginationModelChange?.({
-        page: next.pageIndex,
-        pageSize: next.pageSize,
-      });
-    },
-    [controlledPaginationModel, onPaginationModelChange, paginationState],
+    [setExpandedRowIds],
   );
 
   // Row selection state
   const [internalRowSelection, setInternalRowSelection] =
     useState<RowSelectionState>({});
 
-  const getRowIdRef = useRef(getRowId);
-  getRowIdRef.current = getRowId;
-  const onStateChangeRef = useRef(onStateChange);
-  onStateChangeRef.current = onStateChange;
+  const getRowIdRef = useLatest(getRowId);
+  const onStateChangeRef = useLatest(onStateChange);
 
-  // Map stringified row ID back to original GridRowId
+  // Map stringified row ID back to original GridRowId (honoring viewport lazy absolute indices)
+  const lazyRowAbsIndices = internalOptions?.lazyRowAbsIndices;
+  const lazyAbsIndexByRow = internalOptions?.lazyAbsIndexByRow;
   const idLookup = useMemo(() => {
     const map = new Map<string, GridRowId>();
-    rows.forEach((row, index) => {
-      const id = resolveRowId(row, index, getRowIdRef.current);
+    for (let index = 0; index < rows.length; index += 1) {
+      const row = rows[index];
+      const effectiveIdx =
+        lazyRowAbsIndices && index < lazyRowAbsIndices.length
+          ? lazyRowAbsIndices[index]
+          : index;
+      const id = resolveRowId(row, effectiveIdx, getRowId);
       map.set(String(id), id);
-    });
+    }
     return map;
-  }, [rows]);
+  }, [getRowId, lazyRowAbsIndices, rows]);
 
   // Official MUI X keepNonExistentRowsSelected: prune deleted row IDs when false
   useEffect(() => {
@@ -831,10 +853,10 @@ export function useDataGridPro<R extends GridValidRowModel>(
     return rows.filter(predicate);
   }, [isServerFiltering, rows, effectiveFilterModel, columns]);
 
-  // Reset to page 0 when filter criteria change (and on server-side sort changes)
+  // Fallback page-0 reset when controlled filterModel/sortModel changes externally from parent
   const prevFilterRef = useRef(filterModel);
   useEffect(() => {
-    if (prevFilterRef.current !== filterModel) {
+    if (!areFilterModelsEqual(prevFilterRef.current, filterModel)) {
       prevFilterRef.current = filterModel;
       setPaginationState((prev) =>
         prev.pageIndex === 0 ? prev : { ...prev, pageIndex: 0 },
@@ -842,11 +864,14 @@ export function useDataGridPro<R extends GridValidRowModel>(
     }
   }, [filterModel, setPaginationState]);
 
-  const prevSortSigRef = useRef(JSON.stringify(sorting));
+  const prevSortingRef = useRef<SortingState | null>(null);
   useEffect(() => {
-    const sig = JSON.stringify(sorting);
-    if (sig !== prevSortSigRef.current) {
-      prevSortSigRef.current = sig;
+    if (prevSortingRef.current === null) {
+      prevSortingRef.current = sorting;
+      return;
+    }
+    if (!areTanStackSortingsEqual(prevSortingRef.current, sorting)) {
+      prevSortingRef.current = sorting;
       if (isServerSorting && isServerPagination) {
         setPaginationState((prev) =>
           prev.pageIndex === 0 ? prev : { ...prev, pageIndex: 0 },
@@ -1109,27 +1134,27 @@ export function useDataGridPro<R extends GridValidRowModel>(
     [sorting, validColumnFieldSet],
   );
 
-  const effectiveColumnOrder = useMemo<ColumnOrderState>(() => {
-    if (internalOptions?.pivotMode) {
-      return buildColumnOrder(
+  const effectiveColumnOrder = useMemo<ColumnOrderState>(
+    () =>
+      buildColumnOrder(
         columns,
-        undefined,
+        internalOptions?.pivotMode ? undefined : columnOrder,
         checkboxSelection,
         rowReordering,
         hasDetailPanel,
         hierarchyFields,
-      );
-    }
-    return columnOrder;
-  }, [
-    checkboxSelection,
-    columnOrder,
-    columns,
-    hasDetailPanel,
-    hierarchyFields,
-    internalOptions?.pivotMode,
-    rowReordering,
-  ]);
+      ),
+    [
+      checkboxSelection,
+      columnOrder,
+      columns,
+      hasDetailPanel,
+      hierarchyFields,
+      internalOptions?.pivotMode,
+      rowReordering,
+    ],
+  );
+  const effectiveColumnOrderRef = useLatest(effectiveColumnOrder);
 
   const effectiveColumnPinning = useMemo<ColumnPinningState>(() => {
     if (internalOptions?.pivotPinnedOverride) {
@@ -1185,6 +1210,19 @@ export function useDataGridPro<R extends GridValidRowModel>(
       ? externalRowCount
       : filteredRows.length;
 
+  const isDirectRows = filteredRows === rows;
+  const resolveTableRowIndex = (originalRow: R, arrayIndex: number): number => {
+    if (!lazyRowAbsIndices) return arrayIndex;
+    if (isDirectRows && arrayIndex < lazyRowAbsIndices.length) {
+      return lazyRowAbsIndices[arrayIndex];
+    }
+    return (
+      lazyAbsIndexByRow?.get(originalRow) ??
+      lazyRowAbsIndices[arrayIndex] ??
+      arrayIndex
+    );
+  };
+
   const table = useTable({
     features: dataGridFeatures,
     data: filteredRows,
@@ -1202,12 +1240,22 @@ export function useDataGridPro<R extends GridValidRowModel>(
       pagination: effectivePagination,
     },
     getRowId: (originalRow, index) =>
-      String(resolveRowId(originalRow, index, getRowIdRef.current)),
+      String(
+        resolveRowId(
+          originalRow,
+          resolveTableRowIndex(originalRow, index),
+          getRowId,
+        ),
+      ),
     enableRowSelection: checkboxSelection
       ? isRowSelectable
         ? (row) =>
             isRowSelectable({
-              id: resolveRowId(row.original, row.index, getRowIdRef.current),
+              id: resolveRowId(
+                row.original,
+                resolveTableRowIndex(row.original, row.index),
+                getRowId,
+              ),
               row: row.original,
             })
         : true
@@ -1333,9 +1381,11 @@ export function useDataGridPro<R extends GridValidRowModel>(
     rowGroupingModel,
   ]);
 
-  const sortedFilteredRows = table
-    .getPrePaginatedRowModel()
-    .rows.map((r) => r.original);
+  const prePaginatedModel = table.getPrePaginatedRowModel();
+  const sortedFilteredRows = useMemo<R[]>(() => {
+    if (!hasTreeData && !hasRowGrouping) return [];
+    return prePaginatedModel.rows.map((r) => r.original);
+  }, [hasRowGrouping, hasTreeData, prePaginatedModel]);
 
   const allTreeGroupKeys = useMemo(() => {
     if (hasTreeData && getTreeDataPath) {
@@ -1443,7 +1493,13 @@ export function useDataGridPro<R extends GridValidRowModel>(
         };
       });
     },
-    [checkboxSelection, rowReordering, hasDetailPanel, hierarchyFields],
+    [
+      checkboxSelection,
+      hasDetailPanel,
+      hierarchyFields,
+      rowReordering,
+      setColumnPinning,
+    ],
   );
 
   const reorderColumn = useCallback(
@@ -1456,42 +1512,46 @@ export function useDataGridPro<R extends GridValidRowModel>(
         return;
       }
 
-      setColumnOrder((prev) => {
-        const next = reorderColumnIds(prev, sourceId, targetId, position);
-        const cb = onColumnOrderChangeRef.current;
-        if (cb) {
-          const dataPrev = prev.filter((id) => !isInternalField(id));
-          const dataNext = next.filter((id) => !isInternalField(id));
-          const oldIndex = dataPrev.indexOf(sourceId);
-          const targetIndex = dataNext.indexOf(sourceId);
-          const column = columns.find((c) => c.field === sourceId);
-          if (column && oldIndex !== -1 && targetIndex !== -1 && oldIndex !== targetIndex) {
-            cb({ column, oldIndex, targetIndex });
-          }
+      const prev = effectiveColumnOrderRef.current;
+      const next = reorderColumnIds(prev, sourceId, targetId, position);
+      setColumnOrder(next);
+      const cb = onColumnOrderChangeRef.current;
+      if (cb) {
+        const dataPrev = prev.filter((id) => !isInternalField(id));
+        const dataNext = next.filter((id) => !isInternalField(id));
+        const oldIndex = dataPrev.indexOf(sourceId);
+        const targetIndex = dataNext.indexOf(sourceId);
+        const column = columns.find((c) => c.field === sourceId);
+        if (
+          column &&
+          oldIndex !== -1 &&
+          targetIndex !== -1 &&
+          oldIndex !== targetIndex
+        ) {
+          cb({ column, oldIndex, targetIndex });
         }
-        return next;
-      });
+      }
 
       // Keep pinned left/right order aligned when reordering inside the same pinned zone
-      setColumnPinning((prev) => {
-        const start = prev.start ?? [];
-        const end = prev.end ?? [];
+      setColumnPinning((prevPin) => {
+        const start = prevPin.start ?? [];
+        const end = prevPin.end ?? [];
         if (start.includes(sourceId) && start.includes(targetId)) {
           return {
-            ...prev,
+            ...prevPin,
             start: reorderColumnIds(start, sourceId, targetId, position),
           };
         }
         if (end.includes(sourceId) && end.includes(targetId)) {
           return {
-            ...prev,
+            ...prevPin,
             end: reorderColumnIds(end, sourceId, targetId, position),
           };
         }
-        return prev;
+        return prevPin;
       });
     },
-    [columns, setColumnPinning],
+    [columns, effectiveColumnOrderRef, onColumnOrderChangeRef, setColumnPinning],
   );
 
   const swapColumns = useCallback(
@@ -1504,41 +1564,45 @@ export function useDataGridPro<R extends GridValidRowModel>(
         return;
       }
 
-      setColumnOrder((prev) => {
-        const next = swapColumnOrder(prev, sourceId, targetId);
-        const cb = onColumnOrderChangeRef.current;
-        if (cb) {
-          const dataPrev = prev.filter((id) => !isInternalField(id));
-          const dataNext = next.filter((id) => !isInternalField(id));
-          const oldIndex = dataPrev.indexOf(sourceId);
-          const targetIndex = dataNext.indexOf(sourceId);
-          const column = columns.find((c) => c.field === sourceId);
-          if (column && oldIndex !== -1 && targetIndex !== -1 && oldIndex !== targetIndex) {
-            cb({ column, oldIndex, targetIndex });
-          }
+      const prev = effectiveColumnOrderRef.current;
+      const next = swapColumnOrder(prev, sourceId, targetId);
+      setColumnOrder(next);
+      const cb = onColumnOrderChangeRef.current;
+      if (cb) {
+        const dataPrev = prev.filter((id) => !isInternalField(id));
+        const dataNext = next.filter((id) => !isInternalField(id));
+        const oldIndex = dataPrev.indexOf(sourceId);
+        const targetIndex = dataNext.indexOf(sourceId);
+        const column = columns.find((c) => c.field === sourceId);
+        if (
+          column &&
+          oldIndex !== -1 &&
+          targetIndex !== -1 &&
+          oldIndex !== targetIndex
+        ) {
+          cb({ column, oldIndex, targetIndex });
         }
-        return next;
-      });
+      }
 
-      setColumnPinning((prev) => {
-        const start = prev.start ?? [];
-        const end = prev.end ?? [];
+      setColumnPinning((prevPin) => {
+        const start = prevPin.start ?? [];
+        const end = prevPin.end ?? [];
         if (start.includes(sourceId) && start.includes(targetId)) {
           return {
-            ...prev,
+            ...prevPin,
             start: swapColumnOrder(start, sourceId, targetId),
           };
         }
         if (end.includes(sourceId) && end.includes(targetId)) {
           return {
-            ...prev,
+            ...prevPin,
             end: swapColumnOrder(end, sourceId, targetId),
           };
         }
-        return prev;
+        return prevPin;
       });
     },
-    [columns, setColumnPinning],
+    [columns, effectiveColumnOrderRef, onColumnOrderChangeRef, setColumnPinning],
   );
 
   const setColumnSort = useCallback(
@@ -1581,17 +1645,20 @@ export function useDataGridPro<R extends GridValidRowModel>(
     [columns, disableColumnSorting, setSorting, sortingOrder],
   );
 
-  const hideColumn = useCallback((field: string) => {
-    setColumnVisibility((prev) => ({ ...prev, [field]: false }));
-  }, []);
+  const hideColumn = useCallback(
+    (field: string) => {
+      setColumnVisibility((prev) => ({ ...prev, [field]: false }));
+    },
+    [setColumnVisibility],
+  );
 
   const showAllColumns = useCallback(() => {
     setColumnVisibility({});
-  }, []);
+  }, [setColumnVisibility]);
 
   const resetColumnWidths = useCallback(() => {
     setColumnSizing({});
-  }, []);
+  }, [setColumnSizing]);
 
   const autosizeColumn = useCallback(
     (field: string) => {
@@ -1611,7 +1678,7 @@ export function useDataGridPro<R extends GridValidRowModel>(
       );
       setColumnSizing((prev) => ({ ...prev, [field]: nextWidth }));
     },
-    [columns, filteredRows],
+    [columns, filteredRows, setColumnSizing],
   );
 
   const autosizeAllColumns = useCallback(() => {
@@ -1630,7 +1697,7 @@ export function useDataGridPro<R extends GridValidRowModel>(
       );
     }
     setColumnSizing(nextSizing);
-  }, [columns, filteredRows]);
+  }, [columns, filteredRows, setColumnSizing]);
 
   const addFilterForColumn = useCallback(
     (field: string) => {
@@ -1652,7 +1719,7 @@ export function useDataGridPro<R extends GridValidRowModel>(
         };
       });
     },
-    [columns],
+    [columns, setFilterModel],
   );
 
   const setHeaderFilterValue = useCallback(
@@ -1662,7 +1729,7 @@ export function useDataGridPro<R extends GridValidRowModel>(
         upsertHeaderFilterItem(prev, field, rawValue, col),
       );
     },
-    [columns],
+    [columns, setFilterModel],
   );
 
   const setHeaderFilterOperator = useCallback(
@@ -1672,7 +1739,7 @@ export function useDataGridPro<R extends GridValidRowModel>(
         upsertHeaderFilterOperator(prev, field, operator, col),
       );
     },
-    [columns],
+    [columns, setFilterModel],
   );
 
   const setQuickFilterValues = useCallback(
@@ -1727,7 +1794,7 @@ export function useDataGridPro<R extends GridValidRowModel>(
   const hasActiveFilter =
     activeFilterCount > 0 || (filterModel.quickFilterValues?.length ?? 0) > 0;
 
-  const lastSnapshotJsonRef = useRef<string>('');
+  const lastSnapshotRef = useRef<GridStateSnapshot | null>(null);
 
   useEffect(() => {
     const cb = onStateChangeRef.current;
@@ -1761,9 +1828,11 @@ export function useDataGridPro<R extends GridValidRowModel>(
       totalRowCount:
         typeof externalRowCount === 'number' ? externalRowCount : rows.length,
     };
-    const serialized = JSON.stringify(snapshot);
-    if (serialized !== lastSnapshotJsonRef.current) {
-      lastSnapshotJsonRef.current = serialized;
+    if (
+      !lastSnapshotRef.current ||
+      !areGridStateSnapshotsEqual(lastSnapshotRef.current, snapshot)
+    ) {
+      lastSnapshotRef.current = snapshot;
       cb(snapshot);
     }
   }, [
@@ -1874,8 +1943,13 @@ export function useDataGridPro<R extends GridValidRowModel>(
       hierarchyFields,
       rowReordering,
       setAggregationModel,
+      setColumnPinning,
+      setColumnSizing,
+      setColumnVisibility,
       setDensity,
+      setFilterModel,
       setRowGroupingModel,
+      setSorting,
     ],
   );
 
@@ -1954,7 +2028,7 @@ export function useDataGridPro<R extends GridValidRowModel>(
       const clamped = Math.max(48, Math.round(width));
       setColumnSizing((prev) => ({ ...prev, [field]: clamped }));
     },
-    [],
+    [setColumnSizing],
   );
 
   const setPaginationModel = useCallback(
@@ -1969,6 +2043,7 @@ export function useDataGridPro<R extends GridValidRowModel>(
 
   return {
     table,
+    idLookup,
     density,
     setDensity,
     sortModel,

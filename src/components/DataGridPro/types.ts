@@ -623,6 +623,8 @@ export interface GridGetRowsParams {
   groupKeys?: string[];
   groupFields?: string[];
   aggregationModel?: GridAggregationModel;
+  /** Optional AbortSignal canceled automatically when query params change or the grid unmounts. */
+  signal?: AbortSignal;
 }
 
 export interface GridGetRowsResponse<

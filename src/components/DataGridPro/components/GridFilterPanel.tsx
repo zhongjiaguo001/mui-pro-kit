@@ -46,26 +46,71 @@ interface GridFilterPanelProps<R extends GridValidRowModel> {
   localeText?: GridLocaleText;
 }
 
+const EMPTY_FILTER_ROWS: never[] = [];
+
 export function GridFilterPanel<R extends GridValidRowModel>({
   anchorEl,
   onClose,
   columns,
-  rows = [],
+  rows = EMPTY_FILTER_ROWS as unknown as R[],
   filterModel,
   onFilterModelChange,
   localeText = GRID_ZH_CN_LOCALE_TEXT,
 }: GridFilterPanelProps<R>) {
   const theme = useTheme();
-  const filterableColumns = columns.filter(
-    (c) => c.filterable !== false && c.type !== 'actions',
+  const filterableColumns = React.useMemo(
+    () => columns.filter((c) => c.filterable !== false && c.type !== 'actions'),
+    [columns],
+  );
+  const filterableColMap = React.useMemo(
+    () => new Map(filterableColumns.map((c) => [c.field, c])),
+    [filterableColumns],
   );
 
   const items = filterModel.items;
   const logicOperator: GridLogicOperator = filterModel.logicOperator ?? 'and';
 
+  const derivedMultiOptionsByField = React.useMemo(() => {
+    const cache = new Map<string, Array<{ value: string; label: string }>>();
+    for (const item of items) {
+      if (item.operator !== 'isAnyOf' || cache.has(item.field)) continue;
+      const colDef = filterableColMap.get(item.field);
+      if (!colDef || normalizeValueOptions(colDef.valueOptions).length > 0) {
+        continue;
+      }
+      const unique = Array.from(
+        new Set(
+          rows
+            .map((r) => {
+              const raw = resolveCellValue(r, colDef);
+              return formatCellValue(raw, r, colDef).trim();
+            })
+            .filter(Boolean),
+        ),
+      )
+        .sort((a, b) => a.localeCompare(b, 'zh-CN'))
+        .slice(0, 60)
+        .map((v) => ({ value: v, label: v }));
+      cache.set(item.field, unique);
+    }
+    return cache;
+  }, [filterableColMap, items, rows]);
+
   // Official MUI X FilterPanel behavior: auto-initialize 1 ready-to-edit rule on open if empty
+  const autoInitializedRef = React.useRef(false);
   React.useEffect(() => {
-    if (!anchorEl || items.length > 0 || filterableColumns.length === 0) return;
+    if (!anchorEl) {
+      autoInitializedRef.current = false;
+      return;
+    }
+    if (
+      autoInitializedRef.current ||
+      items.length > 0 ||
+      filterableColumns.length === 0
+    ) {
+      return;
+    }
+    autoInitializedRef.current = true;
     const firstCol = filterableColumns[0];
     const ops = getOperatorsForColumn(firstCol);
     onFilterModelChange({
@@ -75,11 +120,11 @@ export function GridFilterPanel<R extends GridValidRowModel>({
           id: `f_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
           field: firstCol.field,
           operator: ops[0]?.value ?? 'contains',
-          value: '',
+          value: firstCol.type === 'boolean' ? 'true' : '',
         },
       ],
     });
-  }, [anchorEl]);
+  }, [anchorEl, filterModel, filterableColumns, items.length, onFilterModelChange]);
 
   const handleAddRule = () => {
     const firstCol = filterableColumns[0];
@@ -349,20 +394,7 @@ export function GridFilterPanel<R extends GridValidRowModel>({
                       const multiOptions =
                         valueOptions.length > 0
                           ? valueOptions
-                          : Array.from(
-                              new Set(
-                                rows
-                                  .map((r) => {
-                                    if (!colDef) return '';
-                                    const raw = resolveCellValue(r, colDef);
-                                    return formatCellValue(raw, r, colDef).trim();
-                                  })
-                                  .filter(Boolean),
-                              ),
-                            )
-                              .sort((a, b) => a.localeCompare(b, 'zh-CN'))
-                              .slice(0, 60)
-                              .map((v) => ({ value: v, label: v }));
+                          : (derivedMultiOptionsByField.get(item.field) ?? []);
 
                       const selectedArr: string[] = Array.isArray(item.value)
                         ? item.value.map((v) => String(v))

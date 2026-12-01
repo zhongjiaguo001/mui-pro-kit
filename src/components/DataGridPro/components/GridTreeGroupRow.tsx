@@ -50,7 +50,7 @@ interface GridTreeGroupRowProps<R extends GridValidRowModel> {
   totalRenderedRows: number;
 }
 
-export function GridTreeGroupRow<R extends GridValidRowModel>({
+function GridTreeGroupRowInner<R extends GridValidRowModel>({
   node,
   rowIndex,
   isExpanded,
@@ -387,3 +387,7 @@ export function GridTreeGroupRow<R extends GridValidRowModel>({
     </Box>
   );
 }
+
+export const GridTreeGroupRow = React.memo(
+  GridTreeGroupRowInner,
+) as typeof GridTreeGroupRowInner;

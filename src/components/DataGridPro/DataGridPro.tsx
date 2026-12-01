@@ -1,22 +1,32 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, {
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   Box,
   Button,
-  Checkbox,
   CircularProgress,
-  Collapse,
-  IconButton,
   LinearProgress,
   Paper,
-  Skeleton,
-  Tooltip,
   Typography,
 } from '@mui/material';
-import { alpha, useTheme } from '@mui/material/styles';
-import CheckIcon from '@mui/icons-material/Check';
-import CloseIcon from '@mui/icons-material/Close';
-import DragIndicatorIcon from '@mui/icons-material/DragIndicator';
-import KeyboardArrowRightIcon from '@mui/icons-material/KeyboardArrowRight';
+import { useTheme } from '@mui/material/styles';
+import {
+  useLatest,
+  useStableArray,
+  useStableValue,
+} from './core/reactHooks';
+import {
+  areDataSourcesEqual,
+  areFilterModelsEqual,
+  areShallowArraysEqual,
+  areShallowRecordsEqual,
+  areSortModelsEqual,
+} from './core/stateEquality';
 import type { Row } from '@tanstack/react-table';
 import {
   GridCellModes,
@@ -48,17 +58,13 @@ import {
   createEditHistoryState,
   evaluateEditCellValidation,
   createRowFilterPredicate,
-  getCellRangeEdges,
-  getDefaultAlignForType,
   getDensityMetrics,
-  isCellInRange,
   isHierarchyColId,
   normalizeCellRange,
   parseTsvClipboardMatrix,
   pushEditHistoryEntry,
   redoEditHistory,
   resolveCellValue,
-  resolveRowHeightConfig,
   resolveRowId,
   serializeCellRangeToTsv,
   serializeCellsToTsv,
@@ -72,10 +78,6 @@ import {
 import { buildPivotTable } from './core/pivotEngine';
 import { getChartEligibleFields } from './core/chartEngine';
 import { computeColSpanRow, computeRowSpanMatrix } from './core/spanEngine';
-import {
-  serializeRowsToJson,
-  serializeRowsToXlsxBytes,
-} from './core/xlsxExport';
 import { createDataSourceCache } from './core/serverDataEngine';
 import {
   buildServerTreeVisibleRows,
@@ -95,7 +97,10 @@ import {
   computeVirtualColumnWindow,
 } from './core/columnVirtualizer';
 import {
+  buildLazyHydratedSnapshot,
+  collectCompletedChunkIds,
   computeMissingChunkRanges,
+  isChunkSpanOutsideViewport,
   mergeLazyRowsIntoMap,
 } from './core/lazyViewportEngine';
 import {
@@ -111,19 +116,17 @@ import { GridColumnHeader } from './components/GridColumnHeader';
 import { GridColumnGroupHeaderRow } from './components/GridColumnGroupHeaderRow';
 import { GridHeaderFilterRow } from './components/GridHeaderFilterRow';
 import { GridColumnMenu } from './components/GridColumnMenu';
-import { GridActionsCell } from './components/GridActionsCellItem';
 import { GridListView } from './components/GridListView';
+import {
+  GridBodyRow,
+  GridLazySkeletonRow,
+  type GridBodyRowActions,
+} from './components/GridBodyRow';
 import {
   GridCellContextMenu,
   type CellContextMenuState,
 } from './components/GridCellContextMenu';
-import { GridSidebar } from './components/GridSidebar';
-import { GridChartsPanel } from './components/GridChartsPanel';
-import { GridPrintPreviewDialog } from './components/GridPrintPreviewDialog';
-import {
-  GridEditCell,
-  type EditCommitNavigation,
-} from './components/GridEditCell';
+import type { EditCommitNavigation } from './components/GridEditCell';
 import { GridPinnedRowsSection } from './components/GridPinnedRowsSection';
 import { GridAggregationFooterRow } from './components/GridAggregationFooterRow';
 import { GridTreeGroupRow } from './components/GridTreeGroupRow';
@@ -135,6 +138,52 @@ import {
   buildDataGridThemeVars,
   type DataGridPaletteTokens,
 } from './gridStaticStyles';
+
+const DEFAULT_PAGE_SIZE_OPTIONS: number[] = [10, 25, 50, 100];
+const EMPTY_ROWS: never[] = [];
+
+function isAbortLikeError(err: unknown, signal?: AbortSignal): boolean {
+  if (signal?.aborted) return true;
+  if (err instanceof Error && err.name === 'AbortError') return true;
+  if (
+    typeof err === 'object' &&
+    err !== null &&
+    (err as { name?: unknown }).name === 'AbortError'
+  ) {
+    return true;
+  }
+  return false;
+}
+
+const LazyGridSidebar = React.lazy(() =>
+  import('./components/GridSidebar').then((m) => ({
+    default: m.GridSidebar as React.ComponentType<any>,
+  })),
+) as unknown as <R extends GridValidRowModel>(
+  props: React.ComponentProps<
+    typeof import('./components/GridSidebar').GridSidebar<R>
+  >,
+) => React.ReactElement | null;
+
+const LazyGridChartsPanel = React.lazy(() =>
+  import('./components/GridChartsPanel').then((m) => ({
+    default: m.GridChartsPanel as React.ComponentType<any>,
+  })),
+) as unknown as <R extends GridValidRowModel>(
+  props: React.ComponentProps<
+    typeof import('./components/GridChartsPanel').GridChartsPanel<R>
+  >,
+) => React.ReactElement | null;
+
+const LazyGridPrintPreviewDialog = React.lazy(() =>
+  import('./components/GridPrintPreviewDialog').then((m) => ({
+    default: m.GridPrintPreviewDialog as React.ComponentType<any>,
+  })),
+) as unknown as <R extends GridValidRowModel>(
+  props: React.ComponentProps<
+    typeof import('./components/GridPrintPreviewDialog').GridPrintPreviewDialog<R>
+  >,
+) => React.ReactElement | null;
 
 function attachRowDragGhost(
   e: React.DragEvent<HTMLElement>,
@@ -175,8 +224,8 @@ export function DataGridPro<R extends GridValidRowModel>(
   const gridThemeVars = useMemo(() => buildDataGridThemeVars(theme), [theme]);
   const {
     apiRef,
-    rows,
-    columns,
+    rows: rawRows,
+    columns: rawColumns,
     getRowId,
     height = 620,
     rowHeight,
@@ -192,7 +241,7 @@ export function DataGridPro<R extends GridValidRowModel>(
     sortingMode,
     filterMode,
     rowCount: externalRowCount,
-    dataSource,
+    dataSource: rawDataSource,
     dataSourceCache,
     onDataSourceError,
     lazyLoading = false,
@@ -257,7 +306,7 @@ export function DataGridPro<R extends GridValidRowModel>(
     processRowUpdate: externalProcessRowUpdate,
     onProcessRowUpdateError,
     pagination = true,
-    pageSizeOptions = [10, 25, 50, 100],
+    pageSizeOptions: rawPageSizeOptions = DEFAULT_PAGE_SIZE_OPTIONS,
     onRowClick,
     onRowDoubleClick,
     onCellClick,
@@ -279,6 +328,12 @@ export function DataGridPro<R extends GridValidRowModel>(
     ariaLabel = '企业级数据表格',
   } = props;
 
+  // Stabilize parent inline arrays & dataSource wrapper objects so unchanged inputs avoid full recomputes/refetches
+  const rows = useStableArray(rawRows);
+  const columns = useStableArray(rawColumns);
+  const dataSource = useStableValue(rawDataSource, areDataSourcesEqual);
+  const pageSizeOptions = useStableArray(rawPageSizeOptions);
+
   const effectiveShowToolbar = resolveToolbarVisibility({
     showToolbar,
     disableToolbar,
@@ -288,13 +343,19 @@ export function DataGridPro<R extends GridValidRowModel>(
     () => resolveLocaleText(localeTextInput),
     [localeTextInput],
   );
-  const eventBusRef = useRef(createGridEventBus());
-  const [internalRowOverride, setInternalRowOverride] = useState<R[] | null>(
+  const eventBusInitRef = useRef<ReturnType<typeof createGridEventBus> | null>(
     null,
   );
-  useEffect(() => {
-    setInternalRowOverride(null);
-  }, [rows]);
+  if (eventBusInitRef.current === null) {
+    eventBusInitRef.current = createGridEventBus();
+  }
+  const eventBusRef = eventBusInitRef as React.MutableRefObject<
+    ReturnType<typeof createGridEventBus>
+  >;
+  const [internalRowOverride, setInternalRowOverride] = useState<{
+    baseRows: R[];
+    rows: R[];
+  } | null>(null);
 
   // Pivot Mode controlled/uncontrolled model & docked sidebar state
   const [internalPivotModel, setInternalPivotModel] = useState<GridPivotModel>(
@@ -381,11 +442,15 @@ export function DataGridPro<R extends GridValidRowModel>(
     if (pivotMode && !prevPivotModeRef.current) {
       setActiveSidebarPanel('pivot');
       setChartsPanelOpen(false);
-    } else if (!pivotMode && prevPivotModeRef.current && activeSidebarPanel === 'pivot') {
+    } else if (
+      !pivotMode &&
+      prevPivotModeRef.current &&
+      activeSidebarPanelRef.current === 'pivot'
+    ) {
       setActiveSidebarPanel(null);
     }
     prevPivotModeRef.current = pivotMode;
-  }, [activeSidebarPanel, pivotMode, setActiveSidebarPanel]);
+  }, [pivotMode, setActiveSidebarPanel, setChartsPanelOpen]);
 
   const pivotResult = useMemo(() => {
     if (!pivotMode) return null;
@@ -418,11 +483,16 @@ export function DataGridPro<R extends GridValidRowModel>(
   const [viewportWidth, setViewportWidth] = useState<number>(0);
 
   // Built-in official MUI X DataSource async state & cache
-  const defaultDataSourceCacheRef = useRef(createDataSourceCache<R>());
+  const defaultDataSourceCacheInitRef = useRef<ReturnType<
+    typeof createDataSourceCache<R>
+  > | null>(null);
+  if (defaultDataSourceCacheInitRef.current === null && dataSourceCache === undefined) {
+    defaultDataSourceCacheInitRef.current = createDataSourceCache<R>();
+  }
   const activeDataSourceCache =
     dataSourceCache === null
       ? null
-      : (dataSourceCache ?? defaultDataSourceCacheRef.current);
+      : (dataSourceCache ?? defaultDataSourceCacheInitRef.current);
   const [dsRows, setDsRows] = useState<R[]>([]);
   const [dsRowCount, setDsRowCount] = useState<number>(0);
   const [dsLoading, setDsLoading] = useState<boolean>(false);
@@ -445,12 +515,52 @@ export function DataGridPro<R extends GridValidRowModel>(
   const [lazyRowMap, setLazyRowMap] = useState<Map<number, R>>(() => new Map());
   const [lazyTotalCount, setLazyTotalCount] = useState<number>(0);
   const [lazyInitialLoading, setLazyInitialLoading] = useState<boolean>(false);
-  const lazyInFlightChunksRef = useRef<Set<number>>(new Set());
+  const lazyInFlightChunksInitRef = useRef<Set<number> | null>(null);
+  if (lazyInFlightChunksInitRef.current === null) {
+    lazyInFlightChunksInitRef.current = new Set<number>();
+  }
+  const lazyInFlightChunksRef =
+    lazyInFlightChunksInitRef as React.MutableRefObject<Set<number>>;
+  const lazyLoadedChunksInitRef = useRef<Set<number> | null>(null);
+  if (lazyLoadedChunksInitRef.current === null) {
+    lazyLoadedChunksInitRef.current = new Set<number>();
+  }
+  const lazyLoadedChunksRef =
+    lazyLoadedChunksInitRef as React.MutableRefObject<Set<number>>;
+  const lazyChunkControllersInitRef = useRef<
+    Map<
+      string,
+      {
+        controller: AbortController;
+        chunkStart: number;
+        chunkEnd: number;
+        chunkIds: number[];
+      }
+    > | null
+  >(null);
+  if (lazyChunkControllersInitRef.current === null) {
+    lazyChunkControllersInitRef.current = new Map();
+  }
+  const lazyChunkControllersRef =
+    lazyChunkControllersInitRef as React.MutableRefObject<
+      Map<
+        string,
+        {
+          controller: AbortController;
+          chunkStart: number;
+          chunkEnd: number;
+          chunkIds: number[];
+        }
+      >
+    >;
   const lazyQueryEpochRef = useRef<number>(0);
-  const lazyHydratedRows = useMemo(
-    () => (isViewportLazy ? Array.from(lazyRowMap.values()) : []),
+  const lazyHydratedSnapshot = useMemo(
+    () => (isViewportLazy ? buildLazyHydratedSnapshot(lazyRowMap) : null),
     [isViewportLazy, lazyRowMap],
   );
+  const lazyHydratedRows = (lazyHydratedSnapshot?.rows ?? EMPTY_ROWS) as R[];
+  const lazyHydratedIndices = lazyHydratedSnapshot?.absIndices;
+  const lazyAbsIndexByRow = lazyHydratedSnapshot?.absIndexByRow;
 
   // Server-Side Tree Data lazy branch cache & expand/loading maps
   const [serverTreeChildrenMap, setServerTreeChildrenMap] = useState<
@@ -463,11 +573,13 @@ export function DataGridPro<R extends GridValidRowModel>(
     Record<string, boolean>
   >({});
 
+  const dataSourceGetGroupKey = dataSource?.getGroupKey;
+  const dataSourceGetChildrenCount = dataSource?.getChildrenCount;
   const serverTreeVisibleRows = useMemo<ServerTreeDisplayRow<R>[]>(() => {
     if (
       !isServerTreeMode ||
-      !dataSource?.getGroupKey ||
-      !dataSource?.getChildrenCount
+      !dataSourceGetGroupKey ||
+      !dataSourceGetChildrenCount
     ) {
       return [];
     }
@@ -476,12 +588,13 @@ export function DataGridPro<R extends GridValidRowModel>(
       childrenByPathKey: serverTreeChildrenMap,
       expandedPathKeys: serverTreeExpandedMap,
       loadingPathKeys: serverTreeLoadingMap,
-      getGroupKey: dataSource.getGroupKey,
-      getChildrenCount: dataSource.getChildrenCount,
+      getGroupKey: dataSourceGetGroupKey,
+      getChildrenCount: dataSourceGetChildrenCount,
       getRowId: effectiveGetRowId,
     });
   }, [
-    dataSource,
+    dataSourceGetChildrenCount,
+    dataSourceGetGroupKey,
     dsRows,
     effectiveGetRowId,
     isServerTreeMode,
@@ -504,11 +617,18 @@ export function DataGridPro<R extends GridValidRowModel>(
     sortingMode ?? (hasDataSource ? 'server' : 'client');
   const effectiveFilterMode =
     filterMode ?? (hasDataSource ? 'server' : 'client');
-  const effectiveClientRows = internalRowOverride ?? rows;
+  const effectiveClientRows =
+    internalRowOverride && internalRowOverride.baseRows === rows
+      ? internalRowOverride.rows
+      : rows;
+  const serverTreeSourceRows = useMemo(
+    () => (isServerTreeMode ? serverTreeVisibleRows.map((item) => item.row) : []),
+    [isServerTreeMode, serverTreeVisibleRows],
+  );
   const effectiveSourceRows = isViewportLazy
     ? lazyHydratedRows
     : isServerTreeMode
-      ? serverTreeVisibleRows.map((item) => item.row)
+      ? serverTreeSourceRows
       : hasDataSource
         ? dsRows
         : effectiveClientRows;
@@ -523,37 +643,167 @@ export function DataGridPro<R extends GridValidRowModel>(
     ? loading || lazyInitialLoading
     : loading || (hasDataSource && dsLoading);
 
+  const onDataSourceErrorRef = useLatest(onDataSourceError);
+
+  // Lazy O(1) row lookup cache: zero upfront cost when unused; resolves canonical row IDs & getRow(id) in O(1)
+  const rowLookupCacheRef = useRef<{
+    sourceRows: R[];
+    getRowId: ((row: R) => GridRowId) | undefined;
+    lazyIndices: readonly number[] | undefined;
+    byId: Map<string, R> | null;
+    idByRow: Map<R, GridRowId> | null;
+  }>({
+    sourceRows: effectiveSourceRows,
+    getRowId: effectiveGetRowId,
+    lazyIndices: lazyHydratedIndices,
+    byId: null,
+    idByRow: null,
+  });
+
+  const syncRowLookupCache = useCallback(() => {
+    const cache = rowLookupCacheRef.current;
+    if (
+      cache.sourceRows !== effectiveSourceRows ||
+      cache.getRowId !== effectiveGetRowId ||
+      cache.lazyIndices !== lazyHydratedIndices
+    ) {
+      cache.sourceRows = effectiveSourceRows;
+      cache.getRowId = effectiveGetRowId;
+      cache.lazyIndices = lazyHydratedIndices;
+      cache.byId = null;
+      cache.idByRow = null;
+    }
+    return cache;
+  }, [effectiveGetRowId, effectiveSourceRows, lazyHydratedIndices]);
+
+  const getOrBuildRowByIdMap = useCallback((): Map<string, R> => {
+    const cache = syncRowLookupCache();
+    if (cache.byId) return cache.byId;
+    const byId = new Map<string, R>();
+    for (let i = 0; i < effectiveSourceRows.length; i += 1) {
+      const row = effectiveSourceRows[i];
+      const effectiveIdx =
+        lazyHydratedIndices && i < lazyHydratedIndices.length
+          ? lazyHydratedIndices[i]
+          : i;
+      const rid = resolveRowId(row, effectiveIdx, effectiveGetRowId);
+      byId.set(String(rid), row);
+    }
+    cache.byId = byId;
+    return byId;
+  }, [
+    effectiveGetRowId,
+    effectiveSourceRows,
+    lazyHydratedIndices,
+    syncRowLookupCache,
+  ]);
+
+  const getOrBuildIdByRowMap = useCallback((): Map<R, GridRowId> => {
+    const cache = syncRowLookupCache();
+    if (cache.idByRow) return cache.idByRow;
+    const idByRow = new Map<R, GridRowId>();
+    for (let i = 0; i < effectiveSourceRows.length; i += 1) {
+      const row = effectiveSourceRows[i];
+      const effectiveIdx =
+        lazyHydratedIndices && i < lazyHydratedIndices.length
+          ? lazyHydratedIndices[i]
+          : i;
+      idByRow.set(row, resolveRowId(row, effectiveIdx, effectiveGetRowId));
+    }
+    cache.idByRow = idByRow;
+    return idByRow;
+  }, [
+    effectiveGetRowId,
+    effectiveSourceRows,
+    lazyHydratedIndices,
+    syncRowLookupCache,
+  ]);
+
+  const resolveCanonicalRowId = useCallback(
+    (row: R, fallbackIndex = 0): GridRowId => {
+      if (effectiveGetRowId) {
+        return effectiveGetRowId(row);
+      }
+      if (typeof row.id === 'string' || typeof row.id === 'number') {
+        return row.id;
+      }
+      const found = getOrBuildIdByRowMap().get(row);
+      if (found !== undefined) {
+        return found;
+      }
+      return fallbackIndex;
+    },
+    [effectiveGetRowId, getOrBuildIdByRowMap],
+  );
+  const resolveCanonicalRowIdRef = useLatest(resolveCanonicalRowId);
+
   // Unified row update pipeline: supports official MUI X dataSource.updateRow optimistic updates + automatic rollback
+  const dataSourceUpdateRow = dataSource?.updateRow;
   const processRowUpdate = useMemo<
     ((newRow: R, oldRow: R) => R | Promise<R>) | undefined
   >(() => {
-    if (hasDataSource && dataSource?.updateRow) {
-      const updateRowFn = dataSource.updateRow;
+    if (hasDataSource && dataSourceUpdateRow) {
       return async (newRow: R, oldRow: R): Promise<R> => {
-        const targetId = String(resolveRowId(oldRow, 0, effectiveGetRowId));
-        const patchList = (list: R[], replacement: R) =>
-          list.map((item, idx) =>
-            String(resolveRowId(item, idx, effectiveGetRowId)) === targetId
-              ? replacement
-              : item,
-          );
-        const patchAllLocalServerStores = (replacement: R) => {
-          setDsRows((prev) => patchList(prev, replacement));
+        const hasExplicitId =
+          Boolean(effectiveGetRowId) ||
+          typeof oldRow.id === 'string' ||
+          typeof oldRow.id === 'number';
+        const targetId = String(resolveCanonicalRowIdRef.current(oldRow, 0));
+        let currentRef: R = oldRow;
+        const matchesRow = (item: R, idx: number, expectedRef: R) =>
+          hasExplicitId
+            ? String(resolveRowId(item, idx, effectiveGetRowId)) === targetId
+            : item === expectedRef ||
+              String(resolveRowId(item, idx, effectiveGetRowId)) === targetId;
+        const patchList = (list: R[], replacement: R, expectedRef: R) => {
+          let changed = false;
+          const next = list.map((item, idx) => {
+            if (matchesRow(item, idx, expectedRef)) {
+              changed = true;
+              return replacement;
+            }
+            return item;
+          });
+          return changed ? next : list;
+        };
+        const patchAllLocalServerStores = (
+          replacement: R,
+          expectedRef: R,
+        ) => {
+          setDsRows((prev) => patchList(prev, replacement, expectedRef));
           setServerTreeChildrenMap((prev) => {
             const keys = Object.keys(prev);
             if (keys.length === 0) return prev;
+            let anyChanged = false;
             const next: Record<string, R[]> = {};
             for (const k of keys) {
-              next[k] = patchList(prev[k], replacement);
+              const branchList = prev[k];
+              let branchChanged = false;
+              const nextBranch = branchList.map((item, idx) => {
+                const hit = hasExplicitId
+                  ? String(resolveRowId(item, idx, effectiveGetRowId)) === targetId
+                  : item === expectedRef;
+                if (hit) {
+                  branchChanged = true;
+                  return replacement;
+                }
+                return item;
+              });
+              if (branchChanged) {
+                anyChanged = true;
+                next[k] = nextBranch;
+              } else {
+                next[k] = branchList;
+              }
             }
-            return next;
+            return anyChanged ? next : prev;
           });
           setLazyRowMap((prev) => {
             if (prev.size === 0) return prev;
             let changed = false;
             const next = new Map(prev);
             for (const [idx, item] of prev.entries()) {
-              if (String(resolveRowId(item, idx, effectiveGetRowId)) === targetId) {
+              if (matchesRow(item, idx, expectedRef)) {
                 next.set(idx, replacement);
                 changed = true;
               }
@@ -563,15 +813,17 @@ export function DataGridPro<R extends GridValidRowModel>(
         };
 
         // 1. Optimistic UI update
-        patchAllLocalServerStores(newRow);
+        patchAllLocalServerStores(newRow, currentRef);
+        currentRef = newRow;
         try {
-          const confirmed = await updateRowFn({
+          const confirmed = await dataSourceUpdateRow({
             newRow,
             oldRow,
             previousRow: oldRow,
           });
           const authoritative = confirmed ?? newRow;
-          patchAllLocalServerStores(authoritative);
+          patchAllLocalServerStores(authoritative, currentRef);
+          currentRef = authoritative;
           activeDataSourceCache?.clear();
           if (externalProcessRowUpdate) {
             await externalProcessRowUpdate(authoritative, oldRow);
@@ -579,7 +831,7 @@ export function DataGridPro<R extends GridValidRowModel>(
           return authoritative;
         } catch (err) {
           // 2. Roll back optimistic state cleanly on server rejection
-          patchAllLocalServerStores(oldRow);
+          patchAllLocalServerStores(oldRow, currentRef);
           onDataSourceErrorRef.current?.(err);
           throw err;
         }
@@ -588,10 +840,12 @@ export function DataGridPro<R extends GridValidRowModel>(
     return externalProcessRowUpdate;
   }, [
     activeDataSourceCache,
-    dataSource,
+    dataSourceUpdateRow,
     effectiveGetRowId,
     externalProcessRowUpdate,
     hasDataSource,
+    onDataSourceErrorRef,
+    resolveCanonicalRowIdRef,
   ]);
 
   const handleWrappedColumnOrderChange = useCallback(
@@ -675,12 +929,25 @@ export function DataGridPro<R extends GridValidRowModel>(
             },
             viewportWidth,
           }
-        : { viewportWidth },
-    [effectivePivotModel, pivotMode, pivotResult, viewportWidth],
+        : {
+            viewportWidth,
+            lazyRowAbsIndices: isViewportLazy ? lazyHydratedIndices : undefined,
+            lazyAbsIndexByRow: isViewportLazy ? lazyAbsIndexByRow : undefined,
+          },
+    [
+      effectivePivotModel,
+      isViewportLazy,
+      lazyAbsIndexByRow,
+      lazyHydratedIndices,
+      pivotMode,
+      pivotResult,
+      viewportWidth,
+    ],
   );
 
   const {
     table,
+    idLookup,
     density,
     setDensity,
     sortModel,
@@ -748,33 +1015,71 @@ export function DataGridPro<R extends GridValidRowModel>(
     formatCellValue,
   } = useDataGridPro(effectiveHookProps, pivotInternalOptions);
 
-  const sortModelSig = JSON.stringify(sortModel);
-  const filterModelSig = JSON.stringify(filterModel);
-  const onDataSourceErrorRef = useRef(onDataSourceError);
-  onDataSourceErrorRef.current = onDataSourceError;
+  // Structural stability without JSON.stringify allocations
+  const stableSortModel = useStableValue(sortModel, areSortModelsEqual);
+  const stableFilterModel = useStableValue(filterModel, areFilterModelsEqual);
+  const dataSourceGetRows = dataSource?.getRows;
+  const dataSourceGetRowsRef = useLatest(dataSourceGetRows);
+  const serverTreeEpochRef = useRef(0);
+  const serverTreeInFlightRef = useRef<Set<string> | null>(null);
+  if (serverTreeInFlightRef.current === null) {
+    serverTreeInFlightRef.current = new Set<string>();
+  }
+  const serverTreeControllersInitRef = useRef<Map<string, AbortController> | null>(
+    null,
+  );
+  if (serverTreeControllersInitRef.current === null) {
+    serverTreeControllersInitRef.current = new Map<string, AbortController>();
+  }
+  const serverTreeControllersRef =
+    serverTreeControllersInitRef as React.MutableRefObject<
+      Map<string, AbortController>
+    >;
+
+  const abortAllServerTreeRequests = useCallback(() => {
+    for (const controller of serverTreeControllersRef.current.values()) {
+      controller.abort();
+    }
+    serverTreeControllersRef.current.clear();
+  }, [serverTreeControllersRef]);
+
+  const abortAllLazyChunkRequests = useCallback(() => {
+    for (const entry of lazyChunkControllersRef.current.values()) {
+      entry.controller.abort();
+    }
+    lazyChunkControllersRef.current.clear();
+  }, [lazyChunkControllersRef]);
 
   // Trigger DataSource fetch whenever server pagination, sorting, filter model, or server-tree mode changes
   useEffect(() => {
-    if (!hasDataSource || !dataSource || isViewportLazy) {
+    if (!hasDataSource || !dataSourceGetRows || isViewportLazy) {
       if (!isViewportLazy) {
         setDsError(null);
       }
       return;
     }
     if (isServerTreeMode) {
+      serverTreeEpochRef.current += 1;
+      abortAllServerTreeRequests();
+      serverTreeInFlightRef.current?.clear();
       setServerTreeChildrenMap({});
       setServerTreeExpandedMap({});
       setServerTreeLoadingMap({});
     }
-    const queryParams = {
+    const baseQueryParams = {
       paginationModel:
-        effectivePagination && !isServerTreeMode ? paginationModel : undefined,
-      sortModel,
-      filterModel,
+        effectivePagination && !isServerTreeMode
+          ? {
+              page: paginationModel.page,
+              pageSize: paginationModel.pageSize,
+            }
+          : undefined,
+      sortModel: stableSortModel,
+      filterModel: stableFilterModel,
       groupKeys: isServerTreeMode ? [] : undefined,
     };
 
-    const cached = activeDataSourceCache?.get(queryParams);
+    const cached = activeDataSourceCache?.get(baseQueryParams);
     if (cached) {
       setDsRows(cached.rows);
       setDsRowCount(cached.rowCount ?? cached.rows.length);
@@ -783,17 +1088,26 @@ export function DataGridPro<R extends GridValidRowModel>(
       return;
     }
 
+    const controller =
+      typeof AbortController !== 'undefined' ? new AbortController() : null;
     const reqId = ++dsRequestSeqRef.current;
     setDsLoading(true);
     setDsError(null);
 
-    Promise.resolve(dataSource.getRows(queryParams))
+    Promise.resolve(
+      dataSourceGetRows({
+        ...baseQueryParams,
+        signal: controller?.signal,
+      }),
+    )
       .then((res) => {
-        if (dsRequestSeqRef.current !== reqId) return;
+        if (dsRequestSeqRef.current !== reqId || controller?.signal.aborted) {
+          return;
+        }
         const resolvedRows = res.rows ?? [];
         const resolvedCount =
           typeof res.rowCount === 'number' ? res.rowCount : resolvedRows.length;
-        activeDataSourceCache?.set(queryParams, {
+        activeDataSourceCache?.set(baseQueryParams, {
           rows: resolvedRows,
           rowCount: resolvedCount,
         });
@@ -802,32 +1116,56 @@ export function DataGridPro<R extends GridValidRowModel>(
         setDsLoading(false);
       })
       .catch((err) => {
-        if (dsRequestSeqRef.current !== reqId) return;
+        if (
+          dsRequestSeqRef.current !== reqId ||
+          isAbortLikeError(err, controller?.signal)
+        ) {
+          return;
+        }
         setDsError(err instanceof Error ? err.message : '服务端数据加载失败');
         setDsLoading(false);
         onDataSourceErrorRef.current?.(err);
       });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+
+    return () => {
+      dsRequestSeqRef.current += 1;
+      controller?.abort();
+      if (isServerTreeMode) {
+        serverTreeEpochRef.current += 1;
+        abortAllServerTreeRequests();
+        serverTreeInFlightRef.current?.clear();
+      }
+    };
   }, [
-    hasDataSource,
-    isViewportLazy,
-    isServerTreeMode,
-    dataSource,
+    abortAllServerTreeRequests,
     activeDataSourceCache,
+    dataSourceGetRows,
+    dsRetryTick,
     effectivePagination,
+    hasDataSource,
+    isServerTreeMode,
+    isViewportLazy,
+    onDataSourceErrorRef,
     paginationModel.page,
     paginationModel.pageSize,
-    sortModelSig,
-    filterModelSig,
-    dsRetryTick,
+    stableFilterModel,
+    stableSortModel,
   ]);
 
   // Lazy-fetch children when user expands a Server-Side Tree Data branch node
   const handleToggleServerTreeNode = useCallback(
     async (node: ServerTreeDisplayRow<R>) => {
-      if (!isServerTreeMode || !dataSource || !node.hasChildren) return;
+      if (!isServerTreeMode || !dataSourceGetRows || !node.hasChildren) return;
       const { pathKey, groupKeys } = node;
+      const inFlight = serverTreeInFlightRef.current!;
       if (serverTreeExpandedMap[pathKey]) {
+        const activeController = serverTreeControllersRef.current.get(pathKey);
+        if (activeController) {
+          activeController.abort();
+          serverTreeControllersRef.current.delete(pathKey);
+          inFlight.delete(pathKey);
+          setServerTreeLoadingMap((prev) => ({ ...prev, [pathKey]: false }));
+        }
         setServerTreeExpandedMap((prev) => ({ ...prev, [pathKey]: false }));
         return;
       }
@@ -837,12 +1175,16 @@ export function DataGridPro<R extends GridValidRowModel>(
         return;
       }
 
-      const queryParams = {
+      if (inFlight.has(pathKey)) {
+        return;
+      }
+
+      const baseQueryParams = {
         groupKeys,
-        sortModel,
-        filterModel,
+        sortModel: stableSortModel,
+        filterModel: stableFilterModel,
       };
-      const cached = activeDataSourceCache?.get(queryParams);
+      const cached = activeDataSourceCache?.get(baseQueryParams);
       if (cached) {
         setServerTreeChildrenMap((prev) => ({
           ...prev,
@@ -851,11 +1193,24 @@ export function DataGridPro<R extends GridValidRowModel>(
         return;
       }
 
+      const epoch = serverTreeEpochRef.current;
+      const controller =
+        typeof AbortController !== 'undefined' ? new AbortController() : null;
+      if (controller) {
+        serverTreeControllersRef.current.set(pathKey, controller);
+      }
+      inFlight.add(pathKey);
       setServerTreeLoadingMap((prev) => ({ ...prev, [pathKey]: true }));
       try {
-        const res = await dataSource.getRows(queryParams);
+        const res = await dataSourceGetRows({
+          ...baseQueryParams,
+          signal: controller?.signal,
+        });
+        if (serverTreeEpochRef.current !== epoch || controller?.signal.aborted) {
+          return;
+        }
         const childRows = res.rows ?? [];
-        activeDataSourceCache?.set(queryParams, {
+        activeDataSourceCache?.set(baseQueryParams, {
           rows: childRows,
           rowCount: res.rowCount ?? childRows.length,
         });
@@ -864,70 +1219,115 @@ export function DataGridPro<R extends GridValidRowModel>(
           [pathKey]: childRows,
         }));
       } catch (err) {
+        if (
+          serverTreeEpochRef.current !== epoch ||
+          isAbortLikeError(err, controller?.signal)
+        ) {
+          return;
+        }
         setServerTreeExpandedMap((prev) => ({ ...prev, [pathKey]: false }));
         onDataSourceErrorRef.current?.(err);
       } finally {
-        setServerTreeLoadingMap((prev) => ({ ...prev, [pathKey]: false }));
+        if (serverTreeControllersRef.current.get(pathKey) === controller) {
+          serverTreeControllersRef.current.delete(pathKey);
+        }
+        if (serverTreeEpochRef.current === epoch) {
+          inFlight.delete(pathKey);
+          setServerTreeLoadingMap((prev) => ({ ...prev, [pathKey]: false }));
+        }
       }
     },
     [
       activeDataSourceCache,
-      dataSource,
-      filterModel,
+      dataSourceGetRows,
       isServerTreeMode,
+      onDataSourceErrorRef,
       serverTreeChildrenMap,
+      serverTreeControllersRef,
       serverTreeExpandedMap,
-      sortModel,
+      stableFilterModel,
+      stableSortModel,
     ],
   );
 
   // Official MUI X Pro Viewport Chunked Lazy Loading: reset & fetch initial chunk on query change
   useEffect(() => {
-    if (!isViewportLazy || !dataSource) {
+    if (!isViewportLazy || !dataSourceGetRows) {
       return;
     }
     const epoch = ++lazyQueryEpochRef.current;
+    abortAllLazyChunkRequests();
     lazyInFlightChunksRef.current.clear();
+    lazyLoadedChunksRef.current.clear();
     setLazyRowMap(new Map());
     setLazyInitialLoading(true);
     setDsError(null);
 
     const endIdx = Math.max(0, lazyLoadingChunkSize - 1);
+    const controller =
+      typeof AbortController !== 'undefined' ? new AbortController() : null;
     lazyInFlightChunksRef.current.add(0);
 
     Promise.resolve(
-      dataSource.getRows({
+      dataSourceGetRows({
         start: 0,
         end: endIdx,
-        sortModel,
-        filterModel,
+        sortModel: stableSortModel,
+        filterModel: stableFilterModel,
+        signal: controller?.signal,
       }),
     )
       .then((res) => {
+        if (lazyQueryEpochRef.current !== epoch || controller?.signal.aborted) {
+          return;
+        }
         lazyInFlightChunksRef.current.delete(0);
-        if (lazyQueryEpochRef.current !== epoch) return;
         const fetched = res.rows ?? [];
         const total =
           typeof res.rowCount === 'number' ? res.rowCount : fetched.length;
+        for (const cid of collectCompletedChunkIds({
+          rangeStart: 0,
+          fetchedLength: fetched.length,
+          chunkSize: lazyLoadingChunkSize,
+          totalRowCount: total,
+        })) {
+          lazyLoadedChunksRef.current.add(cid);
+        }
         setLazyTotalCount(total);
         setLazyRowMap((prev) => mergeLazyRowsIntoMap(prev, 0, fetched));
         setLazyInitialLoading(false);
       })
       .catch((err) => {
+        if (
+          lazyQueryEpochRef.current !== epoch ||
+          isAbortLikeError(err, controller?.signal)
+        ) {
+          return;
+        }
         lazyInFlightChunksRef.current.delete(0);
-        if (lazyQueryEpochRef.current !== epoch) return;
         setDsError(err instanceof Error ? err.message : '分片懒加载失败');
         setLazyInitialLoading(false);
         onDataSourceErrorRef.current?.(err);
       });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+
+    return () => {
+      lazyQueryEpochRef.current += 1;
+      controller?.abort();
+      abortAllLazyChunkRequests();
+      lazyInFlightChunksRef.current.clear();
+      lazyLoadedChunksRef.current.clear();
+    };
   }, [
-    isViewportLazy,
-    dataSource,
-    lazyLoadingChunkSize,
-    sortModelSig,
-    filterModelSig,
+    abortAllLazyChunkRequests,
+    dataSourceGetRows,
     dsRetryTick,
+    isViewportLazy,
+    lazyInFlightChunksRef,
+    lazyLoadedChunksRef,
+    lazyLoadingChunkSize,
+    onDataSourceErrorRef,
+    stableFilterModel,
+    stableSortModel,
   ]);
 
   const hasHierarchy = hasTreeData || hasRowGrouping;
@@ -1181,12 +1581,32 @@ export function DataGridPro<R extends GridValidRowModel>(
   const shouldVirtualizeRef = useRef(false);
   const shouldVirtualizeColumnsRef = useRef(false);
   const rowHeightRef = useRef(52);
-  const columnBufferPxRef = useRef(columnBufferPx);
-  columnBufferPxRef.current = columnBufferPx;
-  const everExpandedDetailIdsRef = useRef<Set<string>>(new Set());
-  for (let i = 0; i < expandedRowIds.length; i += 1) {
-    everExpandedDetailIdsRef.current.add(String(expandedRowIds[i]));
-  }
+  const columnBufferPxRef = useLatest(columnBufferPx);
+  const expandedRowIdSet = useMemo(
+    () => new Set<GridRowId>(expandedRowIds),
+    [expandedRowIds],
+  );
+  const [everExpandedDetailIds, setEverExpandedDetailIds] = useState<
+    Set<string>
+  >(() => new Set());
+  useEffect(() => {
+    if (!keepDetailContentMounted || expandedRowIds.length === 0) return;
+    setEverExpandedDetailIds((prev) => {
+      let changed = false;
+      for (let i = 0; i < expandedRowIds.length; i += 1) {
+        if (!prev.has(String(expandedRowIds[i]))) {
+          changed = true;
+          break;
+        }
+      }
+      if (!changed) return prev;
+      const next = new Set(prev);
+      for (let i = 0; i < expandedRowIds.length; i += 1) {
+        next.add(String(expandedRowIds[i]));
+      }
+      return next;
+    });
+  }, [expandedRowIds, keepDetailContentMounted]);
 
   const syncScrollMetrics = useCallback(() => {
     const el = scrollerRef.current;
@@ -1275,32 +1695,44 @@ export function DataGridPro<R extends GridValidRowModel>(
     scrollEndNotifiedRef.current = false;
   }, [effectiveSourceRows.length]);
 
+  const syncScrollMetricsRef = useLatest(syncScrollMetrics);
+
   const handleScrollerScroll = useCallback(() => {
     if (scrollRafRef.current !== null) return;
     scrollRafRef.current = requestAnimationFrame(() => {
       scrollRafRef.current = null;
-      syncScrollMetrics();
+      syncScrollMetricsRef.current();
     });
-  }, [syncScrollMetrics]);
+  }, [syncScrollMetricsRef]);
 
+  // Keep ResizeObserver mounted once for the scroller element; clean up pending rAF cleanly
   useEffect(() => {
-    syncScrollMetrics();
     const el = scrollerRef.current;
-    if (!el || typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(syncScrollMetrics);
+    if (!el) return;
+    syncScrollMetricsRef.current();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => {
+      syncScrollMetricsRef.current();
+    });
     observer.observe(el);
     return () => {
       observer.disconnect();
       if (scrollRafRef.current !== null) {
         cancelAnimationFrame(scrollRafRef.current);
+        scrollRafRef.current = null;
       }
     };
+  }, [effectiveListView, syncScrollMetricsRef]);
+
+  // Re-sync scroll shadow/window metrics when structural dimensions change without tearing down ResizeObserver
+  useEffect(() => {
+    syncScrollMetricsRef.current();
   }, [
-    syncScrollMetrics,
     columns,
+    effectivePinnedRows,
     effectiveSourceRows.length,
-    pinnedRows,
     hasHierarchy,
+    syncScrollMetricsRef,
     treeFlatRows?.length,
   ]);
 
@@ -1337,14 +1769,14 @@ export function DataGridPro<R extends GridValidRowModel>(
       document.body.appendChild(anchor);
       anchor.click();
       document.body.removeChild(anchor);
-      URL.revokeObjectURL(url);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
       onExport?.({ format: 'csv', rowCount: exportRows.length, selectedOnly });
     },
     [getVisibleDataColDefs, onExport, slotProps?.toolbar?.csvFileName, table],
   );
 
   const handleExportXlsx = useCallback(
-    (options?: boolean | GridExportOptions) => {
+    async (options?: boolean | GridExportOptions) => {
       const {
         selectedOnly = false,
         fileName,
@@ -1354,6 +1786,7 @@ export function DataGridPro<R extends GridValidRowModel>(
         ? table.getSelectedRowModel().rows.map((r) => r.original)
         : table.getPrePaginatedRowModel().rows.map((r) => r.original);
       const visibleCols = getVisibleDataColDefs();
+      const { serializeRowsToXlsxBytes } = await import('./core/xlsxExport');
       const bytes = serializeRowsToXlsxBytes(exportRows, visibleCols, sheetName, {
         columnGroupingModel: effectiveHookProps.columnGroupingModel,
         rowSpanning: props.rowSpanning && !pivotMode,
@@ -1373,7 +1806,7 @@ export function DataGridPro<R extends GridValidRowModel>(
       document.body.appendChild(anchor);
       anchor.click();
       document.body.removeChild(anchor);
-      URL.revokeObjectURL(url);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
       onExport?.({ format: 'xlsx', rowCount: exportRows.length, selectedOnly });
     },
     [
@@ -1389,12 +1822,13 @@ export function DataGridPro<R extends GridValidRowModel>(
   );
 
   const handleExportJson = useCallback(
-    (options?: boolean | GridExportOptions) => {
+    async (options?: boolean | GridExportOptions) => {
       const { selectedOnly = false, fileName } = normalizeExportOptions(options);
       const exportRows = selectedOnly
         ? table.getSelectedRowModel().rows.map((r) => r.original)
         : table.getPrePaginatedRowModel().rows.map((r) => r.original);
       const visibleCols = getVisibleDataColDefs();
+      const { serializeRowsToJson } = await import('./core/xlsxExport');
       const jsonContent = serializeRowsToJson(exportRows, visibleCols);
       const blob = new Blob([jsonContent], {
         type: 'application/json;charset=utf-8;',
@@ -1406,7 +1840,7 @@ export function DataGridPro<R extends GridValidRowModel>(
       document.body.appendChild(anchor);
       anchor.click();
       document.body.removeChild(anchor);
-      URL.revokeObjectURL(url);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
       onExport?.({ format: 'json', rowCount: exportRows.length, selectedOnly });
     },
     [getVisibleDataColDefs, onExport, slotProps?.toolbar?.csvFileName, table],
@@ -1552,7 +1986,8 @@ export function DataGridPro<R extends GridValidRowModel>(
       }
 
       // Vertical auto-scroll avoiding sticky column headers (+ group headers + header filter row + top pinned rows + bottom aggregation/pinned rows)
-      const topPinnedHeight = (pinnedRows?.top?.length ?? 0) * densityMetrics.rowHeight;
+      const topPinnedHeight =
+        (effectivePinnedRows?.top?.length ?? 0) * densityMetrics.rowHeight;
       const visibleTopEdge =
         containerRect.top + stickyHeaderTotalHeight + topPinnedHeight;
       const visibleBottomEdge =
@@ -1567,10 +2002,10 @@ export function DataGridPro<R extends GridValidRowModel>(
       aggregationRowHeight,
       bottomPinnedHeight,
       densityMetrics.rowHeight,
+      effectivePinnedRows?.top?.length,
       pinnedLayout,
       pinnedLeftTotalWidth,
       pinnedRightTotalWidth,
-      pinnedRows?.top?.length,
       stickyHeaderTotalHeight,
     ],
   );
@@ -1647,7 +2082,11 @@ export function DataGridPro<R extends GridValidRowModel>(
   );
 
   const canEditRowCell = useCallback(
-    (row: R, colDef: GridColDef<R>): boolean => {
+    (
+      row: R,
+      colDef: GridColDef<R>,
+      rowIdOverride?: GridRowId,
+    ): boolean => {
       if (!colDef.editable || colDef.type === 'actions') return false;
       if (
         isServerTreeMode &&
@@ -1656,7 +2095,7 @@ export function DataGridPro<R extends GridValidRowModel>(
         return false;
       }
       if (!isCellEditable) return true;
-      const rowId = resolveRowId(row, 0, effectiveGetRowId);
+      const rowId = rowIdOverride ?? resolveCanonicalRowId(row);
       return isCellEditable({
         id: rowId,
         field: colDef.field,
@@ -1665,7 +2104,7 @@ export function DataGridPro<R extends GridValidRowModel>(
         colDef,
       });
     },
-    [effectiveGetRowId, isCellEditable, isServerTreeMode],
+    [isCellEditable, isServerTreeMode, resolveCanonicalRowId],
   );
 
   const commitAutoFill = useCallback(
@@ -1677,6 +2116,7 @@ export function DataGridPro<R extends GridValidRowModel>(
         sourceRange,
         targetRange,
         canEditRowCell,
+        resolveCanonicalRowId,
       );
       if (updates.length === 0 || updatedCells === 0) return;
 
@@ -1706,6 +2146,7 @@ export function DataGridPro<R extends GridValidRowModel>(
       processRowUpdate,
       recordEditBatch,
       renderRowsForMatrix,
+      resolveCanonicalRowId,
       visibleColDefsForMatrix,
     ],
   );
@@ -1714,6 +2155,10 @@ export function DataGridPro<R extends GridValidRowModel>(
   const normalizedCellRange = useMemo(
     () => (cellRange ? normalizeCellRange(cellRange) : null),
     [cellRange],
+  );
+  const normalizedFillPreviewRange = useMemo(
+    () => (fillPreviewRange ? normalizeCellRange(fillPreviewRange) : null),
+    [fillPreviewRange],
   );
 
   const isMultiCellRange = Boolean(
@@ -1812,15 +2257,42 @@ export function DataGridPro<R extends GridValidRowModel>(
 
   // Trigger chunked DataSource fetches for any uncached rows in the active virtual viewport
   useEffect(() => {
-    if (!isViewportLazy || !dataSource || lazyTotalCount <= 0) return;
-    const loadedIndices = new Set<number>(lazyRowMap.keys());
+    const getRowsFn = dataSourceGetRowsRef.current;
+    if (!isViewportLazy || !getRowsFn || lazyTotalCount <= 0) return;
+
+    const visibleEnd = Math.max(
+      virtualWindow.startIndex,
+      virtualWindow.endIndex - 1,
+    );
+
+    // Abort in-flight lazy chunk requests that have scrolled completely out of the active viewport + buffer
+    for (const [reqKey, entry] of lazyChunkControllersRef.current.entries()) {
+      if (
+        isChunkSpanOutsideViewport({
+          chunkStart: entry.chunkStart,
+          chunkEnd: entry.chunkEnd,
+          viewportStartIndex: virtualWindow.startIndex,
+          viewportEndIndex: visibleEnd,
+          chunkSize: lazyLoadingChunkSize,
+          bufferChunks: 1,
+        })
+      ) {
+        entry.controller.abort();
+        lazyChunkControllersRef.current.delete(reqKey);
+        for (const cid of entry.chunkIds) {
+          lazyInFlightChunksRef.current.delete(cid);
+        }
+      }
+    }
+
     const { ranges, chunkIds } = computeMissingChunkRanges({
       startIndex: virtualWindow.startIndex,
-      endIndex: Math.max(virtualWindow.startIndex, virtualWindow.endIndex - 1),
+      endIndex: visibleEnd,
       totalRowCount: lazyTotalCount,
       chunkSize: lazyLoadingChunkSize,
-      loadedIndices,
+      loadedIndices: lazyRowMap,
       inFlightChunkIds: lazyInFlightChunksRef.current,
+      loadedChunkIds: lazyLoadedChunksRef.current,
     });
     if (ranges.length === 0) return;
 
@@ -1832,46 +2304,85 @@ export function DataGridPro<R extends GridValidRowModel>(
     for (const range of ranges) {
       const rangeChunkStart = Math.floor(range.start / lazyLoadingChunkSize);
       const rangeChunkEnd = Math.floor(range.end / lazyLoadingChunkSize);
+      const rangeChunkIds: number[] = [];
+      for (let c = rangeChunkStart; c <= rangeChunkEnd; c += 1) {
+        rangeChunkIds.push(c);
+      }
+      const reqKey = `${epoch}:${range.start}-${range.end}`;
+      const controller =
+        typeof AbortController !== 'undefined' ? new AbortController() : null;
+      if (controller) {
+        lazyChunkControllersRef.current.set(reqKey, {
+          controller,
+          chunkStart: rangeChunkStart,
+          chunkEnd: rangeChunkEnd,
+          chunkIds: rangeChunkIds,
+        });
+      }
+
       Promise.resolve(
-        dataSource.getRows({
+        getRowsFn({
           start: range.start,
           end: range.end,
-          sortModel,
-          filterModel,
+          sortModel: stableSortModel,
+          filterModel: stableFilterModel,
+          signal: controller?.signal,
         }),
       )
         .then((res) => {
+          lazyChunkControllersRef.current.delete(reqKey);
+          if (lazyQueryEpochRef.current !== epoch || controller?.signal.aborted) {
+            return;
+          }
           for (let c = rangeChunkStart; c <= rangeChunkEnd; c += 1) {
             lazyInFlightChunksRef.current.delete(c);
           }
-          if (lazyQueryEpochRef.current !== epoch) return;
           const fetched = res.rows ?? [];
+          const nextTotal =
+            typeof res.rowCount === 'number' ? res.rowCount : lazyTotalCount;
           if (typeof res.rowCount === 'number' && res.rowCount !== lazyTotalCount) {
             setLazyTotalCount(res.rowCount);
+          }
+          for (const cid of collectCompletedChunkIds({
+            rangeStart: range.start,
+            fetchedLength: fetched.length,
+            chunkSize: lazyLoadingChunkSize,
+            totalRowCount: nextTotal,
+          })) {
+            lazyLoadedChunksRef.current.add(cid);
           }
           setLazyRowMap((prev) =>
             mergeLazyRowsIntoMap(prev, range.start, fetched),
           );
         })
         .catch((err) => {
+          lazyChunkControllersRef.current.delete(reqKey);
+          if (
+            lazyQueryEpochRef.current !== epoch ||
+            isAbortLikeError(err, controller?.signal)
+          ) {
+            return;
+          }
           for (let c = rangeChunkStart; c <= rangeChunkEnd; c += 1) {
             lazyInFlightChunksRef.current.delete(c);
           }
-          if (lazyQueryEpochRef.current !== epoch) return;
           onDataSourceErrorRef.current?.(err);
         });
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
+    dataSourceGetRowsRef,
     isViewportLazy,
-    dataSource,
-    lazyTotalCount,
+    lazyChunkControllersRef,
+    lazyInFlightChunksRef,
+    lazyLoadedChunksRef,
     lazyLoadingChunkSize,
     lazyRowMap,
-    virtualWindow.startIndex,
+    lazyTotalCount,
+    onDataSourceErrorRef,
+    stableFilterModel,
+    stableSortModel,
     virtualWindow.endIndex,
-    sortModelSig,
-    filterModelSig,
+    virtualWindow.startIndex,
   ]);
 
   const visibleRenderEntries = useMemo<RenderEntry[]>(() => {
@@ -2017,54 +2528,176 @@ export function DataGridPro<R extends GridValidRowModel>(
     return rows.filter(predicate);
   }, [activeChartCrossFilter, columns, filterModel, filteredRows, pivotMode, rows]);
 
-  // Publish lifecycle events to apiRef.current.subscribeEvent listeners (skipping initial mount)
-  const eventBusMountedRef = useRef(false);
+  const effectiveColumnByFieldMap = useMemo(() => {
+    const map = new Map<string, GridColDef<R>>();
+    for (const col of effectiveColumns) {
+      map.set(col.field, col);
+    }
+    return map;
+  }, [effectiveColumns]);
+
+  // Publish lifecycle events to apiRef.current.subscribeEvent listeners (StrictMode-safe mount skip, zero JSON.stringify)
+  const prevEventStateRef = useRef<{
+    sort?: typeof stableSortModel;
+    filter?: typeof stableFilterModel;
+    paginationPage?: number;
+    paginationPageSize?: number;
+    selection?: GridRowId[];
+    density?: string;
+    colVis?: typeof columnVisibility;
+    editHistoryPast?: number;
+    editHistoryFuture?: number;
+    sidebar?: GridSidebarPanel | null | undefined;
+    sidebarInitialized?: boolean;
+    charts?: boolean;
+  }>({});
+  const stableSelectedIds = useStableValue(selectedIds, areShallowArraysEqual);
+  const stableColumnVisibility = useStableValue(
+    columnVisibility,
+    areShallowRecordsEqual,
+  );
+
   useEffect(() => {
-    eventBusMountedRef.current = true;
-  }, []);
+    if (!apiRef) return;
+    if (prevEventStateRef.current.sort === undefined) {
+      prevEventStateRef.current.sort = stableSortModel;
+      return;
+    }
+    if (!areSortModelsEqual(prevEventStateRef.current.sort, stableSortModel)) {
+      prevEventStateRef.current.sort = stableSortModel;
+      eventBusRef.current.publish('sortModelChange', stableSortModel);
+    }
+  }, [apiRef, stableSortModel]);
   useEffect(() => {
-    if (!eventBusMountedRef.current) return;
-    eventBusRef.current.publish('sortModelChange', sortModel);
-  }, [sortModelSig]);
+    if (!apiRef) return;
+    if (prevEventStateRef.current.filter === undefined) {
+      prevEventStateRef.current.filter = stableFilterModel;
+      return;
+    }
+    if (
+      !areFilterModelsEqual(prevEventStateRef.current.filter, stableFilterModel)
+    ) {
+      prevEventStateRef.current.filter = stableFilterModel;
+      eventBusRef.current.publish('filterModelChange', stableFilterModel);
+    }
+  }, [apiRef, stableFilterModel]);
   useEffect(() => {
-    if (!eventBusMountedRef.current) return;
-    eventBusRef.current.publish('filterModelChange', filterModel);
-  }, [filterModelSig]);
+    if (!apiRef) return;
+    if (prevEventStateRef.current.paginationPage === undefined) {
+      prevEventStateRef.current.paginationPage = paginationModel.page;
+      prevEventStateRef.current.paginationPageSize = paginationModel.pageSize;
+      return;
+    }
+    if (
+      prevEventStateRef.current.paginationPage !== paginationModel.page ||
+      prevEventStateRef.current.paginationPageSize !== paginationModel.pageSize
+    ) {
+      prevEventStateRef.current.paginationPage = paginationModel.page;
+      prevEventStateRef.current.paginationPageSize = paginationModel.pageSize;
+      eventBusRef.current.publish('paginationModelChange', {
+        page: paginationModel.page,
+        pageSize: paginationModel.pageSize,
+      });
+    }
+  }, [apiRef, paginationModel.page, paginationModel.pageSize]);
   useEffect(() => {
-    if (!eventBusMountedRef.current) return;
-    eventBusRef.current.publish('paginationModelChange', paginationModel);
-  }, [paginationModel.page, paginationModel.pageSize]);
-  const selectedIdsSig = selectedIds.map(String).join(',');
+    if (!apiRef) return;
+    if (prevEventStateRef.current.selection === undefined) {
+      prevEventStateRef.current.selection = stableSelectedIds;
+      return;
+    }
+    if (
+      !areShallowArraysEqual(
+        prevEventStateRef.current.selection,
+        stableSelectedIds,
+      )
+    ) {
+      prevEventStateRef.current.selection = stableSelectedIds;
+      eventBusRef.current.publish('rowSelectionChange', stableSelectedIds);
+    }
+  }, [apiRef, stableSelectedIds]);
   useEffect(() => {
-    if (!eventBusMountedRef.current) return;
-    eventBusRef.current.publish('rowSelectionChange', selectedIds);
-  }, [selectedIdsSig]);
+    if (!apiRef) return;
+    if (prevEventStateRef.current.density === undefined) {
+      prevEventStateRef.current.density = density;
+      return;
+    }
+    if (prevEventStateRef.current.density !== density) {
+      prevEventStateRef.current.density = density;
+      eventBusRef.current.publish('densityChange', density);
+    }
+  }, [apiRef, density]);
   useEffect(() => {
-    if (!eventBusMountedRef.current) return;
-    eventBusRef.current.publish('densityChange', density);
-  }, [density]);
-  const colVisSig = JSON.stringify(columnVisibility);
+    if (!apiRef) return;
+    if (prevEventStateRef.current.colVis === undefined) {
+      prevEventStateRef.current.colVis = stableColumnVisibility;
+      return;
+    }
+    if (
+      !areShallowRecordsEqual(
+        prevEventStateRef.current.colVis,
+        stableColumnVisibility,
+      )
+    ) {
+      prevEventStateRef.current.colVis = stableColumnVisibility;
+      eventBusRef.current.publish(
+        'columnVisibilityModelChange',
+        stableColumnVisibility,
+      );
+    }
+  }, [apiRef, stableColumnVisibility]);
   useEffect(() => {
-    if (!eventBusMountedRef.current) return;
-    eventBusRef.current.publish('columnVisibilityModelChange', columnVisibility);
-  }, [colVisSig]);
+    if (!apiRef) return;
+    if (prevEventStateRef.current.editHistoryPast === undefined) {
+      prevEventStateRef.current.editHistoryPast = editHistory.past.length;
+      prevEventStateRef.current.editHistoryFuture = editHistory.future.length;
+      return;
+    }
+    if (
+      prevEventStateRef.current.editHistoryPast !== editHistory.past.length ||
+      prevEventStateRef.current.editHistoryFuture !== editHistory.future.length
+    ) {
+      prevEventStateRef.current.editHistoryPast = editHistory.past.length;
+      prevEventStateRef.current.editHistoryFuture = editHistory.future.length;
+      eventBusRef.current.publish('editHistoryChange', {
+        canUndo: editHistory.past.length > 0,
+        canRedo: editHistory.future.length > 0,
+        pastCount: editHistory.past.length,
+        futureCount: editHistory.future.length,
+      });
+    }
+  }, [apiRef, editHistory.future.length, editHistory.past.length]);
   useEffect(() => {
-    if (!eventBusMountedRef.current) return;
-    eventBusRef.current.publish('editHistoryChange', {
-      canUndo: editHistory.past.length > 0,
-      canRedo: editHistory.future.length > 0,
-      pastCount: editHistory.past.length,
-      futureCount: editHistory.future.length,
-    });
-  }, [editHistory.past.length, editHistory.future.length]);
+    if (!apiRef) return;
+    if (!prevEventStateRef.current.sidebarInitialized) {
+      prevEventStateRef.current.sidebarInitialized = true;
+      prevEventStateRef.current.sidebar = activeSidebarPanel;
+      return;
+    }
+    if (prevEventStateRef.current.sidebar !== activeSidebarPanel) {
+      prevEventStateRef.current.sidebar = activeSidebarPanel;
+      eventBusRef.current.publish('sidebarPanelChange', activeSidebarPanel);
+    }
+  }, [apiRef, activeSidebarPanel]);
   useEffect(() => {
-    if (!eventBusMountedRef.current) return;
-    eventBusRef.current.publish('sidebarPanelChange', activeSidebarPanel);
-  }, [activeSidebarPanel]);
-  useEffect(() => {
-    if (!eventBusMountedRef.current) return;
-    eventBusRef.current.publish('chartsPanelOpenChange', chartsPanelOpen);
-  }, [chartsPanelOpen]);
+    if (!apiRef) return;
+    if (prevEventStateRef.current.charts === undefined) {
+      prevEventStateRef.current.charts = chartsPanelOpen;
+      return;
+    }
+    if (prevEventStateRef.current.charts !== chartsPanelOpen) {
+      prevEventStateRef.current.charts = chartsPanelOpen;
+      eventBusRef.current.publish('chartsPanelOpenChange', chartsPanelOpen);
+    }
+  }, [apiRef, chartsPanelOpen]);
+
+  const toggleChartsPanelSafe = useCallback(() => {
+    const next = !chartsPanelOpenRef.current;
+    if (next) {
+      setActiveSidebarPanel(null);
+    }
+    setChartsPanelOpen(next);
+  }, [setActiveSidebarPanel, setChartsPanelOpen]);
 
   // Official MUI X imperative apiRef population
   useEffect(() => {
@@ -2074,20 +2707,17 @@ export function DataGridPro<R extends GridValidRowModel>(
       exportState,
       restoreState,
 
-      // Rows
-      getRow: (id) => {
-        const key = String(id);
-        for (let i = 0; i < effectiveSourceRows.length; i += 1) {
-          const row = effectiveSourceRows[i];
-          if (String(resolveRowId(row, i, effectiveGetRowId)) === key) {
-            return row;
-          }
-        }
-        return null;
-      },
+      // Rows (O(1) cached lookup via getOrBuildRowByIdMap)
+      getRow: (id) => getOrBuildRowByIdMap().get(String(id)) ?? null,
       getAllRowIds: () =>
         effectiveSourceRows.map((row, idx) =>
-          resolveRowId(row, idx, effectiveGetRowId),
+          resolveRowId(
+            row,
+            lazyHydratedIndices && idx < lazyHydratedIndices.length
+              ? lazyHydratedIndices[idx]
+              : idx,
+            effectiveGetRowId,
+          ),
         ),
       getRowsCount: () =>
         typeof effectiveRowCount === 'number'
@@ -2099,6 +2729,40 @@ export function DataGridPro<R extends GridValidRowModel>(
       selectRow,
       updateRows: (updates) => {
         if (!updates.length) return;
+        if (isViewportLazy) {
+          setLazyRowMap((prev) => {
+            const next = new Map(prev);
+            const deleteIds = new Set<string>();
+            const patchById = new Map<string, (typeof updates)[number]>();
+            for (const u of updates) {
+              const k = String(u.id);
+              if (u._action === 'delete') {
+                deleteIds.add(k);
+                patchById.delete(k);
+              } else {
+                deleteIds.delete(k);
+                const existing = patchById.get(k);
+                patchById.set(k, existing ? { ...existing, ...u } : u);
+              }
+            }
+            for (const [absIdx, item] of prev.entries()) {
+              const k = String(resolveRowId(item, absIdx, effectiveGetRowId));
+              if (deleteIds.has(k)) {
+                next.delete(absIdx);
+              } else {
+                const patch = patchById.get(k);
+                if (patch) {
+                  const cleanPatch: Record<string, unknown> = { ...patch };
+                  delete cleanPatch._action;
+                  next.set(absIdx, { ...item, ...cleanPatch } as R);
+                }
+              }
+            }
+            return next;
+          });
+          eventBusRef.current.publish('rowsUpdate', updates);
+          return;
+        }
         const nextRows = applyRowUpdates(
           effectiveSourceRows,
           updates,
@@ -2109,14 +2773,13 @@ export function DataGridPro<R extends GridValidRowModel>(
         } else if (onRowsUpdate) {
           onRowsUpdate(nextRows);
         } else {
-          setInternalRowOverride(nextRows);
+          setInternalRowOverride({ baseRows: rows, rows: nextRows });
         }
         eventBusRef.current.publish('rowsUpdate', updates);
       },
 
-      // Columns
-      getColumn: (field) =>
-        effectiveColumns.find((c) => c.field === field) ?? null,
+      // Columns (O(1) lookup via effectiveColumnByFieldMap)
+      getColumn: (field) => effectiveColumnByFieldMap.get(field) ?? null,
       getAllColumns: () => [...effectiveColumns],
       getVisibleColumns: () => getVisibleDataColDefs(),
       setColumnVisibility: setColumnVisibilityField,
@@ -2158,20 +2821,16 @@ export function DataGridPro<R extends GridValidRowModel>(
         }
         setChartsPanelOpen(open);
       },
-      toggleChartsPanel: () => {
-        setChartsPanelOpen((prev) => {
-          const next = !prev;
-          if (next) {
-            setActiveSidebarPanel(null);
-          }
-          return next;
-        });
-      },
+      toggleChartsPanel: toggleChartsPanelSafe,
 
       // Export & Print
       exportDataAsCsv: (options) => handleExportCsv(options),
-      exportDataAsExcel: (options) => handleExportXlsx(options),
-      exportDataAsJson: (options) => handleExportJson(options),
+      exportDataAsExcel: (options) => {
+        void handleExportXlsx(options);
+      },
+      exportDataAsJson: (options) => {
+        void handleExportJson(options);
+      },
       exportDataAsPrint: () => setPrintPreviewOpen(true),
 
       // Edit History (Undo / Redo)
@@ -2201,8 +2860,10 @@ export function DataGridPro<R extends GridValidRowModel>(
       },
       setCellFocus: (id, field) => {
         const key = String(id);
-        const rowIndex = displayRows.findIndex((r) => r.id === key);
-        const colIndex = visibleLeafColumns.findIndex((c) => c.id === field);
+        const rowIndex = allRenderEntries.findIndex(
+          (entry) => entry.kind === 'data' && entry.row.id === key,
+        );
+        const colIndex = visualLeafColumns.findIndex((c) => c.id === field);
         if (rowIndex !== -1 && colIndex !== -1) {
           focusCellAt(rowIndex, colIndex);
         }
@@ -2227,13 +2888,15 @@ export function DataGridPro<R extends GridValidRowModel>(
         const key = String(id);
         const target = displayRows.find((r) => r.id === key);
         if (!target) return;
+        const resolvedId = idLookup.get(target.id) ?? id;
         const focusField =
           fieldToFocus ??
-          effectiveColumns.find((c) => canEditRowCell(target.original, c))
-            ?.field ??
+          effectiveColumns.find((c) =>
+            canEditRowCell(target.original, c, resolvedId),
+          )?.field ??
           '';
         if (focusField) {
-          startRowEditRef.current(target.original, id, focusField);
+          startRowEditRef.current(target.original, resolvedId, focusField);
         }
       },
       stopRowEditMode: ({ id, ignoreModifications }) => {
@@ -2246,7 +2909,15 @@ export function DataGridPro<R extends GridValidRowModel>(
         const key = String(id);
         const target = displayRows.find((r) => r.id === key);
         if (target) {
-          void commitRowEditRef.current(target.original);
+          const resolvedId = idLookup.get(target.id) ?? id;
+          void commitRowEditRef.current(
+            target.original,
+            undefined,
+            undefined,
+            undefined,
+            'stay',
+            resolvedId,
+          );
         } else {
           setEditingRow(null);
         }
@@ -2269,18 +2940,25 @@ export function DataGridPro<R extends GridValidRowModel>(
         },
       },
     };
+    return () => {
+      apiRef.current = null;
+    };
   }, [
     activeDataSourceCache,
+    allRenderEntries,
     apiRef,
     autosizeAllColumns,
+    canEditRowCell,
     densityMetrics.rowHeight,
     displayRows,
+    effectiveColumnByFieldMap,
     effectiveColumns,
     effectiveGetRowId,
     effectiveRowCount,
     effectiveSourceRows,
     exportState,
     focusCellAt,
+    getOrBuildRowByIdMap,
     getVisibleDataColDefs,
     handleExportCsv,
     handleExportJson,
@@ -2294,9 +2972,13 @@ export function DataGridPro<R extends GridValidRowModel>(
     handleShowPreferences,
     handleUndo,
     hasDataSource,
+    idLookup,
+    isViewportLazy,
+    lazyHydratedIndices,
     onRowsUpdate,
     pinColumn,
     restoreState,
+    rows,
     selectRow,
     setActiveSidebarPanel,
     setAggregationModel,
@@ -2313,8 +2995,9 @@ export function DataGridPro<R extends GridValidRowModel>(
     setSortModel,
     sortModel,
     table,
+    toggleChartsPanelSafe,
     totalRenderedRows,
-    visibleLeafColumns,
+    visualLeafColumns,
   ]);
 
   // Official MUI X Premium Delete/Backspace bulk cell range clear with Undo/Redo support
@@ -2327,6 +3010,7 @@ export function DataGridPro<R extends GridValidRowModel>(
       visibleColDefsForMatrix,
       cellRange,
       canEditRowCell,
+      resolveCanonicalRowId,
     );
     if (updates.length === 0 || updatedCells === 0) return;
 
@@ -2359,6 +3043,7 @@ export function DataGridPro<R extends GridValidRowModel>(
     processRowUpdate,
     recordEditBatch,
     renderRowsForMatrix,
+    resolveCanonicalRowId,
     visibleColDefsForMatrix,
   ]);
 
@@ -2528,6 +3213,7 @@ export function DataGridPro<R extends GridValidRowModel>(
         matrix,
         canEditRowCell,
         processCellPaste,
+        resolveCanonicalRowId,
       );
       if (updates.length === 0 || updatedCells === 0) return;
 
@@ -2563,6 +3249,7 @@ export function DataGridPro<R extends GridValidRowModel>(
       processRowUpdate,
       recordEditBatch,
       renderRowsForMatrix,
+      resolveCanonicalRowId,
       splitClipboardPastedText,
       visibleColDefsForMatrix,
     ],
@@ -2577,13 +3264,14 @@ export function DataGridPro<R extends GridValidRowModel>(
       colIdx: number,
       totalCols: number,
       nav: EditCommitNavigation,
+      rowIdOverride?: GridRowId,
     ) => {
       setEditingCell(null);
 
       // Move focus like official MUI X DataGrid (Enter -> down, Tab -> next, Shift+Tab -> prev)
       const moveFocus = () => {
         if (nav === 'down') {
-          focusCellAt(Math.min(displayRows.length - 1, rowIdx + 1), colIdx);
+          focusCellAt(Math.min(Math.max(0, totalRenderedRows - 1), rowIdx + 1), colIdx);
         } else if (nav === 'next') {
           focusCellAt(rowIdx, Math.min(totalCols - 1, colIdx + 1));
         } else if (nav === 'prev') {
@@ -2593,7 +3281,7 @@ export function DataGridPro<R extends GridValidRowModel>(
         }
       };
 
-      const rowId = resolveRowId(row, rowIdx, effectiveGetRowId);
+      const rowId = rowIdOverride ?? resolveCanonicalRowId(row, rowIdx);
       const validation = evaluateEditCellValidation(
         rawNextValue,
         row,
@@ -2628,12 +3316,12 @@ export function DataGridPro<R extends GridValidRowModel>(
       requestAnimationFrame(moveFocus);
     },
     [
-      displayRows.length,
-      effectiveGetRowId,
       focusCellAt,
       onProcessRowUpdateError,
       processRowUpdate,
       recordEditBatch,
+      resolveCanonicalRowId,
+      totalRenderedRows,
     ],
   );
 
@@ -2646,7 +3334,7 @@ export function DataGridPro<R extends GridValidRowModel>(
     ) => {
       const drafts: Record<string, unknown> = {};
       for (const colDef of effectiveColumns) {
-        if (canEditRowCell(row, colDef)) {
+        if (canEditRowCell(row, colDef, rowId)) {
           drafts[colDef.field] =
             colDef.field === focusField && initialTypedValue !== undefined
               ? initialTypedValue
@@ -2666,12 +3354,17 @@ export function DataGridPro<R extends GridValidRowModel>(
       rowIdx?: number,
       colIdx?: number,
       nav: EditCommitNavigation = 'stay',
+      rowIdOverride?: GridRowId,
     ) => {
       const activeDrafts = draftsOverride ?? editingRow?.drafts;
+      const activeEditingRowId = editingRow?.rowId;
       setEditingRow(null);
       if (!activeDrafts) return;
 
-      const rowId = resolveRowId(row, rowIdx ?? 0, effectiveGetRowId);
+      const rowId =
+        rowIdOverride ??
+        activeEditingRowId ??
+        resolveCanonicalRowId(row, rowIdx ?? 0);
       const merged = validateAndMergeRowEdits(
         row,
         activeDrafts,
@@ -2695,7 +3388,10 @@ export function DataGridPro<R extends GridValidRowModel>(
       if (rowIdx !== undefined && colIdx !== undefined) {
         requestAnimationFrame(() => {
           if (nav === 'down') {
-            focusCellAt(Math.min(displayRows.length - 1, rowIdx + 1), colIdx);
+            focusCellAt(
+              Math.min(Math.max(0, totalRenderedRows - 1), rowIdx + 1),
+              colIdx,
+            );
           } else {
             focusCellAt(rowIdx, colIdx);
           }
@@ -2704,24 +3400,28 @@ export function DataGridPro<R extends GridValidRowModel>(
     },
     [
       canEditRowCell,
-      displayRows.length,
       editingRow?.drafts,
+      editingRow?.rowId,
       effectiveColumns,
-      effectiveGetRowId,
       focusCellAt,
       onProcessRowUpdateError,
       processRowUpdate,
       recordEditBatch,
+      resolveCanonicalRowId,
+      totalRenderedRows,
     ],
   );
 
-  const startRowEditRef = useRef(startRowEdit);
-  startRowEditRef.current = startRowEdit;
-  const commitRowEditRef = useRef(commitRowEdit);
-  commitRowEditRef.current = commitRowEdit;
+  const startRowEditRef = useLatest(startRowEdit);
+  const commitRowEditRef = useLatest(commitRowEdit);
+  const editingRowRef = useLatest(editingRow);
+  const displayRowsRef = useLatest(displayRows);
+  const effectiveColumnsRef = useLatest(effectiveColumns);
+  const canEditRowCellRef = useLatest(canEditRowCell);
+  const idLookupRef = useLatest(idLookup);
 
-  // Official MUI X controlled `cellModesModel` bidirectional sync
-  const lastCellModesSigRef = useRef<string>('');
+  // Official MUI X controlled `cellModesModel` bidirectional sync (zero JSON.stringify)
+  const lastCellModeRef = useRef<{ rowId: string; field: string } | null>(null);
   useEffect(() => {
     if (!cellModesModel) return;
     let foundEdit: { rowId: GridRowId; field: string } | null = null;
@@ -2734,6 +3434,9 @@ export function DataGridPro<R extends GridValidRowModel>(
       }
       if (foundEdit) break;
     }
+    lastCellModeRef.current = foundEdit
+      ? { rowId: String(foundEdit.rowId), field: foundEdit.field }
+      : null;
     setEditingCell((prev) => {
       if (!foundEdit) return prev ? null : prev;
       if (
@@ -2747,23 +3450,38 @@ export function DataGridPro<R extends GridValidRowModel>(
     });
   }, [cellModesModel]);
 
+  const editingCellRowId = editingCell?.rowId;
+  const editingCellField = editingCell?.field;
   useEffect(() => {
-    const nextModel: GridCellModesModel = editingCell
-      ? {
-          [editingCell.rowId]: {
-            [editingCell.field]: { mode: GridCellModes.Edit },
-          },
-        }
-      : {};
-    const sig = JSON.stringify(nextModel);
-    if (sig === lastCellModesSigRef.current) return;
-    lastCellModesSigRef.current = sig;
+    const nextPair =
+      editingCellRowId !== undefined && editingCellField !== undefined
+        ? { rowId: String(editingCellRowId), field: editingCellField }
+        : null;
+    const prevPair = lastCellModeRef.current;
+    const unchanged =
+      (prevPair === null && nextPair === null) ||
+      (prevPair !== null &&
+        nextPair !== null &&
+        prevPair.rowId === nextPair.rowId &&
+        prevPair.field === nextPair.field);
+    if (unchanged) return;
+    lastCellModeRef.current = nextPair;
+    const nextModel: GridCellModesModel =
+      editingCellRowId !== undefined && editingCellField !== undefined
+        ? {
+            [editingCellRowId]: {
+              [editingCellField]: { mode: GridCellModes.Edit },
+            },
+          }
+        : {};
     onCellModesModelChange?.(nextModel);
     eventBusRef.current.publish('cellModesModelChange', nextModel);
-  }, [editingCell, onCellModesModelChange]);
+  }, [editingCellRowId, editingCellField, onCellModesModelChange]);
 
-  // Official MUI X controlled `rowModesModel` bidirectional sync
-  const lastRowModesSigRef = useRef<string>('');
+  // Official MUI X controlled `rowModesModel` bidirectional sync (zero JSON.stringify)
+  const lastRowModeRef = useRef<{ rowId: string; fieldToFocus: string } | null>(
+    null,
+  );
   useEffect(() => {
     if (!rowModesModel) return;
     let foundEdit: { rowId: GridRowId; fieldToFocus?: string } | null = null;
@@ -2777,16 +3495,26 @@ export function DataGridPro<R extends GridValidRowModel>(
         ignoreOnStop = true;
       }
     }
+    const currentEditingRow = editingRowRef.current;
+    const currentDisplayRows = displayRowsRef.current;
     if (!foundEdit) {
-      if (editingRow) {
+      lastRowModeRef.current = null;
+      if (currentEditingRow) {
         if (ignoreOnStop) {
           setEditingRow(null);
         } else {
-          const target = displayRows.find(
-            (r) => String(r.id) === String(editingRow.rowId),
+          const target = currentDisplayRows.find(
+            (r) => String(r.id) === String(currentEditingRow.rowId),
           );
           if (target) {
-            void commitRowEditRef.current(target.original);
+            void commitRowEditRef.current(
+              target.original,
+              undefined,
+              undefined,
+              undefined,
+              'stay',
+              currentEditingRow.rowId,
+            );
           } else {
             setEditingRow(null);
           }
@@ -2794,40 +3522,70 @@ export function DataGridPro<R extends GridValidRowModel>(
       }
       return;
     }
-    if (editingRow && String(editingRow.rowId) === String(foundEdit.rowId)) {
+    if (
+      currentEditingRow &&
+      String(currentEditingRow.rowId) === String(foundEdit.rowId)
+    ) {
       return;
     }
-    const target = displayRows.find(
+    const target = currentDisplayRows.find(
       (r) => String(r.id) === String(foundEdit!.rowId),
     );
     if (target) {
+      const resolvedId = idLookupRef.current.get(target.id) ?? foundEdit.rowId;
       const focusField =
         foundEdit.fieldToFocus ??
-        effectiveColumns.find((c) => canEditRowCell(target.original, c))
-          ?.field ??
+        effectiveColumnsRef.current.find((c) =>
+          canEditRowCellRef.current(target.original, c, resolvedId),
+        )?.field ??
         '';
       if (focusField) {
-        startRowEditRef.current(target.original, foundEdit.rowId, focusField);
+        lastRowModeRef.current = {
+          rowId: String(resolvedId),
+          fieldToFocus: focusField,
+        };
+        startRowEditRef.current(target.original, resolvedId, focusField);
       }
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rowModesModel]);
+  }, [
+    canEditRowCellRef,
+    commitRowEditRef,
+    displayRowsRef,
+    editingRowRef,
+    effectiveColumnsRef,
+    idLookupRef,
+    rowModesModel,
+    startRowEditRef,
+  ]);
 
+  const editingRowId = editingRow?.rowId;
+  const editingRowFocusField = editingRow?.focusField;
   useEffect(() => {
-    const nextModel: GridRowModesModel = editingRow
-      ? {
-          [editingRow.rowId]: {
-            mode: GridRowModes.Edit,
-            fieldToFocus: editingRow.focusField,
-          },
-        }
-      : {};
-    const sig = JSON.stringify(nextModel);
-    if (sig === lastRowModesSigRef.current) return;
-    lastRowModesSigRef.current = sig;
+    const nextPair =
+      editingRowId !== undefined && editingRowFocusField !== undefined
+        ? { rowId: String(editingRowId), fieldToFocus: editingRowFocusField }
+        : null;
+    const prevPair = lastRowModeRef.current;
+    const unchanged =
+      (prevPair === null && nextPair === null) ||
+      (prevPair !== null &&
+        nextPair !== null &&
+        prevPair.rowId === nextPair.rowId &&
+        prevPair.fieldToFocus === nextPair.fieldToFocus);
+    if (unchanged) return;
+    lastRowModeRef.current = nextPair;
+    const nextModel: GridRowModesModel =
+      editingRowId !== undefined && editingRowFocusField !== undefined
+        ? {
+            [editingRowId]: {
+              mode: GridRowModes.Edit,
+              fieldToFocus: editingRowFocusField,
+            },
+          }
+        : {};
     onRowModesModelChange?.(nextModel);
     eventBusRef.current.publish('rowModesModelChange', nextModel);
-  }, [editingRow, onRowModesModelChange]);
+  }, [editingRowId, editingRowFocusField, onRowModesModelChange]);
 
   const handleRowReorderDrop = useCallback(
     (
@@ -2909,6 +3667,73 @@ export function DataGridPro<R extends GridValidRowModel>(
         !c.getIsVisible(),
     ).length;
 
+  const sidebarPinnedColumns = useMemo(() => {
+    const left: string[] = [];
+    const right: string[] = [];
+    for (const [field, info] of Object.entries(pinnedLayout)) {
+      if (info.side === 'left') left.push(field);
+      else if (info.side === 'right') right.push(field);
+    }
+    return { left, right };
+  }, [pinnedLayout]);
+
+  const findLastDataRowIndex = useCallback(
+    (minRow: number) => {
+      for (let r = allRenderEntries.length - 1; r >= minRow; r -= 1) {
+        if (allRenderEntries[r]?.kind === 'data') {
+          return r;
+        }
+      }
+      return minRow;
+    },
+    [allRenderEntries],
+  );
+
+  const bodyRowActionsRef = useLatest<GridBodyRowActions<R>>({
+    columns,
+    rowGroupingModel,
+    hasTreeData,
+    displayRows,
+    allRenderEntriesCount: allRenderEntries.length,
+    findLastDataRowIndex,
+    orderedVisibleDataRowIds,
+    cellRange,
+    editingRow,
+    draggedRowId,
+    draggedRowIdRef,
+    lastCheckedRowIdRef,
+    shiftClickHandledRef,
+    isDraggingSelectionRef,
+    isFillDraggingRef,
+    fillSourceRangeRef,
+    fillPreviewRangeRef,
+    eventBus: eventBusRef.current,
+    attachRowDragGhost,
+    onRowClick,
+    onRowDoubleClick,
+    onCellClick,
+    onCellDoubleClick,
+    onToggleServerTreeNode: handleToggleServerTreeNode,
+    toggleDetailPanel,
+    selectRowRange,
+    handleRowReorderDrop,
+    startRowEdit,
+    commitRowEdit,
+    handleCommitCellEdit,
+    focusCellAt,
+    setEditingCell,
+    setEditingRow,
+    setCellRange,
+    setFillPreviewRange,
+    setCellContextMenu,
+    setDraggedRowId,
+    setRowDropTarget,
+    commitAutoFill,
+  });
+
+  const moreActionsLabel =
+    localeText.toolbarColumns === 'Columns' ? 'More actions' : '更多操作';
+
   return (
     <Paper
       variant="outlined"
@@ -2928,6 +3753,7 @@ export function DataGridPro<R extends GridValidRowModel>(
       data-sidebar-open={activeSidebarPanel ? 'true' : 'false'}
       sx={{
         ...gridThemeVars,
+        '--DataGrid-cellFontSize': `${densityMetrics.fontSize}px`,
         display: 'flex',
         flexDirection: 'column',
         width: '100%',
@@ -2962,13 +3788,7 @@ export function DataGridPro<R extends GridValidRowModel>(
               setChartsPanelOpen(false);
             }
           };
-          const handleToggleChartsPanel = () => {
-            setChartsPanelOpen((prev) => {
-              const next = !prev;
-              if (next) setActiveSidebarPanel(null);
-              return next;
-            });
-          };
+          const handleToggleChartsPanel = toggleChartsPanelSafe;
           const handleToggleSidebar = () => {
             if (activeSidebarPanel) {
               setActiveSidebarPanel(null);
@@ -3132,7 +3952,7 @@ export function DataGridPro<R extends GridValidRowModel>(
                 eventBusRef.current.publish('rowDoubleClick', params);
               }}
               resolveRowIdForRow={(row, idx) =>
-                resolveRowId(row, idx, effectiveGetRowId)
+                resolveCanonicalRowId(row, idx)
               }
               allSelected={table.getIsAllPageRowsSelected()}
               someSelected={table.getIsSomePageRowsSelected()}
@@ -3312,7 +4132,7 @@ export function DataGridPro<R extends GridValidRowModel>(
             <GridPinnedRowsSection
               position="top"
               rows={effectivePinnedRows.top}
-              visibleColumns={visibleLeafColumns}
+              visibleColumns={visualLeafColumns}
               getRowId={effectiveGetRowId}
               densityMetrics={densityMetrics}
               stickyTopOffset={stickyHeaderTotalHeight}
@@ -3447,48 +4267,12 @@ export function DataGridPro<R extends GridValidRowModel>(
 
                   if (entry.kind === 'lazy-skeleton') {
                     return (
-                      <Box
+                      <GridLazySkeletonRow
                         key={`lazy-skel-${entry.absIndex}`}
-                        role="row"
-                        className="MuiDataGrid-row MuiDataGrid-row--skeleton"
-                        data-rowindex={entry.absIndex}
-                        data-skeleton-row="true"
-                        sx={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          width: '100%',
-                          height: densityMetrics.rowHeight,
-                          borderBottom:
-                            '1px solid var(--DataGrid-rowBorderColor, #E0E0E0)',
-                          bgcolor: 'var(--DataGrid-containerBackground, #FFFFFF)',
-                        }}
-                      >
-                        {visualLeafColumns.map((col, cIdx) => {
-                          const w = col.getSize();
-                          return (
-                            <Box
-                              key={`skel-cell-${entry.absIndex}-${col.id}`}
-                              role="gridcell"
-                              sx={{
-                                width: w,
-                                minWidth: w,
-                                maxWidth: w,
-                                px: 1.25,
-                                display: 'flex',
-                                alignItems: 'center',
-                                boxSizing: 'border-box',
-                              }}
-                            >
-                              <Skeleton
-                                variant="rounded"
-                                height={14}
-                                width={`${52 + ((entry.absIndex * 17 + cIdx * 23) % 34)}%`}
-                                sx={{ borderRadius: '3px' }}
-                              />
-                            </Box>
-                          );
-                        })}
-                      </Box>
+                        absIndex={entry.absIndex}
+                        rowHeight={densityMetrics.rowHeight}
+                        visualLeafColumns={visualLeafColumns}
+                      />
                     );
                   }
 
@@ -3500,7 +4284,7 @@ export function DataGridPro<R extends GridValidRowModel>(
                         rowIndex={rowIndex}
                         isExpanded={expandedTreeGroups.has(entry.treeNode.id)}
                         onToggle={toggleTreeGroup}
-                        visibleColumns={visibleLeafColumns}
+                        visibleColumns={visualLeafColumns}
                         aggregationModel={aggregationModel}
                         groupingColDef={groupingColDef}
                         rowGroupingModel={
@@ -3522,1405 +4306,130 @@ export function DataGridPro<R extends GridValidRowModel>(
                   }
 
                   const row = entry.row;
-                  const treeLeafNode = entry.treeNode;
-                  const isSelected = row.getIsSelected();
-                  const canSelectRow = row.getCanSelect();
-                  const rowId = resolveRowId(
-                    row.original,
-                    rowIndex,
-                    effectiveGetRowId,
-                  );
-                  const rowHeightCfg = resolveRowHeightConfig(
-                    row.original,
-                    rowId,
-                    densityMetrics.rowHeight,
-                    pivotMode ? undefined : getRowHeight,
-                  );
-                  const customRowClassName = getRowClassName
-                    ? getRowClassName({ id: rowId, row: row.original })
-                    : '';
+                  const rowId =
+                    idLookup.get(row.id) ??
+                    resolveCanonicalRowId(row.original, rowIndex);
                   const isRowInEditMode =
-                    editMode === 'row' && editingRow?.rowId === rowId;
-                const isExpanded =
-                  Boolean(effectiveDetailPanelContent) &&
-                  expandedRowIds.includes(rowId);
-                const isRowDragged = draggedRowId === rowId;
-                const rowDropPos =
-                  rowDropTarget?.rowId === rowId && !isRowDragged
-                    ? rowDropTarget.position
-                    : null;
-                const rowBg = isRowInEditMode
-                  ? 'var(--DataGrid-editingRowBg, #F5F9FF)'
-                  : isRowDragged
-                    ? 'var(--DataGrid-rowSelectedBackground, #EDF4FC)'
-                    : isSelected
-                      ? 'var(--DataGrid-rowSelectedBackground, #EDF4FC)'
-                      : 'var(--DataGrid-containerBackground, #FFFFFF)';
-                const rowHoverBg = isRowInEditMode
-                  ? 'var(--DataGrid-editingRowBg, #F5F9FF)'
-                  : isSelected
-                    ? 'var(--DataGrid-rowSelectedHoverBackground, #E3EFFB)'
-                    : 'var(--DataGrid-rowHoverBackground, #F5F5F5)';
-                const visibleCells = row.getVisibleCells();
-                const colSpanLayouts = computeColSpanRow(
-                  row.original,
-                  visibleColDefsForMatrix,
-                  visibleCells.map((c) => c.column.getSize()),
-                );
-                const detailHeight =
-                  isExpanded && getDetailPanelHeight
-                    ? getDetailPanelHeight({ id: rowId, row: row.original })
-                    : 'auto';
-                const rowSpacing = getRowSpacing
-                  ? getRowSpacing({
-                      id: rowId,
-                      model: row.original,
-                      isFirstVisible: rowIndex === 0,
-                      isLastVisible: rowIndex === totalRenderedRows - 1,
-                      indexRelativeToCurrentPage: rowIndex,
-                    })
-                  : undefined;
+                    editMode === 'row' &&
+                    editingRow !== null &&
+                    String(editingRow.rowId) === String(rowId);
+                  const isRowCellEditing =
+                    editMode === 'cell' &&
+                    editingCell !== null &&
+                    String(editingCell.rowId) === String(rowId);
+                  const isExpanded =
+                    Boolean(effectiveDetailPanelContent) &&
+                    expandedRowIdSet.has(rowId);
+                  const shouldMountDetailPanel =
+                    Boolean(effectiveDetailPanelContent) &&
+                    (isExpanded || everExpandedDetailIds.has(String(rowId)));
+                  const isRowDragged =
+                    draggedRowId !== null &&
+                    String(draggedRowId) === String(rowId);
+                  const rowDropPos =
+                    rowDropTarget &&
+                    String(rowDropTarget.rowId) === String(rowId) &&
+                    !isRowDragged
+                      ? rowDropTarget.position
+                      : null;
+                  const rowOverlapsCellRange = Boolean(
+                    normalizedCellRange &&
+                      rowIndex >= normalizedCellRange.minRow &&
+                      rowIndex <= normalizedCellRange.maxRow,
+                  );
+                  const rowOverlapsFillPreview = Boolean(
+                    normalizedFillPreviewRange &&
+                      rowIndex >= normalizedFillPreviewRange.minRow &&
+                      rowIndex <= normalizedFillPreviewRange.maxRow,
+                  );
+                  const fillHandleColIndex =
+                    normalizedCellRange &&
+                    rowIndex === normalizedCellRange.maxRow
+                      ? normalizedCellRange.maxCol
+                      : -1;
+                  const serverTreeNode = isServerTreeMode
+                    ? serverTreeMetaById.get(String(rowId))
+                    : undefined;
 
-                const renderBodyCell = (
-                  cell: (typeof visibleCells)[number],
-                  colIndex: number,
-                ) => {
-                        const colSpanInfo = colSpanLayouts[colIndex];
-                        if (colSpanInfo?.covered) {
-                          return null;
-                        }
-                        const colId = cell.column.id;
-                        const rowSpanVal = effectiveRowSpanning
-                          ? (rowSpanMatrix.get(`${rowIndex}:${colId}`) ?? 1)
-                          : 1;
-                        if (rowSpanVal === 0) {
-                          const cellWidth =
-                            colSpanInfo?.totalWidth ?? cell.column.getSize();
-                          return (
-                            <Box
-                              key={cell.id}
-                              role="gridcell"
-                              aria-hidden="true"
-                              data-field={colId}
-                              data-row-index={rowIndex}
-                              data-col-index={colIndex}
-                              data-row-spanned="true"
-                              sx={{
-                                width: cellWidth,
-                                minWidth: cellWidth,
-                                maxWidth: cellWidth,
-                                height: '100%',
-                                flexShrink: 0,
-                                pointerEvents: 'none',
-                                boxSizing: 'border-box',
-                              }}
-                            />
-                          );
-                        }
-                        const isRowSpanAnchor = rowSpanVal > 1;
-                        const cellRenderWidth =
-                          colSpanInfo && colSpanInfo.spanCount > 1
-                            ? colSpanInfo.totalWidth
-                            : cell.column.getSize();
-                        const meta = cell.column.columnDef.meta as
-                          | ColumnMetaExt<R>
-                          | undefined;
-                        const colDef = meta?.colDef;
-                        const isCheckboxCol =
-                          colId === GRID_CHECKBOX_SELECTION_FIELD;
-                        const isReorderCol = colId === GRID_REORDER_COL_FIELD;
-                        const isDetailToggleCol =
-                          colId === GRID_DETAIL_PANEL_TOGGLE_FIELD;
-                        const isHierarchyCol = isHierarchyColId(colId);
-                        const isUtilityCol =
-                          isCheckboxCol || isReorderCol || isDetailToggleCol;
-                        const isSelectableDataCell =
-                          !isUtilityCol &&
-                          !isHierarchyCol &&
-                          colDef?.type !== 'actions';
-                        const isColumnEditable =
-                          Boolean(colDef?.editable) &&
-                          !isUtilityCol &&
-                          !isHierarchyCol &&
-                          colDef?.type !== 'actions';
-                        const isEditable =
-                          isColumnEditable &&
-                          Boolean(colDef && canEditRowCell(row.original, colDef));
-                        const isCellEditLocked = isColumnEditable && !isEditable;
-                        const isEditing =
-                          (editMode === 'cell' &&
-                            editingCell?.rowId === rowId &&
-                            editingCell?.field === colId) ||
-                          (isRowInEditMode && isEditable);
-                        const isColumnBeingDragged = draggedField === colId;
-                        const rangeEdges =
-                          effectiveCellSelection &&
-                          isSelectableDataCell &&
-                          !isEditing
-                            ? getCellRangeEdges(rowIndex, colIndex, cellRange)
-                            : null;
-                        const isInRangeHighlight =
-                          Boolean(rangeEdges) && isMultiCellRange;
-                        const isSingleSelectedCell =
-                          Boolean(rangeEdges) && !isMultiCellRange;
-                        const fillPreviewEdges =
-                          effectiveCellSelection &&
-                          fillPreviewRange &&
-                          isSelectableDataCell
-                            ? getCellRangeEdges(
-                                rowIndex,
-                                colIndex,
-                                fillPreviewRange,
-                              )
-                            : null;
-                        const isInFillPreview = Boolean(
-                          fillPreviewEdges &&
-                            cellRange &&
-                            !isCellInRange(rowIndex, colIndex, cellRange),
-                        );
-                        const isFillHandleCorner = Boolean(
-                          effectiveCellSelection &&
-                            processRowUpdate &&
-                            !isEditing &&
-                            isSelectableDataCell &&
-                            normalizedCellRange &&
-                            rowIndex === normalizedCellRange.maxRow &&
-                            colIndex === normalizedCellRange.maxCol,
-                        );
-                        const rangeBorderShadows: string[] = [];
-                        if (isInRangeHighlight && rangeEdges) {
-                          if (rangeEdges.top) {
-                            rangeBorderShadows.push(
-                              `inset 0 1px 0 0 ${gridPalette.primary}`,
-                            );
-                          }
-                          if (rangeEdges.right) {
-                            rangeBorderShadows.push(
-                              `inset -1px 0 0 0 ${gridPalette.primary}`,
-                            );
-                          }
-                          if (rangeEdges.bottom) {
-                            rangeBorderShadows.push(
-                              `inset 0 -1px 0 0 ${gridPalette.primary}`,
-                            );
-                          }
-                          if (rangeEdges.left) {
-                            rangeBorderShadows.push(
-                              `inset 1px 0 0 0 ${gridPalette.primary}`,
-                            );
-                          }
-                        } else if (isSingleSelectedCell) {
-                          rangeBorderShadows.push(
-                            `inset 0 0 0 1.5px ${gridPalette.primary}`,
-                          );
-                        }
-                        const rangeBoxShadow =
-                          rangeBorderShadows.length > 0
-                            ? rangeBorderShadows.join(', ')
-                            : undefined;
-
-                        const pinnedInfo = pinnedLayout[colId];
-                        const isPinned = pinnedInfo && pinnedInfo.side !== false;
-                        const isLeftBoundary =
-                          pinnedInfo?.side === 'left' && pinnedInfo.isBoundary;
-                        const isRightBoundary =
-                          pinnedInfo?.side === 'right' && pinnedInfo.isBoundary;
-                        const showPinnedBorder =
-                          pinnedColumnsSectionSeparator === 'border-and-shadow' ||
-                          pinnedColumnsSectionSeparator === 'border';
-                        const showPinnedShadow =
-                          pinnedColumnsSectionSeparator === 'border-and-shadow' ||
-                          pinnedColumnsSectionSeparator === 'shadow';
-                        const hasLeftSectionBorder =
-                          isLeftBoundary && showPinnedBorder;
-                        const hasRightSectionBorder =
-                          isRightBoundary && showPinnedBorder;
-                        const isPinnedBoundary =
-                          isLeftBoundary || isRightBoundary;
-
-                        const align =
-                          colDef?.align ?? getDefaultAlignForType(colDef?.type);
-                        const isTabular =
-                          colDef?.type === 'number' || colDef?.type === 'date';
-
-                        const rawValue = cell.getValue();
-                        const formattedValue = colDef
-                          ? formatCellValue(rawValue, row.original, colDef)
-                          : String(rawValue ?? '');
-
-                        const contentJustify = isUtilityCol
-                          ? 'center'
-                          : align === 'right'
-                            ? 'flex-end'
-                            : align === 'center'
-                              ? 'center'
-                              : 'flex-start';
-
-                        const cellContent = isEditing && colDef ? (
-                          <GridEditCell
-                            row={row.original}
-                            rowId={rowId}
-                            value={
-                              isRowInEditMode
-                                ? editingRow?.drafts[colId] ?? rawValue
-                                : rawValue
-                            }
-                            initialTypedValue={
-                              isRowInEditMode
-                                ? editingRow?.focusField === colId
-                                  ? editingRow.initialTypedValue
-                                  : undefined
-                                : editingCell?.initialTypedValue
-                            }
-                            colDef={colDef}
-                            fontSize={densityMetrics.fontSize}
-                            mode={isRowInEditMode ? 'row' : 'cell'}
-                            autoFocus={
-                              isRowInEditMode
-                                ? editingRow?.focusField === colId
-                                : true
-                            }
-                            onDraftChange={
-                              isRowInEditMode
-                                ? (nextDraftVal) => {
-                                    setEditingRow((prev) =>
-                                      prev && prev.rowId === rowId
-                                        ? {
-                                            ...prev,
-                                            drafts: {
-                                              ...prev.drafts,
-                                              [colId]: nextDraftVal,
-                                            },
-                                          }
-                                        : prev,
-                                    );
-                                  }
-                                : undefined
-                            }
-                            onCommit={(nextVal, nav) => {
-                              if (isRowInEditMode) {
-                                const mergedDrafts = {
-                                  ...(editingRow?.drafts ?? {}),
-                                  [colId]: nextVal,
-                                };
-                                void commitRowEdit(
-                                  row.original,
-                                  mergedDrafts,
-                                  rowIndex,
-                                  colIndex,
-                                  nav,
-                                );
-                              } else {
-                                void handleCommitCellEdit(
-                                  row.original,
-                                  colDef,
-                                  nextVal,
-                                  rowIndex,
-                                  colIndex,
-                                  visibleCells.length,
-                                  nav,
-                                );
-                              }
-                            }}
-                            onCancel={() => {
-                              if (isRowInEditMode) {
-                                setEditingRow(null);
-                              } else {
-                                setEditingCell(null);
-                              }
-                              requestAnimationFrame(() =>
-                                focusCellAt(rowIndex, colIndex),
-                              );
-                            }}
-                          />
-                        ) : isCheckboxCol ? (
-                          <label
-                            className={`MuiDataGrid-checkboxWrap${
-                              isSelected ? ' MuiDataGrid-checkboxWrap--checked' : ''
-                            }${
-                              !canSelectRow ? ' MuiDataGrid-checkboxWrap--disabled' : ''
-                            }`}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              if (!canSelectRow) return;
-                              if (
-                                !disableMultipleRowSelection &&
-                                e.shiftKey &&
-                                lastCheckedRowIdRef.current
-                              ) {
-                                e.preventDefault();
-                                shiftClickHandledRef.current = true;
-                                selectRowRange(
-                                  orderedVisibleDataRowIds,
-                                  lastCheckedRowIdRef.current,
-                                  row.id,
-                                  !isSelected,
-                                );
-                                lastCheckedRowIdRef.current = row.id;
-                                requestAnimationFrame(() => {
-                                  shiftClickHandledRef.current = false;
-                                });
-                              }
-                            }}
-                          >
-                            <input
-                              type="checkbox"
-                              className="MuiDataGrid-checkboxInput"
-                              checked={isSelected}
-                              disabled={!canSelectRow}
-                              aria-label={
-                                canSelectRow
-                                  ? `选择行 ${rowId}`
-                                  : `行 ${rowId} 已锁定不可选择`
-                              }
-                              onChange={(e) => {
-                                if (!canSelectRow || shiftClickHandledRef.current)
-                                  return;
-                                row.toggleSelected(e.target.checked);
-                                lastCheckedRowIdRef.current = row.id;
-                              }}
-                            />
-                            <svg
-                              className="MuiDataGrid-checkboxSvg"
-                              viewBox="0 0 24 24"
-                              aria-hidden="true"
-                            >
-                              {isSelected ? (
-                                <path d="M19 3H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.11 0 2-.9 2-2V5c0-1.1-.89-2-2-2zm-9 14l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z" />
-                              ) : (
-                                <path d="M19 5v14H5V5h14m0-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2z" />
-                              )}
-                            </svg>
-                          </label>
-                        ) : isReorderCol ? (
-                          <div
-                            role="button"
-                            className={`MuiDataGrid-dragHandle${
-                              isSortedOrFiltered
-                                ? ' MuiDataGrid-dragHandle--disabled'
-                                : ''
-                            }`}
-                            title={
-                              isSortedOrFiltered
-                                ? '排序或筛选生效时暂不支持拖拽排序'
-                                : '拖拽调整行顺序'
-                            }
-                            aria-label={`拖拽调整行 ${rowId} 顺序`}
-                            draggable={!isSortedOrFiltered}
-                            onClick={(e) => e.stopPropagation()}
-                            onDragStart={(e) => {
-                              if (isSortedOrFiltered) {
-                                e.preventDefault();
-                                return;
-                              }
-                              e.stopPropagation();
-                              e.dataTransfer.effectAllowed = 'move';
-                              e.dataTransfer.setData(
-                                'text/plain',
-                                String(rowId),
-                              );
-                              const firstCol = columns[0];
-                              const label = firstCol
-                                ? `${row.original[firstCol.field] ?? rowId}`
-                                : String(rowId);
-                              attachRowDragGhost(e, label, gridPalette);
-                              draggedRowIdRef.current = rowId;
-                              setDraggedRowId(rowId);
-                            }}
-                            onDragEnd={() => {
-                              draggedRowIdRef.current = null;
-                              setDraggedRowId(null);
-                              setRowDropTarget(null);
-                            }}
-                          >
-                            <svg
-                              viewBox="0 0 24 24"
-                              width="18"
-                              height="18"
-                              fill="currentColor"
-                              aria-hidden="true"
-                            >
-                              <path d="M11 18c0 1.1-.9 2-2 2s-2-.9-2-2 .9-2 2-2 2 .9 2 2zm-2-8c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0-6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm6 4c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z" />
-                            </svg>
-                          </div>
-                        ) : isDetailToggleCol ? (
-                          <button
-                            type="button"
-                            className="MuiDataGrid-detailToggleBtn"
-                            aria-label={
-                              isExpanded
-                                ? `收起行 ${rowId} 明细`
-                                : `展开行 ${rowId} 明细`
-                            }
-                            aria-expanded={isExpanded}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              toggleDetailPanel(rowId);
-                            }}
-                          >
-                            <svg
-                              className="MuiDataGrid-detailToggleIcon"
-                              viewBox="0 0 24 24"
-                              aria-hidden="true"
-                            >
-                              <path d="M8.59 16.59 13.17 12 8.59 7.41 10 6l6 6-6 6z" />
-                            </svg>
-                          </button>
-                        ) : isHierarchyCol ? (
-                          hasRowGrouping &&
-                          rowGroupingColumnMode === 'multiple' ? null : (
-                            <Box
-                              sx={{
-                                display: 'flex',
-                                alignItems: 'center',
-                                pl: `${(treeLeafNode?.depth ?? 0) * 24 + 28}px`,
-                                minWidth: 0,
-                                width: '100%',
-                              }}
-                            >
-                              <Typography
-                                component="span"
-                                noWrap
-                                className="font-mono-tabular"
-                                sx={{
-                                  fontSize: `${densityMetrics.fontSize}px`,
-                                  color: gridPalette.textPrimary,
-                                }}
-                              >
-                                {treeLeafNode?.label ?? String(rowId)}
-                              </Typography>
-                            </Box>
-                          )
-                        ) : colDef?.type === 'actions' && colDef.getActions ? (
-                          <GridActionsCell
-                            rowId={rowId}
-                            items={colDef.getActions({
-                              id: rowId,
-                              row: row.original,
-                            })}
-                            moreMenuLabel={
-                              localeText.toolbarColumns === 'Columns'
-                                ? 'More actions'
-                                : '更多操作'
-                            }
-                          />
-                        ) : colDef?.renderCell ? (
-                          colDef.renderCell({
-                            id: rowId,
-                            field: colId,
-                            value: rawValue,
-                            formattedValue,
-                            row: row.original,
-                            colDef,
-                          })
-                        ) : colDef?.type === 'boolean' ? (
-                          rawValue ? (
-                            <CheckIcon
-                              aria-label="是"
-                              sx={{ fontSize: 18, color: gridPalette.textSecondary }}
-                            />
-                          ) : (
-                            <CloseIcon
-                              aria-label="否"
-                              sx={{ fontSize: 18, color: gridPalette.textDisabled }}
-                            />
-                          )
-                        ) : (
-                          <Typography
-                            component="span"
-                            noWrap={!rowHeightCfg.isAuto}
-                            title={
-                              isCellEditLocked
-                                ? `${formattedValue}（当前行此字段已锁定，不可编辑）`
-                                : isEditable
-                                  ? `${formattedValue}（双击或直接键入编辑）`
-                                  : formattedValue
-                            }
-                            className={isTabular ? 'tabular-nums' : undefined}
-                            sx={{
-                              fontSize: `${densityMetrics.fontSize}px`,
-                              color: isCellEditLocked
-                                ? gridPalette.textSecondary
-                                : gridPalette.textPrimary,
-                              whiteSpace: rowHeightCfg.isAuto
-                                ? 'normal'
-                                : undefined,
-                              wordBreak: rowHeightCfg.isAuto
-                                ? 'break-word'
-                                : undefined,
-                              lineHeight: rowHeightCfg.isAuto ? 1.45 : undefined,
-                              fontVariantNumeric: isTabular
-                                ? 'tabular-nums'
-                                : undefined,
-                            }}
-                          >
-                            {formattedValue}
-                          </Typography>
-                        );
-
-                        // Official MUI X Pro Server-Side Tree Data chevron + depth indent on the first data column
-                        const serverTreeNode = isServerTreeMode
-                          ? serverTreeMetaById.get(String(rowId))
-                          : undefined;
-                        const isSyntheticServerGroupRow = Boolean(
-                          serverTreeNode &&
-                            (row.original as Record<string, unknown>)
-                              .__isServerTreeGroup,
-                        );
-                        const renderedCellContent =
-                          isSyntheticServerGroupRow &&
-                          (colId === GRID_DETAIL_PANEL_TOGGLE_FIELD ||
-                            colDef?.type === 'actions') ? null : serverTreeNode &&
-                            colId === firstDataColId ? (
-                            <Box
-                              sx={{
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: 0.5,
-                                pl: `${serverTreeNode.depth * 20}px`,
-                                minWidth: 0,
-                                width: '100%',
-                              }}
-                            >
-                              {serverTreeNode.hasChildren ? (
-                                <IconButton
-                                  size="small"
-                                  aria-label={
-                                    serverTreeNode.isExpanded
-                                      ? `收起节点 ${serverTreeNode.groupKey}`
-                                      : `展开节点 ${serverTreeNode.groupKey}`
-                                  }
-                                  data-server-tree-toggle={serverTreeNode.pathKey}
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    void handleToggleServerTreeNode(serverTreeNode);
-                                  }}
-                                  sx={{
-                                    p: 0.25,
-                                    color: gridPalette.primary,
-                                    flexShrink: 0,
-                                  }}
-                                >
-                                  {serverTreeNode.isLoading ? (
-                                    <CircularProgress size={14} thickness={5} />
-                                  ) : (
-                                    <KeyboardArrowRightIcon
-                                      sx={{
-                                        fontSize: 18,
-                                        transform: serverTreeNode.isExpanded
-                                          ? 'rotate(90deg)'
-                                          : 'rotate(0deg)',
-                                        transition: 'transform 140ms ease',
-                                      }}
-                                    />
-                                  )}
-                                </IconButton>
-                              ) : (
-                                <Box sx={{ width: 22, flexShrink: 0 }} />
-                              )}
-                              <Box
-                                sx={{
-                                  minWidth: 0,
-                                  overflow: 'hidden',
-                                  textOverflow: 'ellipsis',
-                                  fontWeight: serverTreeNode.hasChildren
-                                    ? 600
-                                    : undefined,
-                                }}
-                              >
-                                {cellContent}
-                              </Box>
-                            </Box>
-                          ) : (
-                            cellContent
-                          );
-
-                        const customCellClassName =
-                          getCellClassName && colDef
-                            ? getCellClassName({
-                                id: rowId,
-                                field: colId,
-                                value: rawValue,
-                                row: row.original,
-                                colDef,
-                              })
-                            : '';
-
-                        const needsVisibleOverflow =
-                          isPinnedBoundary || isFillHandleCorner;
-
-                        const cellStyle: React.CSSProperties = {
-                          width: cellRenderWidth,
-                          minWidth: cellRenderWidth,
-                          maxWidth: cellRenderWidth,
-                          height: isRowSpanAnchor
-                            ? rowSpanVal * densityMetrics.rowHeight
-                            : rowHeightCfg.isAuto
-                              ? 'auto'
-                              : '100%',
-                          paddingTop:
-                            rowHeightCfg.isAuto && !isUtilityCol && !isEditing
-                              ? 8
-                              : 0,
-                          paddingBottom:
-                            rowHeightCfg.isAuto && !isUtilityCol && !isEditing
-                              ? 8
-                              : 0,
-                          paddingLeft: isUtilityCol ? 0 : densityMetrics.cellPaddingX,
-                          paddingRight: isUtilityCol ? 0 : densityMetrics.cellPaddingX,
-                          justifyContent: contentJustify,
-                          borderRight:
-                            isInFillPreview && fillPreviewEdges?.right
-                              ? `1.5px dashed ${gridPalette.primary}`
-                              : showCellVerticalBorder ||
-                                  hasLeftSectionBorder ||
-                                  isRowSpanAnchor
-                                ? '1px solid var(--DataGrid-rowBorderColor, #E0E0E0)'
-                                : 'none',
-                          borderLeft:
-                            isInFillPreview && fillPreviewEdges?.left
-                              ? `1.5px dashed ${gridPalette.primary}`
-                              : hasRightSectionBorder || isRowSpanAnchor
-                                ? '1px solid var(--DataGrid-rowBorderColor, #E0E0E0)'
-                                : 'none',
-                          borderTop:
-                            isInFillPreview && fillPreviewEdges?.top
-                              ? `1.5px dashed ${gridPalette.primary}`
-                              : undefined,
-                          borderBottom:
-                            isInFillPreview && fillPreviewEdges?.bottom
-                              ? `1.5px dashed ${gridPalette.primary}`
-                              : isRowSpanAnchor
-                                ? '1px solid var(--DataGrid-rowBorderColor, #E0E0E0)'
-                                : undefined,
-                          overflow: needsVisibleOverflow ? 'visible' : 'hidden',
-                          userSelect:
-                            cellSelection && !isEditing ? 'none' : undefined,
-                        };
-                        if (isPinned) {
-                          cellStyle.position = 'sticky';
-                          if (pinnedInfo.side === 'left') {
-                            cellStyle.left = pinnedInfo.offset;
-                          } else {
-                            cellStyle.right = pinnedInfo.offset;
-                          }
-                          cellStyle.zIndex = isEditing
-                            ? 6
-                            : isFillHandleCorner
-                              ? 7
-                              : 5;
-                          cellStyle.backgroundColor = isEditing
-                            ? 'var(--DataGrid-pinnedBackground, #FFFFFF)'
-                            : isInRangeHighlight
-                              ? gridPalette.cellRangePinnedBg
-                              : isInFillPreview
-                                ? gridPalette.cellFillPreviewPinnedBg
-                                : isColumnBeingDragged
-                                  ? gridPalette.cellDragColumnPinnedBg
-                                  : isRowSpanAnchor
-                                    ? 'var(--DataGrid-pinnedBackground, #FFFFFF)'
-                                    : rowBg;
-                        } else if (isRowSpanAnchor) {
-                          cellStyle.position = 'relative';
-                          cellStyle.zIndex = isEditing ? 3 : 2;
-                          cellStyle.backgroundColor =
-                            'var(--DataGrid-containerBackground, #FFFFFF)';
-                          cellStyle.alignSelf = 'flex-start';
-                        } else if (isEditing) {
-                          cellStyle.position = 'relative';
-                          cellStyle.zIndex = 1;
-                          cellStyle.backgroundColor =
-                            'var(--DataGrid-containerBackground, #FFFFFF)';
-                        } else if (isInRangeHighlight) {
-                          cellStyle.position = 'relative';
-                          cellStyle.zIndex = isFillHandleCorner ? 3 : 1;
-                          cellStyle.backgroundColor = gridPalette.cellRangeBg;
-                        } else if (isInFillPreview) {
-                          cellStyle.position = 'relative';
-                          cellStyle.zIndex = 1;
-                          cellStyle.backgroundColor =
-                            gridPalette.cellFillPreviewBg;
-                        } else if (isFillHandleCorner) {
-                          cellStyle.position = 'relative';
-                          cellStyle.zIndex = 3;
-                        } else if (isColumnBeingDragged) {
-                          cellStyle.backgroundColor =
-                            gridPalette.cellDragColumnBg;
-                        }
-                        if (!isEditing && rangeBoxShadow) {
-                          cellStyle.boxShadow = rangeBoxShadow;
-                        }
-
-                        return (
-                          <div
-                            key={cell.id}
-                            role="gridcell"
-                            tabIndex={0}
-                            data-field={colId}
-                            data-row-index={rowIndex}
-                            data-col-index={colIndex}
-                            data-row-span={isRowSpanAnchor ? rowSpanVal : undefined}
-                            data-col-span={
-                              colSpanInfo && colSpanInfo.spanCount > 1
-                                ? colSpanInfo.spanCount
-                                : undefined
-                            }
-                            data-editable={
-                              isEditable
-                                ? 'true'
-                                : isCellEditLocked
-                                  ? 'false'
-                                  : undefined
-                            }
-                            data-cell-selected={
-                              isInRangeHighlight ? 'true' : undefined
-                            }
-                            data-cell-fill-preview={
-                              isInFillPreview ? 'true' : undefined
-                            }
-                            data-copy-value={
-                              isHierarchyCol
-                                ? treeLeafNode?.label
-                                : !isUtilityCol && colDef?.type !== 'actions'
-                                  ? formattedValue
-                                  : undefined
-                            }
-                            className={[
-                              'MuiDataGrid-cell',
-                              isPinned ? 'MuiDataGrid-cell--pinned' : '',
-                              pinnedInfo?.side === 'left'
-                                ? 'MuiDataGrid-cell--pinnedLeft'
-                                : pinnedInfo?.side === 'right'
-                                  ? 'MuiDataGrid-cell--pinnedRight'
-                                  : '',
-                              isEditing ? 'MuiDataGrid-cell--editing' : '',
-                              isEditing && !isRowInEditMode
-                                ? 'MuiDataGrid-cell--editing-cell'
-                                : '',
-                              isEditing && isRowInEditMode
-                                ? 'MuiDataGrid-cell--editing-row'
-                                : '',
-                              isCellEditLocked
-                                ? 'MuiDataGrid-cell--locked'
-                                : '',
-                              isInRangeHighlight
-                                ? 'MuiDataGrid-cell--rangeSelected'
-                                : '',
-                              isInFillPreview
-                                ? 'MuiDataGrid-cell--fillPreview'
-                                : '',
-                              customCellClassName,
-                            ]
-                              .filter(Boolean)
-                              .join(' ')}
-                            style={cellStyle}
-                            onContextMenu={(e) => {
-                              if (!isSelectableDataCell || !colDef || isEditing) {
-                                return;
-                              }
-                              e.preventDefault();
-                              e.stopPropagation();
-                              if (
-                                effectiveCellSelection &&
-                                (!cellRange ||
-                                  !isCellInRange(rowIndex, colIndex, cellRange))
-                              ) {
-                                setCellRange({
-                                  start: { rowIndex, colIndex },
-                                  end: { rowIndex, colIndex },
-                                });
-                              }
-                              setCellContextMenu({
-                                mouseX: e.clientX + 2,
-                                mouseY: e.clientY - 4,
-                                field: colId,
-                                headerName: colDef.headerName ?? colId,
-                                rawValue,
-                                formattedValue,
-                                canFilter:
-                                  !pivotMode && colDef.filterable !== false,
-                                canGroup:
-                                  !pivotMode &&
-                                  !hasTreeData &&
-                                  colDef.groupable !== false,
-                                isGrouped: rowGroupingModel.includes(colId),
-                                canPin: !pivotMode && colDef.pinnable !== false,
-                                pinnedSide: pinnedInfo?.side ?? false,
-                              });
-                            }}
-                            onMouseDown={(e) => {
-                              if (
-                                !effectiveCellSelection ||
-                                isEditing ||
-                                e.button !== 0 ||
-                                !isSelectableDataCell
-                              ) {
-                                return;
-                              }
-                              if (e.shiftKey && cellRange) {
-                                e.preventDefault();
-                                setCellRange({
-                                  start: cellRange.start,
-                                  end: { rowIndex, colIndex },
-                                });
-                                focusCellAt(rowIndex, colIndex);
-                              } else {
-                                isDraggingSelectionRef.current = true;
-                                setCellRange({
-                                  start: { rowIndex, colIndex },
-                                  end: { rowIndex, colIndex },
-                                });
-                              }
-                            }}
-                            onMouseEnter={() => {
-                              if (!cellSelection || !isSelectableDataCell) {
-                                return;
-                              }
-                              if (
-                                isFillDraggingRef.current &&
-                                fillSourceRangeRef.current
-                              ) {
-                                const src = normalizeCellRange(
-                                  fillSourceRangeRef.current,
-                                );
-                                const verticalDist = Math.max(
-                                  Math.max(0, rowIndex - src.maxRow),
-                                  Math.max(0, src.minRow - rowIndex),
-                                );
-                                const horizontalDist = Math.max(
-                                  Math.max(0, colIndex - src.maxCol),
-                                  Math.max(0, src.minCol - colIndex),
-                                );
-                                let nextTarget: GridCellRange;
-                                if (verticalDist === 0 && horizontalDist === 0) {
-                                  nextTarget = fillSourceRangeRef.current;
-                                } else if (verticalDist >= horizontalDist) {
-                                  nextTarget = {
-                                    start: {
-                                      rowIndex: Math.min(src.minRow, rowIndex),
-                                      colIndex: src.minCol,
-                                    },
-                                    end: {
-                                      rowIndex: Math.max(src.maxRow, rowIndex),
-                                      colIndex: src.maxCol,
-                                    },
-                                  };
-                                } else {
-                                  nextTarget = {
-                                    start: {
-                                      rowIndex: src.minRow,
-                                      colIndex: Math.min(src.minCol, colIndex),
-                                    },
-                                    end: {
-                                      rowIndex: src.maxRow,
-                                      colIndex: Math.max(src.maxCol, colIndex),
-                                    },
-                                  };
-                                }
-                                fillPreviewRangeRef.current = nextTarget;
-                                setFillPreviewRange(nextTarget);
-                                return;
-                              }
-                              if (!isDraggingSelectionRef.current) {
-                                return;
-                              }
-                              setCellRange((prev) =>
-                                prev
-                                  ? {
-                                      start: prev.start,
-                                      end: { rowIndex, colIndex },
-                                    }
-                                  : {
-                                      start: { rowIndex, colIndex },
-                                      end: { rowIndex, colIndex },
-                                    },
-                              );
-                            }}
-                            onClick={() => {
-                              if (colDef && !pivotMode) {
-                                const params = {
-                                  id: rowId,
-                                  field: colId,
-                                  value: rawValue,
-                                  row: row.original,
-                                  colDef,
-                                };
-                                onCellClick?.(params);
-                                eventBusRef.current.publish('cellClick', params);
-                              }
-                            }}
-                            onDoubleClick={(e) => {
-                              if (colDef && !pivotMode) {
-                                const params = {
-                                  id: rowId,
-                                  field: colId,
-                                  value: rawValue,
-                                  row: row.original,
-                                  colDef,
-                                };
-                                onCellDoubleClick?.(params);
-                                eventBusRef.current.publish(
-                                  'cellDoubleClick',
-                                  params,
-                                );
-                              }
-                              if (!isEditable) return;
-                              e.stopPropagation();
-                              isDraggingSelectionRef.current = false;
-                              setCellRange(null);
-                              if (editMode === 'row') {
-                                startRowEdit(row.original, rowId, colId);
-                              } else {
-                                setEditingCell({ rowId, field: colId });
-                              }
-                            }}
-                            onKeyDown={(e) => {
-                              if (isEditing) return;
-                              const moveOrExtend = (
-                                nextRow: number,
-                                nextCol: number,
-                              ) => {
-                                if (cellSelection && e.shiftKey) {
-                                  setCellRange((prev) => ({
-                                    start: prev?.start ?? {
-                                      rowIndex,
-                                      colIndex,
-                                    },
-                                    end: { rowIndex: nextRow, colIndex: nextCol },
-                                  }));
-                                } else if (cellSelection) {
-                                  setCellRange({
-                                    start: { rowIndex: nextRow, colIndex: nextCol },
-                                    end: { rowIndex: nextRow, colIndex: nextCol },
-                                  });
-                                }
-                                focusCellAt(nextRow, nextCol);
-                              };
-                              if (e.key === 'ArrowRight') {
-                                e.preventDefault();
-                                moveOrExtend(
-                                  rowIndex,
-                                  Math.min(visibleCells.length - 1, colIndex + 1),
-                                );
-                              } else if (e.key === 'ArrowLeft') {
-                                e.preventDefault();
-                                moveOrExtend(rowIndex, Math.max(0, colIndex - 1));
-                              } else if (e.key === 'ArrowDown') {
-                                e.preventDefault();
-                                moveOrExtend(
-                                  Math.min(totalRenderedRows - 1, rowIndex + 1),
-                                  colIndex,
-                                );
-                              } else if (e.key === 'ArrowUp') {
-                                e.preventDefault();
-                                moveOrExtend(Math.max(0, rowIndex - 1), colIndex);
-                              } else if (e.key === 'Home') {
-                                e.preventDefault();
-                                moveOrExtend(rowIndex, 0);
-                              } else if (e.key === 'End') {
-                                e.preventDefault();
-                                moveOrExtend(rowIndex, visibleCells.length - 1);
-                              } else if (
-                                (e.key === 'Enter' || e.key === 'F2') &&
-                                isEditable
-                              ) {
-                                e.preventDefault();
-                                setCellRange(null);
-                                if (editMode === 'row') {
-                                  startRowEdit(row.original, rowId, colId);
-                                } else {
-                                  setEditingCell({ rowId, field: colId });
-                                }
-                              } else if (
-                                (e.key === 'Backspace' || e.key === 'Delete') &&
-                                !(cellSelection && cellRange) &&
-                                isEditable &&
-                                (colDef?.type === undefined ||
-                                  colDef?.type === 'string' ||
-                                  colDef?.type === 'number')
-                              ) {
-                                e.preventDefault();
-                                setCellRange(null);
-                                if (editMode === 'row') {
-                                  startRowEdit(row.original, rowId, colId, '');
-                                } else {
-                                  setEditingCell({
-                                    rowId,
-                                    field: colId,
-                                    initialTypedValue: '',
-                                  });
-                                }
-                              } else if (
-                                e.key.length === 1 &&
-                                !e.ctrlKey &&
-                                !e.metaKey &&
-                                !e.altKey &&
-                                e.key !== ' ' &&
-                                isEditable &&
-                                (colDef?.type === undefined ||
-                                  colDef?.type === 'string' ||
-                                  colDef?.type === 'number')
-                              ) {
-                                e.preventDefault();
-                                setCellRange(null);
-                                if (editMode === 'row') {
-                                  startRowEdit(row.original, rowId, colId, e.key);
-                                } else {
-                                  setEditingCell({
-                                    rowId,
-                                    field: colId,
-                                    initialTypedValue: e.key,
-                                  });
-                                }
-                              } else if (e.key === ' ') {
-                                if (isCheckboxCol && canSelectRow) {
-                                  e.preventDefault();
-                                  row.toggleSelected();
-                                } else if (isDetailToggleCol) {
-                                  e.preventDefault();
-                                  toggleDetailPanel(rowId);
-                                }
-                              }
-                            }}
-                          >
-                            {needsVisibleOverflow ? (
-                              <div
-                                className="MuiDataGrid-cellInner"
-                                style={{ justifyContent: contentJustify }}
-                              >
-                                {renderedCellContent}
-                              </div>
-                            ) : (
-                              renderedCellContent
-                            )}
-
-                            {/* Official MUI X Excel-Style Cell Fill Handle */}
-                            {isFillHandleCorner && cellRange && (
-                              <Box
-                                role="presentation"
-                                data-testid="cell-fill-handle"
-                                className="MuiDataGrid-cellFillHandle"
-                                title="拖拽智能填充数值/序列，双击向下填充至末行"
-                                onMouseDown={(e) => {
-                                  e.stopPropagation();
-                                  e.preventDefault();
-                                  isFillDraggingRef.current = true;
-                                  fillSourceRangeRef.current = cellRange;
-                                  fillPreviewRangeRef.current = cellRange;
-                                  setFillPreviewRange(cellRange);
-                                }}
-                                onDoubleClick={(e) => {
-                                  e.stopPropagation();
-                                  e.preventDefault();
-                                  isFillDraggingRef.current = false;
-                                  setFillPreviewRange(null);
-                                  const src = normalizeCellRange(cellRange);
-                                  let lastDataRowIdx = src.maxRow;
-                                  for (
-                                    let r = allRenderEntries.length - 1;
-                                    r >= src.maxRow;
-                                    r -= 1
-                                  ) {
-                                    if (allRenderEntries[r]?.kind === 'data') {
-                                      lastDataRowIdx = r;
-                                      break;
-                                    }
-                                  }
-                                  if (lastDataRowIdx > src.maxRow) {
-                                    void commitAutoFill(cellRange, {
-                                      start: {
-                                        rowIndex: src.minRow,
-                                        colIndex: src.minCol,
-                                      },
-                                      end: {
-                                        rowIndex: lastDataRowIdx,
-                                        colIndex: src.maxCol,
-                                      },
-                                    });
-                                  }
-                                }}
-                                sx={{
-                                  position: 'absolute',
-                                  right: -3,
-                                  bottom: -3,
-                                  width: 8,
-                                  height: 8,
-                                  bgcolor: gridPalette.primary,
-                                  border: `1.5px solid ${gridPalette.bg}`,
-                                  boxSizing: 'border-box',
-                                  cursor: 'crosshair',
-                                  zIndex: 6,
-                                  transition: 'transform 100ms ease',
-                                  '&:hover': {
-                                    transform: 'scale(1.25)',
-                                  },
-                                }}
-                              />
-                            )}
-
-                            {/* Official MUI X DataGrid Pro continuous pinned-column scroll shadow */}
-                            {isLeftBoundary && showPinnedShadow && (
-                              <div
-                                aria-hidden="true"
-                                className="MuiDataGrid-scrollShadow MuiDataGrid-scrollShadow--left"
-                                style={{
-                                  left: hasLeftSectionBorder
-                                    ? 'calc(100% + 1px)'
-                                    : '100%',
-                                  opacity: scrollState.isScrolledLeft ? 1 : 0,
-                                }}
-                              />
-                            )}
-                            {isRightBoundary && showPinnedShadow && (
-                              <div
-                                aria-hidden="true"
-                                className="MuiDataGrid-scrollShadow MuiDataGrid-scrollShadow--right"
-                                style={{
-                                  right: hasRightSectionBorder
-                                    ? 'calc(100% + 1px)'
-                                    : '100%',
-                                  opacity: scrollState.isScrolledRight ? 1 : 0,
-                                }}
-                              />
-                            )}
-                          </div>
-                        );
-                };
-
-                return (
-                  <React.Fragment key={row.id}>
-                    <div
-                      role="row"
-                      className={[
-                        'MuiDataGrid-row',
-                        isSelected ? 'Mui-selected' : '',
-                        isRowInEditMode ? 'MuiDataGrid-row--editing' : '',
-                        isRowDragged ? 'MuiDataGrid-row--dragging' : '',
-                        rowHeightCfg.isAuto
-                          ? 'MuiDataGrid-row--dynamicHeight'
-                          : '',
-                        customRowClassName,
-                      ]
-                        .filter(Boolean)
-                        .join(' ')}
-                      aria-selected={
-                        effectiveCheckboxSelection ? isSelected : undefined
+                  return (
+                    <GridBodyRow
+                      key={row.id}
+                      row={row}
+                      rowOriginal={row.original}
+                      rowId={rowId}
+                      rowIndex={rowIndex}
+                      totalRenderedRows={totalRenderedRows}
+                      treeLeafNode={entry.treeNode}
+                      serverTreeNode={serverTreeNode}
+                      isSelected={row.getIsSelected()}
+                      canSelectRow={row.getCanSelect()}
+                      isRowInEditMode={isRowInEditMode}
+                      editingCellField={
+                        isRowCellEditing ? editingCell.field : null
                       }
-                      data-row-id={rowId}
-                      data-rowindex={rowIndex}
-                      data-row-height={
-                        rowHeightCfg.isAuto
-                          ? 'auto'
-                          : String(rowHeightCfg.height)
+                      editingCellInitialTypedValue={
+                        isRowCellEditing
+                          ? editingCell.initialTypedValue
+                          : undefined
                       }
-                      data-row-selectable={canSelectRow ? 'true' : 'false'}
-                      data-row-editing={isRowInEditMode ? 'true' : undefined}
-                      onDragOver={(e) => {
-                        if (
-                          !effectiveRowReordering ||
-                          (draggedRowIdRef.current === null &&
-                            draggedRowId === null) ||
-                          isSortedOrFiltered
-                        ) {
-                          return;
-                        }
-                        e.preventDefault();
-                        e.dataTransfer.dropEffect = 'move';
-                        const rect = e.currentTarget.getBoundingClientRect();
-                        const pos: 'before' | 'after' =
-                          e.clientY >= rect.top + rect.height / 2
-                            ? 'after'
-                            : 'before';
-                        setRowDropTarget((prev) =>
-                          prev?.rowId === rowId && prev.position === pos
-                            ? prev
-                            : { rowId, position: pos },
-                        );
-                      }}
-                      onDrop={(e) => {
-                        if (
-                          !effectiveRowReordering ||
-                          (draggedRowIdRef.current === null &&
-                            draggedRowId === null) ||
-                          isSortedOrFiltered
-                        ) {
-                          return;
-                        }
-                        e.preventDefault();
-                        const rect = e.currentTarget.getBoundingClientRect();
-                        const pos: 'before' | 'after' =
-                          e.clientY >= rect.top + rect.height / 2
-                            ? 'after'
-                            : 'before';
-                        handleRowReorderDrop(
-                          rowId,
-                          pos,
-                          e.dataTransfer.getData('text/plain'),
-                        );
-                      }}
-                      onClick={() => {
-                        // Official MUI X editMode="row": clicking another row commits the active editing row
-                        if (
-                          editMode === 'row' &&
-                          editingRow &&
-                          editingRow.rowId !== rowId
-                        ) {
-                          const prevEditingRowObj = displayRows.find(
-                            (r, idx) =>
-                              resolveRowId(
-                                r.original,
-                                idx,
-                                effectiveGetRowId,
-                              ) === editingRow.rowId,
-                          );
-                          if (prevEditingRowObj) {
-                            void commitRowEdit(prevEditingRowObj.original);
-                          } else {
-                            setEditingRow(null);
-                          }
-                        }
-                        if (
-                          effectiveCheckboxSelection &&
-                          !disableRowSelectionOnClick &&
-                          canSelectRow
-                        ) {
-                          row.toggleSelected();
-                        }
-                        if (!pivotMode) {
-                          onRowClick?.(row.original, rowId);
-                        }
-                      }}
-                      onDoubleClick={() => {
-                        if (!pivotMode) {
-                          const params = { id: rowId, row: row.original };
-                          onRowDoubleClick?.(params);
-                          eventBusRef.current.publish('rowDoubleClick', params);
-                        }
-                      }}
-                      style={
-                        {
-                          alignItems: rowHeightCfg.isAuto ? 'stretch' : undefined,
-                          height: rowHeightCfg.isAuto
-                            ? 'auto'
-                            : rowHeightCfg.height,
-                          minHeight: rowHeightCfg.minHeight,
-                          marginTop: rowSpacing?.top ? rowSpacing.top : undefined,
-                          marginBottom: rowSpacing?.bottom
-                            ? rowSpacing.bottom
-                            : undefined,
-                          backgroundColor: rowBg,
-                          boxShadow:
-                            rowDropPos === 'before'
-                              ? `inset 0 2px 0 0 ${gridPalette.primary}`
-                              : rowDropPos === 'after'
-                                ? `inset 0 -2px 0 0 ${gridPalette.primary}`
-                                : isRowInEditMode
-                                  ? `inset 0 1px 0 0 ${alpha(gridPalette.primary, gridPalette.isDark ? 0.5 : 0.35)}, inset 0 -1px 0 0 ${alpha(gridPalette.primary, gridPalette.isDark ? 0.5 : 0.35)}`
-                                  : 'none',
-                          cursor:
-                            (effectiveCheckboxSelection &&
-                              !disableRowSelectionOnClick) ||
-                            (!pivotMode && onRowClick)
-                              ? 'pointer'
-                              : 'default',
-                          '--row-hover-bg': rowHoverBg,
-                        } as React.CSSProperties
+                      editingRowState={isRowInEditMode ? editingRow : null}
+                      isExpanded={isExpanded}
+                      shouldMountDetailPanel={shouldMountDetailPanel}
+                      detailViewportWidth={
+                        shouldMountDetailPanel ? viewportWidth : 0
                       }
-                    >
-                      {columnWindow.isVirtualized ? (
-                        <>
-                          {columnWindow.leftIndices.map((idx) =>
-                            visibleCells[idx]
-                              ? renderBodyCell(visibleCells[idx], idx)
-                              : null,
-                          )}
-                          {columnWindow.leftSpacerWidth > 0 && (
-                            <div
-                              aria-hidden="true"
-                              data-col-spacer="left"
-                              style={{
-                                width: columnWindow.leftSpacerWidth,
-                                minWidth: columnWindow.leftSpacerWidth,
-                                flexShrink: 0,
-                              }}
-                            />
-                          )}
-                          {columnWindow.centerIndices.map((idx) =>
-                            visibleCells[idx]
-                              ? renderBodyCell(visibleCells[idx], idx)
-                              : null,
-                          )}
-                          {columnWindow.rightSpacerWidth > 0 && (
-                            <div
-                              aria-hidden="true"
-                              data-col-spacer="right"
-                              style={{
-                                width: columnWindow.rightSpacerWidth,
-                                minWidth: columnWindow.rightSpacerWidth,
-                                flexShrink: 0,
-                              }}
-                            />
-                          )}
-                          {columnWindow.rightIndices.map((idx) =>
-                            visibleCells[idx]
-                              ? renderBodyCell(visibleCells[idx], idx)
-                              : null,
-                          )}
-                        </>
-                      ) : (
-                        visibleCells.map((cell, colIndex) =>
-                          renderBodyCell(cell, colIndex),
-                        )
-                      )}
-                    </div>
-
-                    {/* Official MUI X DataGrid Pro Master-Detail Expanded Panel (lazy-mounted on first expand) */}
-                    {effectiveDetailPanelContent &&
-                      (isExpanded ||
-                        everExpandedDetailIdsRef.current.has(String(rowId))) && (
-                        <Collapse
-                          in={isExpanded}
-                          timeout={180}
-                          unmountOnExit={!keepDetailContentMounted}
-                        >
-                        <Box
-                          role="row"
-                          className="MuiDataGrid-detailPanel"
-                          data-detail-row-id={rowId}
-                          sx={{
-                            width: '100%',
-                            bgcolor: gridPalette.surfaceSubtle,
-                            borderBottom:
-                              '1px solid var(--DataGrid-rowBorderColor, #E0E0E0)',
-                            boxSizing: 'border-box',
-                          }}
-                        >
-                          <Box
-                            role="gridcell"
-                            sx={{
-                              position: 'sticky',
-                              left: 0,
-                              width:
-                                viewportWidth > 0 ? `${viewportWidth}px` : '100%',
-                              height: detailHeight,
-                              overflowY:
-                                typeof detailHeight === 'number'
-                                  ? 'auto'
-                                  : undefined,
-                              boxSizing: 'border-box',
-                            }}
-                          >
-                            {effectiveDetailPanelContent({
-                              id: rowId,
-                              row: row.original,
-                            })}
-                          </Box>
-                        </Box>
-                      </Collapse>
-                    )}
-                  </React.Fragment>
-                );
-              })}
+                      isRowDragged={isRowDragged}
+                      rowDropPos={rowDropPos}
+                      rowCellRange={rowOverlapsCellRange ? cellRange : null}
+                      isMultiCellRange={
+                        rowOverlapsCellRange ? isMultiCellRange : false
+                      }
+                      rowFillPreviewRange={
+                        rowOverlapsFillPreview ? fillPreviewRange : null
+                      }
+                      fillHandleColIndex={fillHandleColIndex}
+                      draggedField={draggedField}
+                      columnWindow={columnWindow}
+                      visualLeafColumns={visualLeafColumns}
+                      pinnedLayout={pinnedLayout}
+                      pinnedColumnsSectionSeparator={
+                        pinnedColumnsSectionSeparator
+                      }
+                      showCellVerticalBorder={showCellVerticalBorder}
+                      isScrolledLeft={scrollState.isScrolledLeft}
+                      isScrolledRight={scrollState.isScrolledRight}
+                      densityMetrics={densityMetrics}
+                      gridPalette={gridPalette}
+                      rowSpanMatrix={effectiveRowSpanning ? rowSpanMatrix : null}
+                      hasAnyColSpan={hasAnyColSpan}
+                      visibleColDefsForMatrix={visibleColDefsForMatrix}
+                      firstDataColId={firstDataColId}
+                      editMode={editMode}
+                      effectiveCheckboxSelection={effectiveCheckboxSelection}
+                      disableRowSelectionOnClick={disableRowSelectionOnClick}
+                      disableMultipleRowSelection={disableMultipleRowSelection}
+                      effectiveRowReordering={effectiveRowReordering}
+                      isSortedOrFiltered={isSortedOrFiltered}
+                      effectiveCellSelection={effectiveCellSelection}
+                      pivotMode={pivotMode}
+                      hasRowGrouping={hasRowGrouping}
+                      rowGroupingColumnMode={rowGroupingColumnMode}
+                      hasProcessRowUpdate={Boolean(processRowUpdate)}
+                      keepDetailContentMounted={keepDetailContentMounted}
+                      hasRowClickHandler={Boolean(onRowClick)}
+                      moreActionsLabel={moreActionsLabel}
+                      getRowHeight={getRowHeight}
+                      getRowSpacing={getRowSpacing}
+                      getRowClassName={getRowClassName}
+                      getCellClassName={getCellClassName}
+                      effectiveDetailPanelContent={effectiveDetailPanelContent}
+                      getDetailPanelHeight={getDetailPanelHeight}
+                      canEditRowCell={canEditRowCell}
+                      formatCellValue={formatCellValue}
+                      actionsRef={bodyRowActionsRef}
+                    />
+                  );
+                })}
                 {virtualWindow.bottomSpacerHeight > 0 && (
                   <Box
                     aria-hidden="true"
@@ -4967,7 +4476,7 @@ export function DataGridPro<R extends GridValidRowModel>(
           {hasAggregationRow && (
             <GridAggregationFooterRow
               rows={filteredRows}
-              visibleColumns={visibleLeafColumns}
+              visibleColumns={visualLeafColumns}
               aggregationModel={aggregationModel}
               densityMetrics={densityMetrics}
               stickyBottomOffset={bottomPinnedHeight}
@@ -4988,7 +4497,7 @@ export function DataGridPro<R extends GridValidRowModel>(
               <GridPinnedRowsSection
                 position="bottom"
                 rows={effectivePinnedRows.bottom}
-                visibleColumns={visibleLeafColumns}
+                visibleColumns={visualLeafColumns}
                 getRowId={effectiveGetRowId}
                 densityMetrics={densityMetrics}
                 stickyTopOffset={0}
@@ -5006,75 +4515,72 @@ export function DataGridPro<R extends GridValidRowModel>(
 
       {/* Official MUI X Premium Unified Right-Docked Sidebar (Columns / Filters / Pivot) */}
       {activeSidebarPanel && (
-        <GridSidebar
-          activePanel={activeSidebarPanel}
-          onPanelChange={(next) => {
-            setActiveSidebarPanel(next);
-            setChartsPanelOpen(false);
-          }}
-          onClose={() => setActiveSidebarPanel(null)}
-          columns={columns}
-          columnVisibilityModel={columnVisibility}
-          onToggleColumnVisibility={(field) =>
-            setColumnVisibilityField(field, columnVisibility[field] === false)
-          }
-          onShowAllColumns={showAllColumns}
-          onResetColumns={() => {
-            showAllColumns();
-            resetColumnWidths();
-          }}
-          pinnedColumns={{
-            left: Object.entries(pinnedLayout)
-              .filter(([, info]) => info.side === 'left')
-              .map(([f]) => f),
-            right: Object.entries(pinnedLayout)
-              .filter(([, info]) => info.side === 'right')
-              .map(([f]) => f),
-          }}
-          onPinColumn={pinColumn}
-          disableColumnPinning={disableColumnPinning}
-          filterModel={filterModel}
-          onFilterModelChange={setFilterModel}
-          pivotMode={pivotMode}
-          onPivotModeChange={onPivotModeChange}
-          pivotModel={effectivePivotModel}
-          onPivotModelChange={handlePivotModelChange}
-          localeText={localeText}
-        />
+        <Suspense fallback={null}>
+          <LazyGridSidebar
+            activePanel={activeSidebarPanel}
+            onPanelChange={(next) => {
+              setActiveSidebarPanel(next);
+              setChartsPanelOpen(false);
+            }}
+            onClose={() => setActiveSidebarPanel(null)}
+            columns={columns}
+            columnVisibilityModel={columnVisibility}
+            onToggleColumnVisibility={(field) =>
+              setColumnVisibilityField(field, columnVisibility[field] === false)
+            }
+            onShowAllColumns={showAllColumns}
+            onResetColumns={() => {
+              showAllColumns();
+              resetColumnWidths();
+            }}
+            pinnedColumns={sidebarPinnedColumns}
+            onPinColumn={pinColumn}
+            disableColumnPinning={disableColumnPinning}
+            filterModel={filterModel}
+            onFilterModelChange={setFilterModel}
+            pivotMode={pivotMode}
+            onPivotModeChange={onPivotModeChange}
+            pivotModel={effectivePivotModel}
+            onPivotModelChange={handlePivotModelChange}
+            localeText={localeText}
+          />
+        </Suspense>
       )}
 
       {/* Official MUI X Premium Right-Docked Charts Integration Sidebar */}
       {chartsIntegration && chartsPanelOpen && (
-        <GridChartsPanel
-          rows={chartRows}
-          columns={columns}
-          chartModel={chartModel}
-          onChartModelChange={setChartModel}
-          activeCrossFilterValue={
-            activeChartCrossFilter ? String(activeChartCrossFilter.value) : null
-          }
-          onCrossFilterSelect={
-            pivotMode
-              ? undefined
-              : (field, rawKey) => {
-                  const targetCol = columns.find((c) => c.field === field);
-                  setFilterModel((prev) =>
-                    upsertExactValueFilter(prev, field, rawKey, targetCol),
-                  );
-                }
-          }
-          onClearCrossFilter={
-            pivotMode
-              ? undefined
-              : (field) => {
-                  setFilterModel((prev) => ({
-                    ...prev,
-                    items: prev.items.filter((i) => i.field !== field),
-                  }));
-                }
-          }
-          onClose={() => setChartsPanelOpen(false)}
-        />
+        <Suspense fallback={null}>
+          <LazyGridChartsPanel
+            rows={chartRows}
+            columns={columns}
+            chartModel={chartModel}
+            onChartModelChange={setChartModel}
+            activeCrossFilterValue={
+              activeChartCrossFilter ? String(activeChartCrossFilter.value) : null
+            }
+            onCrossFilterSelect={
+              pivotMode
+                ? undefined
+                : (field, rawKey) => {
+                    const targetCol = columns.find((c) => c.field === field);
+                    setFilterModel((prev) =>
+                      upsertExactValueFilter(prev, field, rawKey, targetCol),
+                    );
+                  }
+            }
+            onClearCrossFilter={
+              pivotMode
+                ? undefined
+                : (field) => {
+                    setFilterModel((prev) => ({
+                      ...prev,
+                      items: prev.items.filter((i) => i.field !== field),
+                    }));
+                  }
+            }
+            onClose={() => setChartsPanelOpen(false)}
+          />
+        </Suspense>
       )}
       </Box>
 
@@ -5132,156 +4638,168 @@ export function DataGridPro<R extends GridValidRowModel>(
         })()}
 
       {/* Popover: Column Visibility, Pinning & Drag-Reorder Management */}
-      <GridColumnsPanel
-        anchorEl={columnsAnchor}
-        onClose={() => setColumnsAnchor(null)}
-        table={table}
-        pinnedLayout={pinnedLayout}
-        onPinColumn={pivotMode || disableColumnPinning ? undefined : pinColumn}
-        onReorderColumn={
-          pivotMode || disableColumnReorder ? undefined : reorderColumn
-        }
-        onShowAll={showAllColumns}
-        onResetWidths={resetColumnWidths}
-        onAutosizeAll={autosizeAllColumns}
-        localeText={localeText}
-      />
+      {Boolean(columnsAnchor) && (
+        <GridColumnsPanel
+          anchorEl={columnsAnchor}
+          onClose={() => setColumnsAnchor(null)}
+          table={table}
+          pinnedLayout={pinnedLayout}
+          onPinColumn={pivotMode || disableColumnPinning ? undefined : pinColumn}
+          onReorderColumn={
+            pivotMode || disableColumnReorder ? undefined : reorderColumn
+          }
+          onShowAll={showAllColumns}
+          onResetWidths={resetColumnWidths}
+          onAutosizeAll={autosizeAllColumns}
+          localeText={localeText}
+        />
+      )}
 
       {/* Popover: Multi-Condition Filter Panel (with isAnyOf Multi-Select Support) */}
-      <GridFilterPanel
-        anchorEl={filterAnchor}
-        onClose={() => setFilterAnchor(null)}
-        columns={effectiveColumns}
-        rows={pivotMode && pivotResult ? (pivotResult.rows as unknown as R[]) : rows}
-        filterModel={filterModel}
-        onFilterModelChange={setFilterModel}
-        localeText={localeText}
-      />
+      {Boolean(filterAnchor) && (
+        <GridFilterPanel
+          anchorEl={filterAnchor}
+          onClose={() => setFilterAnchor(null)}
+          columns={effectiveColumns}
+          rows={
+            pivotMode && pivotResult
+              ? (pivotResult.rows as unknown as R[])
+              : rows
+          }
+          filterModel={filterModel}
+          onFilterModelChange={setFilterModel}
+          localeText={localeText}
+        />
+      )}
 
       {/* Menu: Per-Column Context Menu */}
-      <GridColumnMenu
-        anchorEl={columnMenuState.anchorEl}
-        column={activeMenuColumn}
-        onClose={handleCloseColumnMenu}
-        onSort={setColumnSort}
-        onFilterByColumn={handleFilterFromMenu}
-        onPinColumn={pinColumn}
-        onHideColumn={hideColumn}
-        onAutosizeColumn={autosizeColumn}
-        onOpenManageColumns={() => handleShowColumnsPanel()}
-        aggregationFunction={
-          activeMenuColumn ? aggregationModel[activeMenuColumn.id] : undefined
-        }
-        onAggregationChange={setColumnAggregation}
-        canGroupByColumn={!hasTreeData && !pivotMode}
-        isGroupedByColumn={
-          activeMenuColumn
-            ? rowGroupingModel.includes(activeMenuColumn.id)
-            : false
-        }
-        onToggleGroupByColumn={toggleRowGroupingColumn}
-        disableColumnFilter={disableColumnFilter}
-        disableColumnSelector={disableColumnSelector}
-        localeText={localeText}
-      />
+      {Boolean(columnMenuState.anchorEl) && (
+        <GridColumnMenu
+          anchorEl={columnMenuState.anchorEl}
+          column={activeMenuColumn}
+          onClose={handleCloseColumnMenu}
+          onSort={setColumnSort}
+          onFilterByColumn={handleFilterFromMenu}
+          onPinColumn={pinColumn}
+          onHideColumn={hideColumn}
+          onAutosizeColumn={autosizeColumn}
+          onOpenManageColumns={() => handleShowColumnsPanel()}
+          aggregationFunction={
+            activeMenuColumn ? aggregationModel[activeMenuColumn.id] : undefined
+          }
+          onAggregationChange={setColumnAggregation}
+          canGroupByColumn={!hasTreeData && !pivotMode}
+          isGroupedByColumn={
+            activeMenuColumn
+              ? rowGroupingModel.includes(activeMenuColumn.id)
+              : false
+          }
+          onToggleGroupByColumn={toggleRowGroupingColumn}
+          disableColumnFilter={disableColumnFilter}
+          disableColumnSelector={disableColumnSelector}
+          localeText={localeText}
+        />
+      )}
 
       {/* Menu: Enterprise Cell Right-Click Context Menu */}
-      <GridCellContextMenu
-        menuState={cellContextMenu}
-        rangeLabel={
-          isMultiCellRange && normalizedCellRange
-            ? `${normalizedCellRange.maxRow - normalizedCellRange.minRow + 1}×${normalizedCellRange.maxCol - normalizedCellRange.minCol + 1}`
-            : undefined
-        }
-        onClose={() => setCellContextMenu(null)}
-        onCopy={() => {
-          if (effectiveCellSelection && cellRange && isMultiCellRange) {
-            const tsv = serializeCellRangeToTsv(
-              renderRowsForMatrix,
-              visibleColDefsForMatrix,
-              cellRange,
-            );
-            if (tsv) {
+      {Boolean(cellContextMenu) && (
+        <GridCellContextMenu
+          menuState={cellContextMenu}
+          rangeLabel={
+            isMultiCellRange && normalizedCellRange
+              ? `${normalizedCellRange.maxRow - normalizedCellRange.minRow + 1}×${normalizedCellRange.maxCol - normalizedCellRange.minCol + 1}`
+              : undefined
+          }
+          onClose={() => setCellContextMenu(null)}
+          onCopy={() => {
+            if (effectiveCellSelection && cellRange && isMultiCellRange) {
+              const tsv = serializeCellRangeToTsv(
+                renderRowsForMatrix,
+                visibleColDefsForMatrix,
+                cellRange,
+              );
+              if (tsv) {
+                if (
+                  typeof navigator !== 'undefined' &&
+                  navigator.clipboard?.writeText
+                ) {
+                  void navigator.clipboard.writeText(tsv).catch(() => {});
+                }
+                const lines = tsv.split('\n');
+                const cols = lines[0]?.split('\t').length ?? 1;
+                onClipboardCopy?.({ rowCount: lines.length, colCount: cols });
+                return;
+              }
+            }
+            if (cellContextMenu?.formattedValue) {
               if (
                 typeof navigator !== 'undefined' &&
                 navigator.clipboard?.writeText
               ) {
-                void navigator.clipboard.writeText(tsv).catch(() => {});
+                void navigator.clipboard
+                  .writeText(cellContextMenu.formattedValue)
+                  .catch(() => {});
               }
-              const lines = tsv.split('\n');
-              const cols = lines[0]?.split('\t').length ?? 1;
-              onClipboardCopy?.({ rowCount: lines.length, colCount: cols });
-              return;
+              onClipboardCopy?.({ rowCount: 1, colCount: 1 });
             }
-          }
-          if (cellContextMenu?.formattedValue) {
-            if (
-              typeof navigator !== 'undefined' &&
-              navigator.clipboard?.writeText
-            ) {
-              void navigator.clipboard
-                .writeText(cellContextMenu.formattedValue)
-                .catch(() => {});
-            }
-            onClipboardCopy?.({ rowCount: 1, colCount: 1 });
-          }
-        }}
-        onFilterByValue={(field, rawVal) => {
-          const targetCol = columns.find((c) => c.field === field);
-          setFilterModel((prev) =>
-            upsertExactValueFilter(prev, field, rawVal, targetCol),
-          );
-        }}
-        onToggleGroupBy={toggleRowGroupingColumn}
-        onPinColumn={pinColumn}
-        onOpenChartForColumn={
-          chartsIntegration
-            ? (field) => {
-                const { valueColumns } = getChartEligibleFields(columns);
-                const targetCol = columns.find((c) => c.field === field);
-                if (targetCol?.type === 'number') {
-                  setChartModel((prev) => ({
-                    ...prev,
-                    valueField: field,
-                    aggFunc: 'sum',
-                  }));
-                } else {
-                  setChartModel((prev) => ({
-                    ...prev,
-                    dimensionField: field,
-                    valueField:
-                      prev.valueField ||
-                      valueColumns[0]?.field ||
-                      columns[0]?.field ||
-                      '',
-                  }));
+          }}
+          onFilterByValue={(field, rawVal) => {
+            const targetCol = columns.find((c) => c.field === field);
+            setFilterModel((prev) =>
+              upsertExactValueFilter(prev, field, rawVal, targetCol),
+            );
+          }}
+          onToggleGroupBy={toggleRowGroupingColumn}
+          onPinColumn={pinColumn}
+          onOpenChartForColumn={
+            chartsIntegration
+              ? (field) => {
+                  const { valueColumns } = getChartEligibleFields(columns);
+                  const targetCol = columns.find((c) => c.field === field);
+                  if (targetCol?.type === 'number') {
+                    setChartModel((prev) => ({
+                      ...prev,
+                      valueField: field,
+                      aggFunc: 'sum',
+                    }));
+                  } else {
+                    setChartModel((prev) => ({
+                      ...prev,
+                      dimensionField: field,
+                      valueField:
+                        prev.valueField ||
+                        valueColumns[0]?.field ||
+                        columns[0]?.field ||
+                        '',
+                    }));
+                  }
+                  setActiveSidebarPanel(null);
+                  setChartsPanelOpen(true);
                 }
-                setActiveSidebarPanel(null);
-                setChartsPanelOpen(true);
-              }
-            : undefined
-        }
-        onExportXlsx={() => handleExportXlsx(false)}
-      />
+              : undefined
+          }
+          onExportXlsx={() => {
+            void handleExportXlsx(false);
+          }}
+        />
+      )}
 
       {/* Dialog: Official MUI X Print Preview & Export */}
-      <GridPrintPreviewDialog
-        open={printPreviewOpen}
-        onClose={() => setPrintPreviewOpen(false)}
-        title={ariaLabel}
-        rows={
-          printPreviewOpen
-            ? table.getPrePaginatedRowModel().rows.map((r) => r.original)
-            : []
-        }
-        selectedRows={
-          printPreviewOpen
-            ? table.getSelectedRowModel().rows.map((r) => r.original)
-            : []
-        }
-        columns={getVisibleDataColDefs()}
-        aggregationModel={aggregationModel}
-      />
+      {printPreviewOpen && (
+        <Suspense fallback={null}>
+          <LazyGridPrintPreviewDialog
+            open={printPreviewOpen}
+            onClose={() => setPrintPreviewOpen(false)}
+            title={ariaLabel}
+            rows={table.getPrePaginatedRowModel().rows.map((r) => r.original)}
+            selectedRows={table
+              .getSelectedRowModel()
+              .rows.map((r) => r.original)}
+            columns={getVisibleDataColDefs()}
+            aggregationModel={aggregationModel}
+          />
+        </Suspense>
+      )}
     </Paper>
   );
 }
