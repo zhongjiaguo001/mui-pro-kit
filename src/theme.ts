@@ -1,4 +1,4 @@
-import { createTheme, type PaletteMode, type Theme } from '@mui/material/styles';
+import { alpha, createTheme, type PaletteMode, type Theme } from '@mui/material/styles';
 
 export type MuiAccentKey = 'blue' | 'teal' | 'indigo' | 'orange';
 
@@ -165,7 +165,7 @@ export function createMuiDateTheme(
     },
     typography: {
       fontFamily:
-        "'Plus Jakarta Sans', 'Noto Sans SC', -apple-system, BlinkMacSystemFont, sans-serif",
+        "'Source Sans 3', 'Noto Sans SC', -apple-system, BlinkMacSystemFont, sans-serif",
       fontSize: 14,
       button: {
         textTransform: 'none',
@@ -176,6 +176,56 @@ export function createMuiDateTheme(
       borderRadius: 6,
     },
     components: {
+      MuiCssBaseline: {
+        styleOverrides: {
+          html: {
+            scrollBehavior: 'smooth',
+            textRendering: 'optimizeLegibility',
+          },
+          'html, body': {
+            WebkitFontSmoothing: 'antialiased',
+            MozOsxFontSmoothing: 'grayscale',
+          },
+          '::selection': {
+            backgroundColor: alpha(primaryPalette.main, isDark ? 0.28 : 0.2),
+            color: 'inherit',
+          },
+          '*': {
+            scrollbarWidth: 'thin',
+            scrollbarColor: `${
+              isDark
+                ? 'rgba(148, 163, 184, 0.28)'
+                : 'rgba(15, 23, 42, 0.18)'
+            } transparent`,
+          },
+          '*::-webkit-scrollbar': {
+            width: 7,
+            height: 7,
+          },
+          '*::-webkit-scrollbar-track': {
+            background: 'transparent',
+          },
+          '*::-webkit-scrollbar-thumb': {
+            background: isDark
+              ? 'rgba(148, 163, 184, 0.28)'
+              : 'rgba(15, 23, 42, 0.18)',
+            borderRadius: 999,
+          },
+          '*::-webkit-scrollbar-thumb:hover': {
+            background: isDark
+              ? 'rgba(148, 163, 184, 0.45)'
+              : 'rgba(15, 23, 42, 0.34)',
+          },
+          '.tabular-nums': {
+            fontVariantNumeric: 'tabular-nums',
+          },
+          '.font-mono-tabular': {
+            fontFamily:
+              "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace",
+            fontVariantNumeric: 'tabular-nums',
+          },
+        },
+      },
       MuiButton: {
         defaultProps: {
           disableElevation: true,

@@ -51,7 +51,7 @@ import { NavMenu } from 'mui-pro-kit/nav-menu';
 ## 本地开发与发包命令
 
 ```bash
-# 启动本地组件演示页（Vite）
+# 启动本地组件演示页（Rsbuild）
 npm run dev
 
 # 使用 Rslib 构建 npm 包产物（输出至 dist/）
@@ -60,6 +60,9 @@ npm run build
 # 类型检查
 npm run lint
 
-# 构建本地演示页静态产物（输出至 dist-demo/）
+# 使用 Rsbuild 构建本地演示页静态产物（输出至 dist-demo/）
 npm run build:demo
+
+# 预览本地演示页构建产物
+npm run preview
 ```

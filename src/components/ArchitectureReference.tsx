@@ -88,10 +88,10 @@ const ARCHITECTURE_ROWS: ArchitectureRow[] = [
     phase: 'implemented',
   },
   {
-    moduleName: '行虚拟化 / 树形数据 / 聚合分组',
-    muixReference: 'GridVirtualScroller / TreeData / RowGrouping / Aggregation',
-    tanstackBridge: '后续阶段可基于 @tanstack/react-virtual 与分组行模型平滑扩展',
-    phase: 'planned',
+    moduleName: '行虚拟化 / 列虚拟化 / 树形 / 聚合透视',
+    muixReference: 'GridVirtualScroller / TreeData / RowGrouping / Aggregation / Pivot',
+    tanstackBridge: '纯函数虚拟窗口计算 + buildTreeDataRows / buildRowGroupingRows / buildPivotTable',
+    phase: 'implemented',
   },
 ];
 
@@ -99,10 +99,10 @@ export function ArchitectureReference() {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
       <Box>
-        <Typography sx={{ fontSize: '1.125rem', fontWeight: 600, color: '#0F172A' }}>
+        <Typography sx={{ fontSize: '1.125rem', fontWeight: 600, color: 'text.primary' }}>
           MUI X DataGrid Pro 源码架构对照
         </Typography>
-        <Typography sx={{ fontSize: '0.85rem', color: '#475569', mt: 0.5, maxWidth: 820 }}>
+        <Typography sx={{ fontSize: '0.85rem', color: 'text.secondary', mt: 0.5, maxWidth: 820, lineHeight: 1.68 }}>
           核心设计遵循 MUI X 的 Headless 状态与 Slots UI 分离原则：用 TanStack Table v9 模块化 tableFeatures 与 useTable 替代 MUI X 内部复杂的 Feature Hooks 与 Pipe 订阅系统，用 MUI Material 组件精准还原 DataGrid Pro 的交互规范与视觉层级。
         </Typography>
       </Box>
@@ -110,21 +110,21 @@ export function ArchitectureReference() {
       <TableContainer
         component={Paper}
         variant="outlined"
-        sx={{ borderColor: '#E2E8F0', borderRadius: '8px' }}
+        sx={{ borderColor: 'divider', borderRadius: '8px' }}
       >
         <Table size="small" aria-label="MUI X DataGrid Pro 与 TanStack Table 源码对照表">
           <TableHead>
-            <TableRow sx={{ bgcolor: '#F8FAFC' }}>
-              <TableCell sx={{ fontWeight: 600, color: '#334155', py: 1.5, width: 200 }}>
+            <TableRow sx={{ bgcolor: 'action.hover' }}>
+              <TableCell sx={{ fontWeight: 600, color: 'text.primary', py: 1.5, width: 200 }}>
                 功能模块
               </TableCell>
-              <TableCell sx={{ fontWeight: 600, color: '#334155', py: 1.5 }}>
+              <TableCell sx={{ fontWeight: 600, color: 'text.primary', py: 1.5 }}>
                 MUI X DataGrid Pro 参考机制
               </TableCell>
-              <TableCell sx={{ fontWeight: 600, color: '#334155', py: 1.5 }}>
+              <TableCell sx={{ fontWeight: 600, color: 'text.primary', py: 1.5 }}>
                 TanStack Table + MUI 实现方式
               </TableCell>
-              <TableCell sx={{ fontWeight: 600, color: '#334155', py: 1.5, width: 120 }}>
+              <TableCell sx={{ fontWeight: 600, color: 'text.primary', py: 1.5, width: 120 }}>
                 当前阶段
               </TableCell>
             </TableRow>
@@ -135,19 +135,19 @@ export function ArchitectureReference() {
                 key={row.moduleName}
                 sx={{
                   '&:last-child td': { borderBottom: 0 },
-                  '&:hover': { bgcolor: '#F8FAFC' },
+                  '&:hover': { bgcolor: 'action.hover' },
                 }}
               >
-                <TableCell sx={{ fontWeight: 500, color: '#0F172A', py: 1.5 }}>
+                <TableCell sx={{ fontWeight: 500, color: 'text.primary', py: 1.5 }}>
                   {row.moduleName}
                 </TableCell>
                 <TableCell
                   className="font-mono-tabular"
-                  sx={{ fontSize: '0.78rem', color: '#334155', py: 1.5 }}
+                  sx={{ fontSize: '0.78rem', color: 'text.secondary', py: 1.5 }}
                 >
                   {row.muixReference}
                 </TableCell>
-                <TableCell sx={{ fontSize: '0.82rem', color: '#475569', py: 1.5 }}>
+                <TableCell sx={{ fontSize: '0.82rem', color: 'text.secondary', py: 1.5 }}>
                   {row.tanstackBridge}
                 </TableCell>
                 <TableCell sx={{ py: 1.5 }}>
@@ -158,7 +158,7 @@ export function ArchitectureReference() {
                       gap: 0.6,
                       fontSize: '0.8rem',
                       fontWeight: 500,
-                      color: row.phase === 'implemented' ? '#15803D' : '#64748B',
+                      color: row.phase === 'implemented' ? 'success.main' : 'text.secondary',
                     }}
                   >
                     {row.phase === 'implemented' ? (

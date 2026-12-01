@@ -93,10 +93,10 @@
     "./docs/*": "./docs/*"
   },
   "scripts": {
-    "dev": "vite --port=3000 --host=0.0.0.0",
+    "dev": "rsbuild dev --port 3000 --host 0.0.0.0",
     "build": "rslib build",
-    "build:demo": "vite build --outDir dist-demo",
-    "preview": "vite preview --outDir dist-demo",
+    "build:demo": "rsbuild build",
+    "preview": "rsbuild preview",
     "clean": "node -e \"import('fs').then(fs => { fs.rmSync('dist', { recursive: true, force: true }); fs.rmSync('dist-demo', { recursive: true, force: true }); })\"",
     "lint": "tsc --noEmit",
     "prepublishOnly": "npm run lint && npm run build"
@@ -118,15 +118,13 @@
     "@google/genai": "^2.4.0",
     "@mui/icons-material": "^9.5.0",
     "@mui/material": "^9.5.0",
+    "@rsbuild/core": "^2.3.3",
     "@rsbuild/plugin-react": "^2.1.1",
     "@rslib/core": "^1.0.7",
-    "@tailwindcss/vite": "^4.3.3",
     "@types/express": "^4.17.21",
     "@types/node": "^22.14.0",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^6.1.1",
-    "autoprefixer": "^10.4.21",
     "dotenv": "^17.2.3",
     "esbuild": "^0.25.0",
     "express": "^4.21.2",
@@ -134,9 +132,7 @@
     "motion": "^12.23.24",
     "react": "^19.0.1",
     "react-dom": "^19.0.1",
-    "tailwindcss": "^4.3.3",
     "tsx": "^4.21.0",
-    "typescript": "^7.0.2",
-    "vite": "^8.3.0"
+    "typescript": "^7.0.2"
   }
 }
