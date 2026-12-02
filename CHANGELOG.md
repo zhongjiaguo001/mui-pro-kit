@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.2.3 - 2026-12-02
+
+### Features
+- Add `Tree` and `Tree.DirectoryTree` (`mui-pro-kit/tree`) with hierarchical expansion, single/multiple/Shift-range selection, cascading & `checkStrictly` checkboxes, async `loadData`, drag-and-drop reordering, `showLine` guide connectors, WAI-ARIA keyboard navigation, 10,000-node virtual scrolling, SSR support, documentation (`docs/tree.md`), and RTL test coverage.
+
+### Fixes
+- Fix concurrent `loadData` calls overwriting `loadedKeys`, deduplicate rapid same-tick async triggers, and guard post-unmount state updates and callbacks.
+- Guard `buildTreeIndex`, `expandAncestorKeys`, `applyTreeDrop`, `updateTreeChildren`, and controlled/uncontrolled array props against `null`/`undefined` dirty entries; fix `siblingCount`/`index` after duplicate key deduplication and normalize uncontrolled `multiple` → single mode switches.
+- Stop double-click bubbling on switcher/checkbox slots, clear drag-and-drop drop indicators when leaving the tree, suppress pointer-click focus-visible flashes, handle collapsed active keyboard rows, and guard non-virtualized `scrollTo` when `CSS.escape` is unavailable.
+
+### Performance
+- Isolate `TreeNodeRow` `React.memo` via event-time `stateRef` callbacks, row-scoped `focusVisible`, primitive `fieldNames` / boolean `hasLoadData` dependencies, static `styled(Checkbox)` (`TreeCheckbox`), hoisted static props/defaults, and skipped redundant `conductCheck` / `createEventNode` allocations.
+
 ## 0.2.2 - 2026-12-02
 
 ### Features
