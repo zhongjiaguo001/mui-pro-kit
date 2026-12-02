@@ -6,8 +6,8 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import { Box } from '@mui/material';
-import { useTheme } from '@mui/material/styles';
+import Box from '@mui/material/Box';
+import { styled, useTheme } from '@mui/material/styles';
 import type {
   NormalizedPanelMeta,
   SplitterLayout,
@@ -17,6 +17,7 @@ import type {
 import {
   computeCollapseSizes,
   computeDragSizes,
+  getPanelBounds,
   getSplitBarCapabilities,
   isPanelCollapsed,
   normalizeCollapsible,
@@ -29,6 +30,19 @@ import { SplitterPanel } from './SplitterPanel';
 interface ExtractedPanel {
   meta: NormalizedPanelMeta;
   element: React.ReactElement<SplitterPanelProps>;
+  isSplitterPanel: boolean;
+}
+
+function areSizesClose(
+  a: readonly number[],
+  b: readonly number[],
+  tolerance = 0.05,
+): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    if (Math.abs(a[i] - b[i]) > tolerance) return false;
+  }
+  return true;
 }
 
 function collectPanelElements(
@@ -49,6 +63,38 @@ function collectPanelElements(
 
 const useIsomorphicLayoutEffect =
   typeof window !== 'undefined' ? useLayoutEffect : useEffect;
+
+const SplitterRoot = styled(Box)({
+  display: 'flex',
+  alignItems: 'stretch',
+  width: '100%',
+  height: '100%',
+  minWidth: 0,
+  minHeight: 0,
+  position: 'relative',
+  boxSizing: 'border-box',
+  '&[data-splitter-layout="horizontal"]': {
+    flexDirection: 'row',
+  },
+  '&[data-splitter-layout="vertical"]': {
+    flexDirection: 'column',
+  },
+});
+
+const SplitterPanelSlot = styled(Box)({
+  position: 'relative',
+  minWidth: 0,
+  minHeight: 0,
+  overflow: 'auto',
+  boxSizing: 'border-box',
+  '&[data-dragging="true"]': {
+    pointerEvents: 'none',
+  },
+  '&[data-collapsed="true"]': {
+    overflow: 'hidden',
+    visibility: 'hidden',
+  },
+});
 
 interface SplitterComponent extends React.FC<SplitterProps> {
   Panel: typeof SplitterPanel;
@@ -82,67 +128,77 @@ const SplitterInner: React.FC<SplitterProps> = ({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [containerSize, setContainerSize] = useState<number>(0);
 
-  // Extract panel elements and normalized metadata
-  const panels: ExtractedPanel[] = useMemo(() => {
-    const elements = collectPanelElements(children);
-    return elements.map((element, index) => {
-      const p = element.props;
-      return {
-        element,
-        meta: {
-          key: element.key !== null ? String(element.key) : `panel-${index}`,
+  // Extract panel elements, normalized metadata, and structural signatures in a single pass
+  const { panels, panelMetas, panelCount, structureKey, panelKeysSignature } =
+    useMemo(() => {
+      const elements = collectPanelElements(children);
+      const nextPanels: ExtractedPanel[] = [];
+      const nextMetas: NormalizedPanelMeta[] = [];
+      const structParts: string[] = [];
+      const keyParts: string[] = [];
+
+      for (let index = 0; index < elements.length; index += 1) {
+        const element = elements[index];
+        const isSplitterPanel = element.type === SplitterPanel;
+        const p = element.props;
+        const key = element.key !== null ? String(element.key) : `panel-${index}`;
+        const collapsible = normalizeCollapsible(p.collapsible);
+        const meta: NormalizedPanelMeta = {
+          key,
           defaultSize: p.defaultSize,
           size: p.size,
           min: p.min,
           max: p.max,
           resizable: p.resizable !== false,
-          collapsible: normalizeCollapsible(p.collapsible),
-        },
+          collapsible,
+        };
+        nextPanels.push({ element, isSplitterPanel, meta });
+        nextMetas.push(meta);
+        keyParts.push(key);
+        structParts.push(
+          `${key}:${String(meta.size ?? '')}:${String(meta.min ?? '')}:${String(meta.max ?? '')}:${collapsible.start ? 1 : 0}:${collapsible.end ? 1 : 0}`,
+        );
+      }
+
+      return {
+        panels: nextPanels,
+        panelMetas: nextMetas,
+        panelCount: nextMetas.length,
+        structureKey: structParts.join('|'),
+        panelKeysSignature: keyParts.join('|'),
       };
-    });
-  }, [children]);
-
-  const panelMetas = useMemo(() => panels.map((p) => p.meta), [panels]);
-  const panelCount = panelMetas.length;
-
-  // Track whether any panel is controlled by `size` prop
-  const hasControlledSize = useMemo(
-    () => panelMetas.some((m) => m.size !== undefined),
-    [panelMetas],
-  );
-
-  // Stable signature for controlled sizes & panel keys so we re-resolve when props change
-  const structureKey = useMemo(
-    () =>
-      panelMetas
-        .map(
-          (m) =>
-            `${m.key}:${String(m.size ?? '')}:${String(m.min ?? '')}:${String(m.max ?? '')}`,
-        )
-        .join('|'),
-    [panelMetas],
-  );
+    }, [children]);
 
   // Store user-adjusted percentages so container resize preserves proportions
   const percentagesRef = useRef<number[] | null>(null);
   const prevPanelKeysRef = useRef<string>('');
   const [sizes, setSizes] = useState<number[]>([]);
   const sizesRef = useRef<number[]>([]);
-  sizesRef.current = sizes;
 
   const dragStartSizesRef = useRef<number[]>([]);
+  const lastEmittedDragSizesRef = useRef<number[] | null>(null);
   const collapseCacheRef = useRef<Record<number, number>>({});
   const [isAnyDragging, setIsAnyDragging] = useState(false);
 
-  // Keep latest panelMetas in a ref so the layout-resolution effect only fires when
-  // containerSize or structural/size props actually change (not on every parent re-render).
+  // Keep latest panelMetas, sizes, & event callbacks in refs via layout effect (pure render)
   const panelMetasRef = useRef<NormalizedPanelMeta[]>(panelMetas);
-  panelMetasRef.current = panelMetas;
+  const eventCallbacksRef = useRef({
+    onResizeStart,
+    onResize,
+    onResizeEnd,
+    onCollapse,
+  });
 
-  const panelKeysSignature = useMemo(
-    () => panelMetas.map((m) => m.key).join('|'),
-    [panelMetas],
-  );
+  useIsomorphicLayoutEffect(() => {
+    sizesRef.current = sizes;
+    panelMetasRef.current = panelMetas;
+    eventCallbacksRef.current = {
+      onResizeStart,
+      onResize,
+      onResizeEnd,
+      onCollapse,
+    };
+  }, [sizes, panelMetas, onResizeStart, onResize, onResizeEnd, onCollapse]);
 
   // Measure container size via ResizeObserver
   useIsomorphicLayoutEffect(() => {
@@ -172,10 +228,14 @@ const SplitterInner: React.FC<SplitterProps> = ({
   // Synchronously resolve pixel sizes before paint whenever containerSize or structural props change
   useIsomorphicLayoutEffect(() => {
     const latestMetas = panelMetasRef.current;
-    if (containerSize <= 0 || panelCount === 0) {
-      if (panelCount === 0) {
-        setSizes((prev) => (prev.length === 0 ? prev : []));
-      }
+    if (panelCount === 0) {
+      prevPanelKeysRef.current = '';
+      percentagesRef.current = null;
+      collapseCacheRef.current = {};
+      setSizes((prev) => (prev.length === 0 ? prev : []));
+      return;
+    }
+    if (containerSize <= 0) {
       return;
     }
 
@@ -192,40 +252,38 @@ const SplitterInner: React.FC<SplitterProps> = ({
       percentagesRef.current,
     );
     percentagesRef.current = sizesToPercentages(resolved, containerSize);
-    setSizes((prev) => {
-      if (
-        prev.length === resolved.length &&
-        prev.every((val, idx) => Math.abs(val - resolved[idx]) <= 0.05)
-      ) {
-        return prev;
-      }
-      return resolved;
-    });
+    setSizes((prev) => (areSizesClose(prev, resolved, 0.05) ? prev : resolved));
   }, [containerSize, panelCount, panelKeysSignature, structureKey]);
 
   const applySizes = useCallback(
     (nextSizes: number[], notifyResize: boolean) => {
-      if (!hasControlledSize) {
+      const latestMetas = panelMetasRef.current;
+      const currentSizes = sizesRef.current;
+      const touchesControlledPanel = latestMetas.some(
+        (meta, idx) =>
+          meta.size !== undefined &&
+          Math.abs((nextSizes[idx] ?? 0) - (currentSizes[idx] ?? 0)) > 0.05,
+      );
+
+      if (!touchesControlledPanel && !areSizesClose(currentSizes, nextSizes, 0.05)) {
         sizesRef.current = nextSizes;
         percentagesRef.current = sizesToPercentages(nextSizes, containerSize);
         setSizes(nextSizes);
       }
       if (notifyResize) {
-        onResize?.(nextSizes);
+        eventCallbacksRef.current.onResize?.(nextSizes);
       }
     },
-    [containerSize, hasControlledSize, onResize],
+    [containerSize],
   );
 
-  const handleDragStart = useCallback(
-    (_barIndex: number) => {
-      const snapshot = [...sizesRef.current];
-      dragStartSizesRef.current = snapshot;
-      setIsAnyDragging(true);
-      onResizeStart?.(snapshot);
-    },
-    [onResizeStart],
-  );
+  const handleDragStart = useCallback((_barIndex: number) => {
+    const snapshot = [...sizesRef.current];
+    dragStartSizesRef.current = snapshot;
+    lastEmittedDragSizesRef.current = snapshot;
+    setIsAnyDragging(true);
+    eventCallbacksRef.current.onResizeStart?.(snapshot);
+  }, []);
 
   const handleDragMove = useCallback(
     (barIndex: number, rawVisualDelta: number): number => {
@@ -233,31 +291,38 @@ const SplitterInner: React.FC<SplitterProps> = ({
         dragStartSizesRef.current,
         barIndex,
         rawVisualDelta,
-        panelMetas,
+        panelMetasRef.current,
         containerSize,
         resolvedLayout,
         isRtl,
       );
       if (!lazy) {
-        applySizes(result.sizes, true);
+        if (
+          !lastEmittedDragSizesRef.current ||
+          !areSizesClose(lastEmittedDragSizesRef.current, result.sizes, 0.01)
+        ) {
+          lastEmittedDragSizesRef.current = result.sizes;
+          applySizes(result.sizes, true);
+        }
       }
       return result.clampedVisualDelta;
     },
-    [applySizes, containerSize, isRtl, lazy, panelMetas, resolvedLayout],
+    [applySizes, containerSize, isRtl, lazy, resolvedLayout],
   );
 
   const handleDragEnd = useCallback(
     (barIndex: number, rawVisualDelta: number, cancelled = false) => {
       setIsAnyDragging(false);
+      lastEmittedDragSizesRef.current = null;
       if (dragStartSizesRef.current.length !== panelMetasRef.current.length) {
         return;
       }
       if (cancelled) {
         const reverted = [...dragStartSizesRef.current];
-        if (!lazy) {
+        if (!lazy && !areSizesClose(sizesRef.current, reverted, 0.01)) {
           applySizes(reverted, true);
         }
-        onResizeEnd?.(reverted);
+        eventCallbacksRef.current.onResizeEnd?.(reverted);
         return;
       }
       const result = computeDragSizes(
@@ -276,78 +341,77 @@ const SplitterInner: React.FC<SplitterProps> = ({
         }
       });
       if (lazy) {
-        applySizes(result.sizes, true);
-      } else if (!hasControlledSize) {
-        sizesRef.current = result.sizes;
-        percentagesRef.current = sizesToPercentages(result.sizes, containerSize);
-        setSizes(result.sizes);
+        if (!areSizesClose(dragStartSizesRef.current, result.sizes, 0.01)) {
+          applySizes(result.sizes, true);
+        }
+      } else {
+        applySizes(result.sizes, false);
       }
-      onResizeEnd?.(result.sizes);
+      eventCallbacksRef.current.onResizeEnd?.(result.sizes);
     },
-    [
-      applySizes,
-      containerSize,
-      hasControlledSize,
-      isRtl,
-      lazy,
-      onResizeEnd,
-      resolvedLayout,
-    ],
+    [applySizes, containerSize, isRtl, lazy, resolvedLayout],
   );
 
   const handleCollapseClick = useCallback(
     (barIndex: number, direction: 'start' | 'end') => {
       const current = sizesRef.current;
-      if (current.length !== panelCount) return;
+      const latestMetas = panelMetasRef.current;
+      if (current.length !== latestMetas.length) return;
 
       const result = computeCollapseSizes(
         current,
         barIndex,
         direction,
-        panelMetas,
+        latestMetas,
         containerSize,
         collapseCacheRef.current,
       );
+      if (areSizesClose(current, result.sizes, 0.01)) return;
       collapseCacheRef.current = result.nextCache;
       applySizes(result.sizes, true);
-      onCollapse?.(result.collapsed, result.sizes);
+      eventCallbacksRef.current.onCollapse?.(result.collapsed, result.sizes);
     },
-    [applySizes, containerSize, onCollapse, panelCount, panelMetas],
+    [applySizes, containerSize],
   );
 
   const handleKeyboardStep = useCallback(
     (barIndex: number, visualDelta: number) => {
       const current = sizesRef.current;
-      if (current.length !== panelCount) return;
-      onResizeStart?.([...current]);
+      const latestMetas = panelMetasRef.current;
+      if (current.length !== latestMetas.length) return;
       const result = computeDragSizes(
         current,
         barIndex,
         visualDelta,
-        panelMetas,
+        latestMetas,
         containerSize,
         resolvedLayout,
         isRtl,
       );
+      if (Math.abs(result.clampedVisualDelta) <= 0.01) return;
+      eventCallbacksRef.current.onResizeStart?.([...current]);
+      result.sizes.forEach((sz, idx) => {
+        if (!isPanelCollapsed(sz) && collapseCacheRef.current[idx] !== undefined) {
+          delete collapseCacheRef.current[idx];
+        }
+      });
       applySizes(result.sizes, true);
-      onResizeEnd?.(result.sizes);
+      eventCallbacksRef.current.onResizeEnd?.(result.sizes);
     },
-    [
-      applySizes,
-      containerSize,
-      isRtl,
-      onResizeEnd,
-      onResizeStart,
-      panelCount,
-      panelMetas,
-      resolvedLayout,
-    ],
+    [applySizes, containerSize, isRtl, resolvedLayout],
   );
 
   const hasMeasured = containerSize > 0 && sizes.length === panelCount;
+  const panelBounds = useMemo(
+    () => getPanelBounds(panelMetas, containerSize),
+    [panelMetas, containerSize],
+  );
+
+  const rootStyle =
+    styles?.root || style ? { ...styles?.root, ...style } : undefined;
 
   return (
-    <Box
+    <SplitterRoot
       ref={containerRef}
       dir={dir}
       role="group"
@@ -362,26 +426,17 @@ const SplitterInner: React.FC<SplitterProps> = ({
       ]
         .filter(Boolean)
         .join(' ')}
-      style={{ ...styles?.root, ...style }}
-      sx={[
-        {
-          display: 'flex',
-          flexDirection: isHorizontal ? 'row' : 'column',
-          alignItems: 'stretch',
-          width: '100%',
-          height: '100%',
-          minWidth: 0,
-          minHeight: 0,
-          position: 'relative',
-          boxSizing: 'border-box',
-        },
-        ...(Array.isArray(sx) ? sx : sx ? [sx] : []),
-      ]}
+      style={rootStyle}
+      sx={sx}
     >
       {panels.map((panel, index) => {
         const panelSize = hasMeasured ? sizes[index] : undefined;
         const collapsed = hasMeasured && isPanelCollapsed(panelSize ?? 0);
         const panelProps = panel.element.props;
+        const ownClassName = panel.isSplitterPanel ? panelProps.className : undefined;
+        const ownStyle = panel.isSplitterPanel ? panelProps.style : undefined;
+        const ownSx = panel.isSplitterPanel ? panelProps.sx : undefined;
+        const ownTestId = panel.isSplitterPanel ? panelProps['data-testid'] : undefined;
 
         const barCaps =
           index < panelCount - 1
@@ -392,23 +447,47 @@ const SplitterInner: React.FC<SplitterProps> = ({
           hasMeasured &&
           isPanelCollapsed(sizes[index + 1] ?? 0);
 
+        let valueMinPct = 0;
+        let valueMaxPct = 100;
+        if (barCaps && containerSize > 0) {
+          const beforeBound = panelBounds[index];
+          const afterBound = panelBounds[index + 1];
+          const pairTotal = (sizes[index] ?? 0) + (sizes[index + 1] ?? 0);
+          const minPx = panel.meta.collapsible.start
+            ? 0
+            : Math.max(beforeBound.min, pairTotal - afterBound.max);
+          const maxPx = Math.min(
+            beforeBound.max,
+            Math.max(minPx, pairTotal - afterBound.min),
+          );
+          valueMinPct = Math.min(
+            100,
+            Math.max(0, Math.round((minPx / containerSize) * 100)),
+          );
+          valueMaxPct = Math.min(
+            100,
+            Math.max(valueMinPct, Math.round((maxPx / containerSize) * 100)),
+          );
+        }
+
         return (
           <React.Fragment key={panel.meta.key}>
-            <Box
+            <SplitterPanelSlot
               data-splitter-panel={index}
               data-collapsed={collapsed ? 'true' : 'false'}
-              data-testid={panelProps['data-testid']}
+              data-dragging={isAnyDragging ? 'true' : 'false'}
+              data-testid={ownTestId}
               className={[
                 'MuiSplitter-panel',
                 collapsed ? 'MuiSplitter-panel-hidden' : '',
                 classNames?.panel,
-                panelProps.className,
+                ownClassName,
               ]
                 .filter(Boolean)
                 .join(' ')}
               style={{
                 ...styles?.panel,
-                ...panelProps.style,
+                ...ownStyle,
                 ...(hasMeasured
                   ? {
                       flexBasis: `${panelSize}px`,
@@ -434,27 +513,12 @@ const SplitterInner: React.FC<SplitterProps> = ({
                       flexShrink: 1,
                     }),
               }}
-              sx={[
-                {
-                  position: 'relative',
-                  minWidth: 0,
-                  minHeight: 0,
-                  overflow: collapsed ? 'hidden' : 'auto',
-                  boxSizing: 'border-box',
-                  ...(isAnyDragging ? { pointerEvents: 'none' } : null),
-                  ...(collapsed ? { visibility: 'hidden' } : null),
-                },
-                ...(Array.isArray(panelProps.sx)
-                  ? panelProps.sx
-                  : panelProps.sx
-                    ? [panelProps.sx]
-                    : []),
-              ]}
+              sx={ownSx}
             >
-              {panelProps.children}
-            </Box>
+              {panel.isSplitterPanel ? panelProps.children : panel.element}
+            </SplitterPanelSlot>
 
-            {barCaps && (
+            {barCaps ? (
               <SplitBar
                 index={index}
                 layout={resolvedLayout}
@@ -463,6 +527,8 @@ const SplitterInner: React.FC<SplitterProps> = ({
                 containerSize={containerSize}
                 beforeSize={sizes[index] ?? 0}
                 afterSize={sizes[index + 1] ?? 0}
+                valueMinPct={valueMinPct}
+                valueMaxPct={valueMaxPct}
                 beforeCollapsed={collapsed}
                 afterCollapsed={nextCollapsed}
                 capabilities={barCaps}
@@ -476,16 +542,16 @@ const SplitterInner: React.FC<SplitterProps> = ({
                 onCollapseClick={handleCollapseClick}
                 onKeyboardStep={handleKeyboardStep}
               />
-            )}
+            ) : null}
           </React.Fragment>
         );
       })}
-    </Box>
+    </SplitterRoot>
   );
 };
 
 SplitterInner.displayName = 'Splitter';
 
-export const Splitter = Object.assign(SplitterInner, {
+export const Splitter: SplitterComponent = Object.assign(SplitterInner, {
   Panel: SplitterPanel,
-}) as SplitterComponent;
+});

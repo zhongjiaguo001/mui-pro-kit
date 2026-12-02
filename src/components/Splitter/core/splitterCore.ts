@@ -9,6 +9,7 @@ import type {
 } from '../types';
 
 const EPSILON = 0.5;
+const STRICT_NUMBER_RE = /^[+-]?(?:\d+\.?\d*|\.\d+)$/;
 
 /**
  * Parse a pixel number, `'240px'` string, numeric string, or `'30%'` percentage
@@ -28,11 +29,15 @@ export function parseSizeValue(
   const trimmed = value.trim();
   if (!trimmed) return null;
   if (trimmed.endsWith('%')) {
-    const pct = Number.parseFloat(trimmed.slice(0, -1));
+    const raw = trimmed.slice(0, -1).trim();
+    if (!STRICT_NUMBER_RE.test(raw)) return null;
+    const pct = Number(raw);
     if (!Number.isFinite(pct)) return null;
     return Math.max(0, (pct / 100) * safeContainer);
   }
-  const numeric = Number.parseFloat(trimmed.endsWith('px') ? trimmed.slice(0, -2) : trimmed);
+  const rawPx = trimmed.endsWith('px') ? trimmed.slice(0, -2).trim() : trimmed;
+  if (!STRICT_NUMBER_RE.test(rawPx)) return null;
+  const numeric = Number(rawPx);
   if (!Number.isFinite(numeric)) return null;
   return Math.max(0, numeric);
 }
@@ -383,8 +388,19 @@ export function getSplitBarCapabilities(
   }
 
   const resizable = before.resizable && after.resizable;
-  const beforeCollapsed = isPanelCollapsed(sizes[barIndex] ?? 0);
-  const afterCollapsed = isPanelCollapsed(sizes[barIndex + 1] ?? 0);
+  const hasMeasuredSizes = sizes.length === panels.length;
+  const isUnmeasuredCollapsed = (panel: NormalizedPanelMeta): boolean => {
+    const explicit = panel.size ?? panel.defaultSize;
+    if (explicit === undefined) return false;
+    const parsed = parseSizeValue(explicit, 1000);
+    return parsed !== null && isPanelCollapsed(parsed);
+  };
+  const beforeCollapsed = hasMeasuredSizes
+    ? isPanelCollapsed(sizes[barIndex] ?? 0)
+    : isUnmeasuredCollapsed(before);
+  const afterCollapsed = hasMeasuredSizes
+    ? isPanelCollapsed(sizes[barIndex + 1] ?? 0)
+    : isUnmeasuredCollapsed(after);
 
   // Start button (← in LTR / ↑ in vertical):
   // - If `after` is collapsed and `after.collapsible.end` is enabled -> expands `after`.
@@ -450,6 +466,19 @@ export function computeCollapseSizes(
 ): CollapseResult {
   const sizes = [...currentSizes];
   const nextCache: Record<number, number> = { ...cacheCollapsedSize };
+
+  if (
+    currentSizes.length !== panels.length ||
+    !Number.isFinite(containerSize) ||
+    containerSize <= 0
+  ) {
+    return {
+      sizes,
+      collapsed: sizes.map((s) => isPanelCollapsed(s)),
+      nextCache,
+    };
+  }
+
   const caps = getSplitBarCapabilities(barIndex, panels, currentSizes);
 
   const action = direction === 'start' ? caps.startAction : caps.endAction;
@@ -567,6 +596,7 @@ export function computeKeyboardStepDelta(
   shiftKey: boolean,
   layout: SplitterLayout,
   containerSize: number,
+  isRtl = false,
 ): number | null {
   const step = shiftKey ? 64 : 16;
   if (layout === 'horizontal') {
@@ -576,7 +606,8 @@ export function computeKeyboardStepDelta(
     if (key === 'ArrowUp') return -step;
     if (key === 'ArrowDown') return step;
   }
-  if (key === 'Home') return -containerSize;
-  if (key === 'End') return containerSize;
+  const directionSign = layout === 'horizontal' && isRtl ? -1 : 1;
+  if (key === 'Home') return -containerSize * directionSign;
+  if (key === 'End') return containerSize * directionSign;
   return null;
 }

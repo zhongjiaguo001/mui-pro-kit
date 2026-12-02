@@ -42,6 +42,9 @@ test('parseSizeValue handles px numbers, px strings, percentages, and invalid/ex
   assert.equal(parseSizeValue(undefined, 1000), null);
   assert.equal(parseSizeValue('', 1000), null);
   assert.equal(parseSizeValue('invalid', 1000), null);
+  assert.equal(parseSizeValue('12abc', 1000), null);
+  assert.equal(parseSizeValue('20rem', 1000), null);
+  assert.equal(parseSizeValue('50%px', 1000), null);
 });
 
 test('resolvePanelSizes handles empty, single-panel, zero, negative, and NaN container sizes safely', () => {
@@ -193,6 +196,21 @@ test('collapse and expand preserve cached panel size, handle initial size=0, and
   ];
   const expanded = computeCollapseSizes([0, 1000], 0, 'end', initCollapsedPanels, 1000, {});
   assert.deepEqual(expanded.sizes, [180, 820]);
+
+  // Guard mismatched sizes length and invalid containerSize
+  const badLen = computeCollapseSizes([500], 0, 'start', initCollapsedPanels, 1000, {});
+  assert.deepEqual(badLen.sizes, [500]);
+  const zeroContainer = computeCollapseSizes([0, 0], 0, 'end', initCollapsedPanels, 0, {});
+  assert.deepEqual(zeroContainer.sizes, [0, 0]);
+  const nanContainer = computeCollapseSizes([0, 1000], 0, 'end', initCollapsedPanels, Number.NaN, {});
+  assert.deepEqual(nanContainer.sizes, [0, 1000]);
+
+  // Unmeasured / SSR getSplitBarCapabilities does not mark non-zero panels as collapsed
+  const unmeasuredCaps = getSplitBarCapabilities(0, panels, []);
+  assert.equal(unmeasuredCaps.startAction, 'collapse');
+  assert.equal(unmeasuredCaps.endAction, 'collapse');
+  const preCollapsedCaps = getSplitBarCapabilities(0, initCollapsedPanels, []);
+  assert.equal(preCollapsedCaps.endAction, 'expand');
 });
 
 test('computeKeyboardStepDelta maps arrow keys, shift modifier, Home, and End', () => {
@@ -241,6 +259,7 @@ test('Splitter renders safely in SSR across empty, single, conditional, fragment
   assert.match(fragHtml, /MuiSplitter-vertical/);
   assert.match(fragHtml, /aria-label="Vertical Demo"/);
   assert.match(fragHtml, /aria-orientation="horizontal"/);
+  assert.match(fragHtml, /data-splitter-collapse-action="collapse"/);
   assert.match(fragHtml, /Top/);
   assert.match(fragHtml, /Bottom/);
 });
