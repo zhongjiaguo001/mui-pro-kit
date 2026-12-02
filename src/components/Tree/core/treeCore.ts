@@ -98,7 +98,6 @@ export function buildTreeIndex<T extends TreeDataNode>(
     }
 
     const keysAtLevel: TreeKey[] = [];
-    const siblingCount = validNodes.length;
 
     for (let index = 0; index < validNodes.length; index += 1) {
       const node = validNodes[index];
@@ -112,12 +111,6 @@ export function buildTreeIndex<T extends TreeDataNode>(
 
       const rawChildren = getNodeChildren(node, fields);
       const hasChildrenArray = Array.isArray(rawChildren) && rawChildren.length > 0;
-      const isLeaf =
-        node.isLeaf !== undefined
-          ? Boolean(node.isLeaf)
-          : hasLoadData
-            ? false
-            : !hasChildrenArray;
 
       const disabled = treeDisabled || Boolean(node.disabled);
       const disableCheckbox = disabled || Boolean(node.disableCheckbox);
@@ -132,10 +125,13 @@ export function buildTreeIndex<T extends TreeDataNode>(
         parentKey,
         childrenKeys: [],
         level,
-        index,
-        siblingCount,
+        index: keysAtLevel.length,
+        siblingCount: 0,
         pos,
-        isLeaf,
+        isLeaf:
+          node.isLeaf !== undefined
+            ? Boolean(node.isLeaf)
+            : !hasLoadData,
         disabled,
         disableCheckbox,
         checkable,
@@ -149,10 +145,22 @@ export function buildTreeIndex<T extends TreeDataNode>(
       if (hasChildrenArray && rawChildren) {
         const childKeys = walk(rawChildren, key, pos, level + 1);
         entity.childrenKeys = childKeys;
+        if (node.isLeaf === undefined && !hasLoadData) {
+          entity.isLeaf = childKeys.length === 0;
+        }
       }
 
       if (!entity.isLeaf) {
         parentKeys.push(key);
+      }
+    }
+
+    const actualSiblingCount = keysAtLevel.length;
+    for (let i = 0; i < actualSiblingCount; i += 1) {
+      const entity = keyEntities.get(keysAtLevel[i]);
+      if (entity) {
+        entity.index = i;
+        entity.siblingCount = actualSiblingCount;
       }
     }
 
@@ -170,9 +178,12 @@ export function buildTreeIndex<T extends TreeDataNode>(
  * is reachable in the visible flattened list.
  */
 export function expandAncestorKeys<T extends TreeDataNode>(
-  keys: readonly TreeKey[],
+  keys: readonly TreeKey[] | undefined | null,
   index: TreeIndex<T>,
 ): TreeKey[] {
+  if (!Array.isArray(keys) || keys.length === 0) {
+    return [];
+  }
   const result = new Set<TreeKey>();
 
   for (let i = 0; i < keys.length; i += 1) {
@@ -600,19 +611,25 @@ export function applyTreeDrop<T extends TreeDataNode>(
   let draggedNode: T | null = null;
 
   const removeNode = (nodes: readonly T[], parentPos: string): T[] => {
+    let changed = false;
     const next: T[] = [];
+    let validIdx = 0;
     for (let i = 0; i < nodes.length; i += 1) {
       const item = nodes[i];
-      const pos = `${parentPos}-${i}`;
+      if (!item || typeof item !== 'object') continue;
+      const pos = `${parentPos}-${validIdx}`;
+      validIdx += 1;
       const key = getNodeKey(item, fields, pos);
       if (key === dragKey) {
         draggedNode = item;
+        changed = true;
         continue;
       }
       const children = getNodeChildren(item, fields);
       if (children) {
         const nextChildren = removeNode(children, pos);
         if (nextChildren !== children) {
+          changed = true;
           next.push({
             ...item,
             [fields.children]: nextChildren,
@@ -622,7 +639,7 @@ export function applyTreeDrop<T extends TreeDataNode>(
       }
       next.push(item);
     }
-    return next;
+    return changed ? next : (nodes as T[]);
   };
 
   const withoutDragged = removeNode(treeData, '0');
@@ -633,13 +650,18 @@ export function applyTreeDrop<T extends TreeDataNode>(
   const nodeToInsert: T = draggedNode;
 
   const insertNode = (nodes: readonly T[], parentPos: string): T[] => {
+    let changed = false;
     const next: T[] = [];
+    let validIdx = 0;
     for (let i = 0; i < nodes.length; i += 1) {
       const item = nodes[i];
-      const pos = `${parentPos}-${i}`;
+      if (!item || typeof item !== 'object') continue;
+      const pos = `${parentPos}-${validIdx}`;
+      validIdx += 1;
       const key = getNodeKey(item, fields, pos);
 
       if (key === dropKey) {
+        changed = true;
         if (dropPosition === -1) {
           next.push(nodeToInsert);
           next.push(item);
@@ -659,15 +681,19 @@ export function applyTreeDrop<T extends TreeDataNode>(
 
       const children = getNodeChildren(item, fields);
       if (children) {
-        next.push({
-          ...item,
-          [fields.children]: insertNode(children, pos),
-        });
-      } else {
-        next.push(item);
+        const nextChildren = insertNode(children, pos);
+        if (nextChildren !== children) {
+          changed = true;
+          next.push({
+            ...item,
+            [fields.children]: nextChildren,
+          });
+          continue;
+        }
       }
+      next.push(item);
     }
-    return next;
+    return changed ? next : (nodes as T[]);
   };
 
   return insertNode(withoutDragged, '0');
@@ -682,12 +708,16 @@ export function updateTreeChildren<T extends TreeDataNode>(
   children: T[],
   fieldNames?: TreeFieldNames,
 ): T[] {
+  if (!Array.isArray(treeData)) return [];
   const fields = resolveTreeFieldNames(fieldNames);
 
   const walk = (nodes: readonly T[], parentPos: string): T[] => {
     let changed = false;
-    const next = nodes.map((item, i) => {
-      const pos = `${parentPos}-${i}`;
+    let validIdx = 0;
+    const next = nodes.map((item) => {
+      if (!item || typeof item !== 'object') return item;
+      const pos = `${parentPos}-${validIdx}`;
+      validIdx += 1;
       const key = getNodeKey(item, fields, pos);
       if (key === targetKey) {
         changed = true;

@@ -28,12 +28,24 @@ const DEFAULT_DRAG_ICON = (
 const DEFAULT_LEAF_ICON = (
   <DescriptionOutlinedIcon sx={{ fontSize: 16, display: 'block' }} />
 );
-const CHECKBOX_SX = {
-  padding: '3px',
-  marginRight: '4px',
+
+const stopEventPropagation = (event: React.SyntheticEvent) => {
+  event.stopPropagation();
+};
+const CHECKBOX_SLOT_PROPS = {
+  input: { 'aria-hidden': true },
+} as const;
+const HIDDEN_DRAG_SLOT_STYLE: React.CSSProperties = {
+  visibility: 'hidden',
+  cursor: 'default',
+};
+
+const TreeCheckbox = styled(Checkbox)(({ theme }) => ({
+  padding: theme.spacing(0.375),
+  marginRight: theme.spacing(0.5),
   flexShrink: 0,
   '& .MuiSvgIcon-root': { fontSize: 18 },
-} as const;
+}));
 
 const TreeRowRoot = styled('div')(({ theme }) => {
   const isDark = theme.palette.mode === 'dark';
@@ -73,7 +85,7 @@ const TreeRowRoot = styled('div')(({ theme }) => {
       '&[data-selected="true"]': {
         backgroundColor: selectedBg,
         color: isDark ? theme.palette.primary.light : theme.palette.primary.main,
-        fontWeight: 500,
+        fontWeight: theme.typography.fontWeightMedium,
         '&:hover:not([data-disabled="true"])': {
           backgroundColor: selectedHoverBg,
         },
@@ -131,7 +143,7 @@ const SwitcherSlot = styled('span')(({ theme }) => ({
   justifyContent: 'center',
   width: 24,
   height: 24,
-  marginRight: 2,
+  marginRight: theme.spacing(0.25),
   borderRadius: '50%',
   flexShrink: 0,
   color: theme.palette.text.secondary,
@@ -191,7 +203,7 @@ const DragHandleSlot = styled('span')(({ theme }) => ({
   justifyContent: 'center',
   width: 18,
   height: 24,
-  marginRight: 2,
+  marginRight: theme.spacing(0.25),
   flexShrink: 0,
   color: theme.palette.text.disabled,
   cursor: 'grab',
@@ -218,10 +230,10 @@ const NodeContentWrapper = styled('span')(({ theme }) => {
   return {
     display: 'inline-flex',
     alignItems: 'center',
-    gap: 6,
+    gap: theme.spacing(0.75),
     minWidth: 0,
     minHeight: 26,
-    padding: '2px 8px',
+    padding: theme.spacing(0.25, 1),
     borderRadius: theme.shape.borderRadius,
     transition: theme.transitions.create(['background-color', 'color'], {
       duration: theme.transitions.duration.shortest,
@@ -229,7 +241,7 @@ const NodeContentWrapper = styled('span')(({ theme }) => {
 
     '&[data-block-node="true"]': {
       flex: '1 1 auto',
-      padding: '2px 4px',
+      padding: theme.spacing(0.25, 0.5),
     },
 
     '&[data-block-node="false"]': {
@@ -243,7 +255,7 @@ const NodeContentWrapper = styled('span')(({ theme }) => {
       '&[data-selected="true"]': {
         backgroundColor: selectedBg,
         color: isDark ? theme.palette.primary.light : theme.palette.primary.main,
-        fontWeight: 500,
+        fontWeight: theme.typography.fontWeightMedium,
         '&:hover': {
           backgroundColor: selectedHoverBg,
         },
@@ -253,7 +265,7 @@ const NodeContentWrapper = styled('span')(({ theme }) => {
     '&[data-matched="true"]': {
       backgroundColor: matchedBg,
       color: isDark ? theme.palette.primary.light : theme.palette.primary.main,
-      fontWeight: 600,
+      fontWeight: theme.typography.fontWeightBold,
     },
   };
 });
@@ -284,7 +296,7 @@ const NodeTitleText = styled('span')({
 
 const DropIndicatorLine = styled('div')(({ theme }) => ({
   position: 'absolute',
-  right: 8,
+  right: theme.spacing(1),
   height: 2,
   backgroundColor: theme.palette.primary.main,
   pointerEvents: 'none',
@@ -587,10 +599,11 @@ function TreeNodeRowInner<T extends TreeDataNode>({
       data-dragging={isDragging ? 'true' : 'false'}
       data-drop-position={dropPosition !== null ? String(dropPosition) : undefined}
       className={node.className}
-      style={{
-        height: itemHeight,
-        ...node.style,
-      }}
+      style={
+        node.style
+          ? { height: itemHeight, ...node.style }
+          : { height: itemHeight }
+      }
       draggable={draggable && !disabled}
       onClick={handleRootClick}
       onDoubleClick={handleDoubleClick}
@@ -602,7 +615,7 @@ function TreeNodeRowInner<T extends TreeDataNode>({
       onDragEnd={draggable ? handleDragEnd : undefined}
       onDrop={draggable ? handleDrop : undefined}
     >
-      {level > 0 && (
+      {level > 0 ? (
         <IndentHolder aria-hidden="true">
           {Array.from({ length: level }, (_, idx) => (
             <IndentUnit
@@ -613,16 +626,16 @@ function TreeNodeRowInner<T extends TreeDataNode>({
             />
           ))}
         </IndentHolder>
-      )}
+      ) : null}
 
-      {showDragSlot && dragIcon !== false && (
+      {showDragSlot && dragIcon !== false ? (
         <DragHandleSlot
           aria-hidden="true"
-          style={draggable && !disabled ? undefined : { visibility: 'hidden', cursor: 'default' }}
+          style={draggable && !disabled ? undefined : HIDDEN_DRAG_SLOT_STYLE}
         >
           {dragIcon ?? DEFAULT_DRAG_ICON}
         </DragHandleSlot>
-      )}
+      ) : null}
 
       <SwitcherSlot
         aria-hidden="true"
@@ -631,24 +644,23 @@ function TreeNodeRowInner<T extends TreeDataNode>({
         data-show-line={hasShowLine ? 'true' : 'false'}
         data-end={isEnd[level] ? 'true' : 'false'}
         onClick={handleSwitcherClick}
+        onDoubleClick={stopEventPropagation}
       >
         {switcherContent}
       </SwitcherSlot>
 
-      {checkable && (
-        <Checkbox
+      {checkable ? (
+        <TreeCheckbox
           size="small"
           checked={checked}
           indeterminate={halfChecked}
           disabled={disableCheckbox}
           tabIndex={-1}
-          slotProps={{
-            input: { 'aria-hidden': true },
-          }}
-          sx={CHECKBOX_SX}
+          slotProps={CHECKBOX_SLOT_PROPS}
           onClick={handleCheckboxClick}
+          onDoubleClick={stopEventPropagation}
         />
-      )}
+      ) : null}
 
       <NodeContentWrapper
         data-block-node={blockNode ? 'true' : 'false'}
@@ -657,7 +669,7 @@ function TreeNodeRowInner<T extends TreeDataNode>({
         data-matched={isMatched ? 'true' : 'false'}
         onClick={handleContentClick}
       >
-        {resolvedIcon !== null && <NodeIconSlot>{resolvedIcon}</NodeIconSlot>}
+        {resolvedIcon !== null ? <NodeIconSlot>{resolvedIcon}</NodeIconSlot> : null}
         <NodeTitleText>{titleContent}</NodeTitleText>
       </NodeContentWrapper>
 
@@ -670,6 +682,8 @@ function TreeNodeRowInner<T extends TreeDataNode>({
     </TreeRowRoot>
   );
 }
+
+TreeNodeRowInner.displayName = 'TreeNodeRow';
 
 export const TreeNodeRow = memo(TreeNodeRowInner) as <
   T extends TreeDataNode = TreeDataNode,

@@ -173,6 +173,106 @@ describe('Tree — Functional, Interaction, A11y & Virtualization', () => {
     });
   });
 
+  it('handles concurrent loadData calls without losing loadedKeys, deduplicates rapid triggers, and guards unmount', async () => {
+    const resolvers: Record<string, () => void> = {};
+    const loadSpy = vi.fn(
+      (node: { key: TreeKey }) =>
+        new Promise<void>((resolve) => {
+          resolvers[String(node.key)] = resolve;
+        }),
+    );
+    const onLoad = vi.fn();
+
+    const { unmount } = renderTree(
+      <Tree
+        treeData={[
+          { key: 'a', title: 'Node A' },
+          { key: 'b', title: 'Node B' },
+          { key: 'c', title: 'Node C' },
+        ]}
+        loadData={loadSpy}
+        onLoad={onLoad}
+      />,
+    );
+
+    const rowA = screen.getByRole('treeitem', { name: /Node A/i });
+    const rowB = screen.getByRole('treeitem', { name: /Node B/i });
+    const rowC = screen.getByRole('treeitem', { name: /Node C/i });
+
+    const switcherA = rowA.querySelector('[data-interactive="true"]')!;
+    const switcherB = rowB.querySelector('[data-interactive="true"]')!;
+    const switcherC = rowC.querySelector('[data-interactive="true"]')!;
+
+    // Trigger A twice rapidly -> loadData must only be called once for A
+    fireEvent.click(switcherA);
+    fireEvent.click(switcherA); // collapses A
+    fireEvent.click(switcherA); // re-expands A while still loading
+    expect(loadSpy).toHaveBeenCalledTimes(1);
+
+    // Trigger B concurrently while A is still pending
+    fireEvent.click(switcherB);
+    expect(loadSpy).toHaveBeenCalledTimes(2);
+
+    // Resolve A then B -> onLoad after B must retain BOTH 'a' and 'b'
+    resolvers['a']();
+    await waitFor(() => {
+      expect(onLoad).toHaveBeenCalledTimes(1);
+    });
+    resolvers['b']();
+    await waitFor(() => {
+      expect(onLoad).toHaveBeenCalledTimes(2);
+    });
+    const lastLoadedKeys = onLoad.mock.calls[1][0] as TreeKey[];
+    expect(lastLoadedKeys).toContain('a');
+    expect(lastLoadedKeys).toContain('b');
+
+    // Start loading C, unmount before it resolves -> must NOT fire onLoad after unmount
+    fireEvent.click(switcherC);
+    unmount();
+    resolvers['c']();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(onLoad).toHaveBeenCalledTimes(2);
+  });
+
+  it('handles dirty null props and normalizes uncontrolled single-select state cleanly', () => {
+    const nullRender = renderTree(
+      <Tree
+        treeData={null as unknown as TreeDataNode[]}
+        expandedKeys={null as unknown as TreeKey[]}
+        selectedKeys={null as unknown as TreeKey[]}
+        emptyText="Safe Empty"
+      />,
+    );
+    expect(screen.getByText('Safe Empty')).toBeTruthy();
+    nullRender.unmount();
+
+    const { rerender } = renderTree(
+      <Tree
+        treeData={BASIC_DATA}
+        defaultExpandAll
+        multiple
+        defaultSelectedKeys={['0-0', '0-1']}
+      />,
+    );
+    expect(
+      screen
+        .getAllByRole('treeitem')
+        .filter((el) => el.getAttribute('aria-selected') === 'true'),
+    ).toHaveLength(2);
+
+    // Switching uncontrolled multiple -> single must normalize to 1 selected node
+    rerender(
+      <ThemeProvider theme={createTheme()}>
+        <Tree treeData={BASIC_DATA} defaultExpandAll multiple={false} />
+      </ThemeProvider>,
+    );
+    const selectedItems = screen
+      .getAllByRole('treeitem')
+      .filter((el) => el.getAttribute('aria-selected') === 'true');
+    expect(selectedItems).toHaveLength(1);
+    expect(selectedItems[0].getAttribute('data-tree-key')).toBe('0-0');
+  });
+
   it('supports drag and drop reordering and blocks circular drops', () => {
     function DndDemo() {
       const [data, setData] = useState<TreeDataNode[]>([
@@ -299,6 +399,99 @@ describe('Tree — Functional, Interaction, A11y & Virtualization', () => {
     expect(tree.getAttribute('aria-activedescendant')).toContain('0-0');
   });
 
+  it('Phase 2: blocks switcher/checkbox double-click bubbling, clears DnD highlight on leave, suppresses mouse focus-visible flash, and handles non-virtual scrollTo safely', () => {
+    const onDoubleClick = vi.fn();
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    let handle: TreeRef | null = null;
+    function Phase2Harness() {
+      const ref = useRef<TreeRef>(null);
+      handle = ref.current;
+      return (
+        <>
+          <button type="button" data-testid="outside-target">
+            Outside
+          </button>
+          <Tree.DirectoryTree
+            ref={(inst) => {
+              ref.current = inst;
+              handle = inst;
+            }}
+            aria-label="Phase2 Tree"
+            checkable
+            draggable
+            expandAction="doubleClick"
+            defaultExpandedKeys={['0-0']}
+            treeData={BASIC_DATA}
+            onDoubleClick={onDoubleClick}
+          />
+        </>
+      );
+    }
+
+    renderTree(<Phase2Harness />);
+    const tree = screen.getByRole('tree', { name: 'Phase2 Tree' });
+    const engRow = screen.getByRole('treeitem', { name: /Engineering/i });
+    const switcher = engRow.querySelector('[data-interactive="true"]')!;
+    const checkbox = engRow.querySelector('input[type="checkbox"]')!;
+
+    // Double-clicking switcher or checkbox must NOT bubble onDoubleClick to row
+    fireEvent.doubleClick(switcher);
+    fireEvent.doubleClick(checkbox);
+    expect(onDoubleClick).not.toHaveBeenCalled();
+
+    // Pointer-down + focus on tree should NOT flash data-focus-visible="true"
+    fireEvent.mouseDown(tree);
+    fireEvent.focus(tree);
+    expect(engRow.getAttribute('data-focus-visible')).toBe('false');
+
+    // Drag over Product Design, then dragLeave to outside element -> drop indicator must clear
+    const productRow = screen.getByRole('treeitem', { name: /Product Design/i });
+    vi.spyOn(productRow, 'getBoundingClientRect').mockReturnValue({
+      top: 100,
+      bottom: 134,
+      height: 34,
+      left: 0,
+      right: 300,
+      width: 300,
+      x: 0,
+      y: 100,
+      toJSON: () => {},
+    });
+    fireEvent.dragStart(engRow);
+    fireEvent(
+      productRow,
+      new MouseEvent('dragover', { bubbles: true, cancelable: true, clientY: 117 }),
+    );
+    expect(productRow.getAttribute('data-drop-position')).toBe('0');
+
+    const outside = screen.getByTestId('outside-target');
+    fireEvent.dragLeave(tree, { relatedTarget: outside });
+    expect(productRow.getAttribute('data-drop-position')).toBeNull();
+    fireEvent.dragEnd(engRow);
+
+    // Non-virtual scrollTo must work even when globalThis.CSS is undefined
+    const origCSS = globalThis.CSS;
+    Object.defineProperty(globalThis, 'CSS', {
+      value: undefined,
+      configurable: true,
+    });
+    try {
+      expect(() => handle?.scrollTo({ key: '0-1' })).not.toThrow();
+    } finally {
+      Object.defineProperty(globalThis, 'CSS', {
+        value: origCSS,
+        configurable: true,
+      });
+    }
+
+    expect(consoleError).not.toHaveBeenCalled();
+    expect(consoleWarn).not.toHaveBeenCalled();
+    consoleError.mockRestore();
+    consoleWarn.mockRestore();
+  });
+
   it('virtualizes 10,000 nodes with bounded DOM rows and zero Emotion style injection on scroll/nav', () => {
     const bigData: TreeDataNode[] = Array.from({ length: 10000 }, (_, idx) => ({
       key: `node-${idx}`,
@@ -346,5 +539,67 @@ describe('Tree — Functional, Interaction, A11y & Virtualization', () => {
 
     const styleCountAfter = document.head.querySelectorAll('style').length;
     expect(styleCountAfter).toBe(styleCountBefore);
+  });
+
+  it('Phase 3: isolates TreeNodeRow React.memo so selecting or checking one row does not re-render unrelated rows', () => {
+    const nodes: TreeDataNode[] = Array.from({ length: 20 }, (_, idx) => ({
+      key: `row-${idx}`,
+      title: `Row ${idx}`,
+      isLeaf: true,
+    }));
+    const renderCounts = new Map<TreeKey, number>();
+    const titleRender = (node: TreeDataNode) => {
+      renderCounts.set(node.key, (renderCounts.get(node.key) ?? 0) + 1);
+      return node.title as React.ReactNode;
+    };
+
+    renderTree(<Tree checkable treeData={nodes} titleRender={titleRender} />);
+    expect(renderCounts.get('row-15')).toBe(1);
+
+    // Click Row 0 and Row 1 -> untouched Row 15 must NOT re-render
+    fireEvent.click(screen.getByText('Row 0'));
+    fireEvent.click(screen.getByText('Row 1'));
+
+    // Check Row 2 -> untouched Row 15 must STILL NOT re-render
+    const row2 = screen.getByRole('treeitem', { name: /Row 2/i });
+    fireEvent.click(row2.querySelector('input[type="checkbox"]')!);
+
+    expect(renderCounts.get('row-15')).toBe(1);
+  });
+
+  it('Phase 4: preserves TreeNodeRow memoization across parent re-renders with inline fieldNames and loadData', () => {
+    const nodes: TreeDataNode[] = [
+      { key: 'a', title: 'Alpha', isLeaf: true },
+      { key: 'b', title: 'Beta', isLeaf: true },
+    ];
+    let betaRenders = 0;
+    const stableTitleRender = (node: TreeDataNode) => {
+      if (node.key === 'b') betaRenders += 1;
+      return node.title as React.ReactNode;
+    };
+
+    function ParentHarness() {
+      const [tick, setTick] = useState(0);
+      return (
+        <>
+          <button type="button" onClick={() => setTick((t) => t + 1)}>
+            Rerender {tick}
+          </button>
+          <Tree
+            treeData={nodes}
+            fieldNames={{ key: 'key', title: 'title', children: 'children' }}
+            loadData={async () => {}}
+            titleRender={stableTitleRender}
+          />
+        </>
+      );
+    }
+
+    renderTree(<ParentHarness />);
+    expect(betaRenders).toBe(1);
+
+    fireEvent.click(screen.getByText('Rerender 0'));
+    fireEvent.click(screen.getByText('Rerender 1'));
+    expect(betaRenders).toBe(1);
   });
 });

@@ -209,3 +209,80 @@ test('updateTreeChildren, searchTreeNodes, calcRangeKeys, and calcVirtualRange w
   assert.equal(virtual.endIndex, 115);
   assert.equal(virtual.offsetTop, 95 * 34);
 });
+
+test('buildTreeIndex computes exact siblingCount/index after duplicate keys and marks dirty-only children as leaf', () => {
+  const dirty = [
+    {
+      key: 'p1',
+      title: 'Parent with dirty-only children',
+      children: [null, undefined] as unknown as TreeDataNode[],
+    },
+    { key: 'p1', title: 'Duplicate p1' },
+    { key: 'p2', title: 'Second unique root' },
+  ];
+
+  const index = buildTreeIndex(dirty);
+  assert.deepEqual(index.rootKeys, ['p1', 'p2']);
+  assert.equal(index.keyEntities.get('p1')?.isLeaf, true);
+  assert.equal(index.keyEntities.get('p1')?.siblingCount, 2);
+  assert.equal(index.keyEntities.get('p1')?.index, 0);
+  assert.equal(index.keyEntities.get('p2')?.siblingCount, 2);
+  assert.equal(index.keyEntities.get('p2')?.index, 1);
+});
+
+test('applyTreeDrop and updateTreeChildren tolerate dirty null entries safely', () => {
+  const dirty = [
+    null as unknown as TreeDataNode,
+    { key: 'a', title: 'Alpha', children: [undefined as unknown as TreeDataNode] },
+    { key: 'b', title: 'Beta' },
+  ];
+
+  const dropped = applyTreeDrop(dirty, { dragKey: 'b', dropKey: 'a', dropPosition: -1 });
+  assert.deepEqual(
+    dropped.filter(Boolean).map((n) => n.key),
+    ['b', 'a'],
+  );
+
+  const updated = updateTreeChildren(dirty, 'b', [{ key: 'b-1', title: 'B1', isLeaf: true }]);
+  const bNode = updated.find((n) => n && n.key === 'b');
+  assert.equal(bNode?.children?.[0]?.key, 'b-1');
+});
+
+test('Tree and Tree.DirectoryTree render cleanly via SSR renderToStaticMarkup', async () => {
+  const React = await import('react');
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const { ThemeProvider, createTheme } = await import('@mui/material/styles');
+  const { Tree } = await import('../Tree');
+
+  const theme = createTheme();
+  const treeHtml = renderToStaticMarkup(
+    React.createElement(
+      ThemeProvider,
+      { theme },
+      React.createElement(Tree, {
+        'aria-label': 'SSR Tree',
+        checkable: true,
+        showLine: true,
+        defaultExpandAll: true,
+        treeData: SAMPLE_TREE,
+      }),
+    ),
+  );
+  assert.ok(treeHtml.includes('role="tree"'));
+  assert.ok(treeHtml.includes('Platform Core'));
+  assert.ok(treeHtml.includes('SSO Gateway'));
+
+  const dirHtml = renderToStaticMarkup(
+    React.createElement(
+      ThemeProvider,
+      { theme },
+      React.createElement(Tree.DirectoryTree, {
+        'aria-label': 'SSR Dir Tree',
+        height: 240,
+        defaultExpandAll: true,
+        treeData: SAMPLE_TREE,
+      }),
+    ),
+  );
+  assert.ok(dirHtml.includes('Billing Engine'));
+});

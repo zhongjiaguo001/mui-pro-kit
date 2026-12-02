@@ -28,6 +28,7 @@ import {
   normalizeCheckedKeys,
   resolveTreeFieldNames,
   toggleCheckKey,
+  type TreeIndex,
 } from './core/treeCore';
 import { TreeNodeRow } from './TreeNodeRow';
 import type {
@@ -49,6 +50,8 @@ const useIsomorphicLayoutEffect =
 
 const DEFAULT_ITEM_HEIGHT = 34;
 const DEFAULT_INDENT = 24;
+const EMPTY_TREE_DATA: TreeDataNode[] = [];
+const EMPTY_KEYS: TreeKey[] = [];
 
 // Hoisted DirectoryTree default MUI icons
 const DIR_FOLDER_OPEN_ICON = <FolderOpenOutlinedIcon sx={{ fontSize: 18 }} />;
@@ -93,6 +96,41 @@ function arraysEqual(a: readonly TreeKey[], b: readonly TreeKey[]): boolean {
   return true;
 }
 
+interface EventNodeSnapshot<T extends TreeDataNode> {
+  treeIndex: TreeIndex<T>;
+  expandedKeySet: ReadonlySet<TreeKey>;
+  selectedKeySet: ReadonlySet<TreeKey>;
+  checkedKeySet: ReadonlySet<TreeKey>;
+  halfCheckedKeySet: ReadonlySet<TreeKey>;
+  loadedKeySet: ReadonlySet<TreeKey>;
+  loadingKeySet: ReadonlySet<TreeKey>;
+  dropTarget: { key: TreeKey; position: TreeDropPosition } | null;
+}
+
+function createEventNode<T extends TreeDataNode>(
+  key: TreeKey,
+  snapshot: EventNodeSnapshot<T>,
+): EventDataNode<T> | null {
+  const entity = snapshot.treeIndex.keyEntities.get(key);
+  if (!entity) return null;
+  const isDropTarget = snapshot.dropTarget?.key === key;
+  return {
+    ...entity.node,
+    key: entity.key,
+    expanded: snapshot.expandedKeySet.has(key),
+    selected: snapshot.selectedKeySet.has(key),
+    checked: snapshot.checkedKeySet.has(key),
+    halfChecked: snapshot.halfCheckedKeySet.has(key),
+    loaded: snapshot.loadedKeySet.has(key),
+    loading: snapshot.loadingKeySet.has(key),
+    isLeaf: entity.isLeaf,
+    pos: entity.pos,
+    dragOver: isDropTarget && snapshot.dropTarget?.position === 0,
+    dragOverGapTop: isDropTarget && snapshot.dropTarget?.position === -1,
+    dragOverGapBottom: isDropTarget && snapshot.dropTarget?.position === 1,
+  };
+}
+
 function TreeInner<T extends TreeDataNode = TreeDataNode>(
   props: TreeProps<T> & {
     /** Internal DirectoryTree hook for click/double-click folder expansion + range selection */
@@ -102,7 +140,7 @@ function TreeInner<T extends TreeDataNode = TreeDataNode>(
   ref: React.ForwardedRef<TreeRef>,
 ) {
   const {
-    treeData = [],
+    treeData = EMPTY_TREE_DATA as T[],
     fieldNames,
     blockNode = false,
     checkable = false,
@@ -159,8 +197,9 @@ function TreeInner<T extends TreeDataNode = TreeDataNode>(
   const treeId = useId();
   const rootRef = useRef<HTMLDivElement | null>(null);
   const lastSelectedAnchorRef = useRef<TreeKey | null>(null);
+  const pointerDownRef = useRef(false);
 
-  // Keep latest callbacks without destabilizing row handlers
+  // Keep latest callbacks without destabilizing row handlers (synced in layout effect below)
   const callbacksRef = useRef({
     onExpand,
     onSelect,
@@ -178,37 +217,30 @@ function TreeInner<T extends TreeDataNode = TreeDataNode>(
     loadData,
     allowDrop,
   });
-  useIsomorphicLayoutEffect(() => {
-    callbacksRef.current = {
-      onExpand,
-      onSelect,
-      onCheck,
-      onLoad,
-      onClick,
-      onDoubleClick,
-      onRightClick,
-      onDragStart,
-      onDragEnter,
-      onDragOver,
-      onDragLeave,
-      onDragEnd,
-      onDrop,
-      loadData,
-      allowDrop,
-    };
-  });
 
-  const fields = useMemo(() => resolveTreeFieldNames(fieldNames), [fieldNames]);
+  const fieldKey = fieldNames?.key;
+  const fieldTitle = fieldNames?.title;
+  const fieldChildren = fieldNames?.children;
+  const fields = useMemo(
+    () =>
+      resolveTreeFieldNames({
+        key: fieldKey,
+        title: fieldTitle,
+        children: fieldChildren,
+      }),
+    [fieldKey, fieldTitle, fieldChildren],
+  );
 
+  const hasLoadData = Boolean(loadData);
   const treeIndex = useMemo(
     () =>
-      buildTreeIndex<T>(treeData, fieldNames, {
-        hasLoadData: Boolean(loadData),
+      buildTreeIndex<T>(treeData, fields, {
+        hasLoadData,
         treeDisabled: disabled,
         treeCheckable: checkable,
         treeSelectable: selectable,
       }),
-    [treeData, fieldNames, loadData, disabled, checkable, selectable],
+    [treeData, fields, hasLoadData, disabled, checkable, selectable],
   );
 
   // ---------------- Expanded Keys State ----------------
@@ -230,7 +262,9 @@ function TreeInner<T extends TreeDataNode = TreeDataNode>(
 
   const effectiveExpandedKeys = useMemo(() => {
     const raw = isExpandedControlled
-      ? controlledExpandedKeys!
+      ? Array.isArray(controlledExpandedKeys)
+        ? controlledExpandedKeys
+        : EMPTY_KEYS
       : internalExpandedKeys;
     if (isExpandedControlled && autoExpandParent) {
       return expandAncestorKeys(raw, treeIndex);
@@ -252,12 +286,30 @@ function TreeInner<T extends TreeDataNode = TreeDataNode>(
   // ---------------- Selected Keys State ----------------
   const isSelectedControlled = controlledSelectedKeys !== undefined;
   const [internalSelectedKeys, setInternalSelectedKeys] = useState<TreeKey[]>(
-    () => (defaultSelectedKeys ? [...defaultSelectedKeys] : []),
+    () => {
+      if (!Array.isArray(defaultSelectedKeys)) return EMPTY_KEYS;
+      return multiple
+        ? [...defaultSelectedKeys]
+        : defaultSelectedKeys.slice(0, 1);
+    },
   );
 
-  const effectiveSelectedKeys = isSelectedControlled
-    ? controlledSelectedKeys!
-    : internalSelectedKeys;
+  const effectiveSelectedKeys = useMemo(() => {
+    if (isSelectedControlled) {
+      return Array.isArray(controlledSelectedKeys)
+        ? controlledSelectedKeys
+        : EMPTY_KEYS;
+    }
+    if (!multiple && internalSelectedKeys.length > 1) {
+      return internalSelectedKeys.slice(0, 1);
+    }
+    return internalSelectedKeys;
+  }, [
+    controlledSelectedKeys,
+    internalSelectedKeys,
+    isSelectedControlled,
+    multiple,
+  ]);
 
   const selectedKeySet = useMemo(
     () => new Set<TreeKey>(effectiveSelectedKeys),
@@ -278,25 +330,36 @@ function TreeInner<T extends TreeDataNode = TreeDataNode>(
     [checkStrictly, treeIndex],
   );
 
-  const [internalCheckedState, setInternalCheckedState] =
-    useState<TreeCheckedKeysObject>(() =>
-      computeCheckedState(defaultCheckedKeys),
-    );
+  const [internalCheckedRecord, setInternalCheckedRecord] = useState<{
+    state: TreeCheckedKeysObject;
+    index: TreeIndex<T>;
+    strict: boolean;
+  }>(() => ({
+    state: computeCheckedState(defaultCheckedKeys),
+    index: treeIndex,
+    strict: checkStrictly,
+  }));
 
-  // Re-conduct internal checked state when treeData or checkStrictly changes
+  // Re-conduct internal checked state only when treeData or checkStrictly actually changes
   const effectiveCheckedState = useMemo(() => {
     if (isCheckedControlled) {
       return computeCheckedState(controlledCheckedKeys);
     }
     if (checkStrictly) {
-      return internalCheckedState;
+      return internalCheckedRecord.state;
     }
-    return conductCheck(internalCheckedState.checked, true, treeIndex);
+    if (
+      internalCheckedRecord.index === treeIndex &&
+      !internalCheckedRecord.strict
+    ) {
+      return internalCheckedRecord.state;
+    }
+    return conductCheck(internalCheckedRecord.state.checked, true, treeIndex);
   }, [
     checkStrictly,
     computeCheckedState,
     controlledCheckedKeys,
-    internalCheckedState,
+    internalCheckedRecord,
     isCheckedControlled,
     treeIndex,
   ]);
@@ -315,9 +378,15 @@ function TreeInner<T extends TreeDataNode = TreeDataNode>(
   const [internalLoadedKeys, setInternalLoadedKeys] = useState<TreeKey[]>([]);
   const [loadingKeys, setLoadingKeys] = useState<TreeKey[]>([]);
 
-  const effectiveLoadedKeys = isLoadedControlled
-    ? controlledLoadedKeys!
-    : internalLoadedKeys;
+  const effectiveLoadedKeys = useMemo(() => {
+    if (isLoadedControlled) {
+      return Array.isArray(controlledLoadedKeys)
+        ? controlledLoadedKeys
+        : EMPTY_KEYS;
+    }
+    return internalLoadedKeys;
+  }, [controlledLoadedKeys, internalLoadedKeys, isLoadedControlled]);
+
   const loadedKeySet = useMemo(
     () => new Set<TreeKey>(effectiveLoadedKeys),
     [effectiveLoadedKeys],
@@ -326,6 +395,21 @@ function TreeInner<T extends TreeDataNode = TreeDataNode>(
     () => new Set<TreeKey>(loadingKeys),
     [loadingKeys],
   );
+
+  const isMountedRef = useRef(true);
+  const loadingKeysRef = useRef<Set<TreeKey>>(new Set());
+  const loadedKeysRef = useRef<TreeKey[]>(effectiveLoadedKeys);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
+  useIsomorphicLayoutEffect(() => {
+    loadedKeysRef.current = effectiveLoadedKeys;
+  }, [effectiveLoadedKeys]);
 
   // ---------------- Flattened Visible Nodes ----------------
   const flattenedNodes = useMemo(
@@ -371,6 +455,18 @@ function TreeInner<T extends TreeDataNode = TreeDataNode>(
     [flattenedNodes, virtualSlice.endIndex, virtualSlice.startIndex],
   );
 
+  // Keep native scrollTop aligned when collapsing large subtrees shrinks totalHeight
+  useEffect(() => {
+    if (!isVirtualized || !height) return;
+    const maxScroll = Math.max(0, virtualSlice.totalHeight - height);
+    if (scrollTop > maxScroll) {
+      if (rootRef.current) {
+        rootRef.current.scrollTop = maxScroll;
+      }
+      setScrollTop(maxScroll);
+    }
+  }, [height, isVirtualized, scrollTop, virtualSlice.totalHeight]);
+
   const scrollKeyIntoView = useCallback(
     (options: TreeScrollToOptions) => {
       const idx = flattenedIndexByKey.get(options.key);
@@ -406,8 +502,13 @@ function TreeInner<T extends TreeDataNode = TreeDataNode>(
         return;
       }
 
+      const rawKeyStr = String(options.key);
+      const escapedKey =
+        typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
+          ? CSS.escape(rawKeyStr)
+          : rawKeyStr.replace(/["\\]/g, '\\$&');
       const rowEl = container.querySelector<HTMLElement>(
-        `[data-tree-key="${CSS.escape ? CSS.escape(String(options.key)) : String(options.key)}"]`,
+        `[data-tree-key="${escapedKey}"]`,
       );
       if (rowEl && typeof rowEl.scrollIntoView === 'function') {
         rowEl.scrollIntoView({
@@ -465,124 +566,162 @@ function TreeInner<T extends TreeDataNode = TreeDataNode>(
     return null;
   }, [draggable]);
 
-  // ---------------- Event Node Builder ----------------
-  const buildEventNode = useCallback(
-    (key: TreeKey): EventDataNode<T> | null => {
-      const entity = treeIndex.keyEntities.get(key);
-      if (!entity) return null;
-      const isDropTarget = dropTarget?.key === key;
-      return {
-        ...entity.node,
-        key: entity.key,
-        expanded: expandedKeySet.has(key),
-        selected: selectedKeySet.has(key),
-        checked: checkedKeySet.has(key),
-        halfChecked: halfCheckedKeySet.has(key),
-        loaded: loadedKeySet.has(key),
-        loading: loadingKeySet.has(key),
-        isLeaf: entity.isLeaf,
-        pos: entity.pos,
-        dragOver: isDropTarget && dropTarget?.position === 0,
-        dragOverGapTop: isDropTarget && dropTarget?.position === -1,
-        dragOverGapBottom: isDropTarget && dropTarget?.position === 1,
-      };
-    },
-    [
-      checkedKeySet,
-      dropTarget,
+  // ---------------- Event-Time State Ref (Preserves TreeNodeRow React.memo) ----------------
+  const stateRef = useRef({
+    treeIndex,
+    expandedKeySet,
+    effectiveExpandedKeys,
+    isExpandedControlled,
+    selectedKeySet,
+    effectiveSelectedKeys,
+    internalSelectedKeys,
+    isSelectedControlled,
+    multiple,
+    checkedKeySet,
+    halfCheckedKeySet,
+    effectiveCheckedState,
+    checkStrictly,
+    isCheckedControlled,
+    loadedKeySet,
+    loadingKeySet,
+    isLoadedControlled,
+    flattenedNodes,
+    dropTarget,
+    isNodeDraggable,
+    _isDirectoryTree,
+    _directoryExpandAction,
+  });
+
+  useIsomorphicLayoutEffect(() => {
+    callbacksRef.current = {
+      onExpand,
+      onSelect,
+      onCheck,
+      onLoad,
+      onClick,
+      onDoubleClick,
+      onRightClick,
+      onDragStart,
+      onDragEnter,
+      onDragOver,
+      onDragLeave,
+      onDragEnd,
+      onDrop,
+      loadData,
+      allowDrop,
+    };
+    stateRef.current = {
+      treeIndex,
       expandedKeySet,
-      halfCheckedKeySet,
-      loadedKeySet,
-      loadingKeySet,
+      effectiveExpandedKeys,
+      isExpandedControlled,
       selectedKeySet,
-      treeIndex.keyEntities,
-    ],
-  );
-
-  // ---------------- Core Actions ----------------
-  const triggerLoadData = useCallback(
-    (key: TreeKey) => {
-      const loader = callbacksRef.current.loadData;
-      if (!loader) return;
-      const entity = treeIndex.keyEntities.get(key);
-      if (!entity || entity.isLeaf) return;
-      if (entity.childrenKeys.length > 0) return;
-      if (loadedKeySet.has(key) || loadingKeySet.has(key)) return;
-
-      const eventNode = buildEventNode(key);
-      if (!eventNode) return;
-
-      setLoadingKeys((prev) => (prev.includes(key) ? prev : [...prev, key]));
-
-      Promise.resolve(loader(eventNode))
-        .then(() => {
-          setLoadingKeys((prev) => prev.filter((k) => k !== key));
-          const nextLoaded = loadedKeySet.has(key)
-            ? effectiveLoadedKeys
-            : [...effectiveLoadedKeys, key];
-          if (!isLoadedControlled) {
-            setInternalLoadedKeys(nextLoaded);
-          }
-          callbacksRef.current.onLoad?.(nextLoaded, {
-            event: 'load',
-            node: { ...eventNode, loaded: true, loading: false },
-          });
-        })
-        .catch(() => {
-          setLoadingKeys((prev) => prev.filter((k) => k !== key));
-        });
-    },
-    [
-      buildEventNode,
-      effectiveLoadedKeys,
-      isLoadedControlled,
+      effectiveSelectedKeys,
+      internalSelectedKeys,
+      isSelectedControlled,
+      multiple,
+      checkedKeySet,
+      halfCheckedKeySet,
+      effectiveCheckedState,
+      checkStrictly,
+      isCheckedControlled,
       loadedKeySet,
       loadingKeySet,
-      treeIndex.keyEntities,
-    ],
-  );
+      isLoadedControlled,
+      flattenedNodes,
+      dropTarget,
+      isNodeDraggable,
+      _isDirectoryTree,
+      _directoryExpandAction,
+    };
+  });
+
+  // ---------------- Core Actions (Stable Identity via stateRef) ----------------
+  const triggerLoadData = useCallback((key: TreeKey) => {
+    const loader = callbacksRef.current.loadData;
+    if (!loader) return;
+    const state = stateRef.current;
+    const entity = state.treeIndex.keyEntities.get(key);
+    if (!entity || entity.isLeaf) return;
+    if (entity.childrenKeys.length > 0) return;
+    if (
+      loadedKeysRef.current.includes(key) ||
+      loadingKeysRef.current.has(key)
+    ) {
+      return;
+    }
+
+    const eventNode = createEventNode(key, state);
+    if (!eventNode) return;
+
+    loadingKeysRef.current.add(key);
+    setLoadingKeys((prev) => (prev.includes(key) ? prev : [...prev, key]));
+
+    Promise.resolve(loader(eventNode))
+      .then(() => {
+        loadingKeysRef.current.delete(key);
+        if (!isMountedRef.current) return;
+        setLoadingKeys((prev) => prev.filter((k) => k !== key));
+        const latestLoaded = loadedKeysRef.current;
+        const nextLoaded = latestLoaded.includes(key)
+          ? latestLoaded
+          : [...latestLoaded, key];
+        loadedKeysRef.current = nextLoaded;
+        if (!stateRef.current.isLoadedControlled) {
+          setInternalLoadedKeys((prev) =>
+            prev.includes(key) ? prev : [...prev, key],
+          );
+        }
+        callbacksRef.current.onLoad?.(nextLoaded, {
+          event: 'load',
+          node: { ...eventNode, loaded: true, loading: false },
+        });
+      })
+      .catch(() => {
+        loadingKeysRef.current.delete(key);
+        if (!isMountedRef.current) return;
+        setLoadingKeys((prev) => prev.filter((k) => k !== key));
+      });
+  }, []);
 
   const handleToggleExpand = useCallback(
     (key: TreeKey, event: React.MouseEvent | React.KeyboardEvent) => {
-      const entity = treeIndex.keyEntities.get(key);
+      const state = stateRef.current;
+      const entity = state.treeIndex.keyEntities.get(key);
       if (!entity || entity.isLeaf || entity.disabled) return;
 
-      const isCurrentlyExpanded = expandedKeySet.has(key);
+      const isCurrentlyExpanded = state.expandedKeySet.has(key);
       const nextExpanded = !isCurrentlyExpanded;
       const nextKeys = nextExpanded
-        ? Array.from(new Set([...effectiveExpandedKeys, key]))
-        : effectiveExpandedKeys.filter((k) => k !== key);
+        ? Array.from(new Set([...state.effectiveExpandedKeys, key]))
+        : state.effectiveExpandedKeys.filter((k) => k !== key);
 
-      if (!isExpandedControlled) {
+      if (!state.isExpandedControlled) {
         setInternalExpandedKeys(nextKeys);
       }
 
-      const eventNode = buildEventNode(key);
-      if (eventNode) {
-        callbacksRef.current.onExpand?.(nextKeys, {
-          node: { ...eventNode, expanded: nextExpanded },
-          expanded: nextExpanded,
-          nativeEvent: event.nativeEvent as MouseEvent | KeyboardEvent,
-        });
+      if (callbacksRef.current.onExpand) {
+        const eventNode = createEventNode(key, state);
+        if (eventNode) {
+          callbacksRef.current.onExpand(nextKeys, {
+            node: { ...eventNode, expanded: nextExpanded },
+            expanded: nextExpanded,
+            nativeEvent: event.nativeEvent as MouseEvent | KeyboardEvent,
+          });
+        }
       }
 
       if (nextExpanded) {
         triggerLoadData(key);
       }
     },
-    [
-      buildEventNode,
-      effectiveExpandedKeys,
-      expandedKeySet,
-      isExpandedControlled,
-      treeIndex.keyEntities,
-      triggerLoadData,
-    ],
+    [triggerLoadData],
   );
 
   const handleSelectNode = useCallback(
     (key: TreeKey, event: React.MouseEvent | React.KeyboardEvent) => {
-      const entity = treeIndex.keyEntities.get(key);
+      const state = stateRef.current;
+      const entity = state.treeIndex.keyEntities.get(key);
       if (!entity || entity.disabled || !entity.selectable) return;
 
       const isCtrlOrMeta =
@@ -592,30 +731,35 @@ function TreeInner<T extends TreeDataNode = TreeDataNode>(
       let nextSelectedKeys: TreeKey[];
       let isNowSelected: boolean;
 
-      if (multiple && _isDirectoryTree && isShift && lastSelectedAnchorRef.current !== null) {
+      if (
+        state.multiple &&
+        state._isDirectoryTree &&
+        isShift &&
+        lastSelectedAnchorRef.current !== null
+      ) {
         nextSelectedKeys = calcRangeKeys(
-          flattenedNodes,
+          state.flattenedNodes,
           lastSelectedAnchorRef.current,
           key,
         );
         isNowSelected = true;
-      } else if (multiple && (!_isDirectoryTree || isCtrlOrMeta)) {
-        if (selectedKeySet.has(key)) {
-          nextSelectedKeys = effectiveSelectedKeys.filter((k) => k !== key);
+      } else if (state.multiple && (!state._isDirectoryTree || isCtrlOrMeta)) {
+        if (state.selectedKeySet.has(key)) {
+          nextSelectedKeys = state.effectiveSelectedKeys.filter((k) => k !== key);
           isNowSelected = false;
         } else {
-          nextSelectedKeys = [...effectiveSelectedKeys, key];
+          nextSelectedKeys = [...state.effectiveSelectedKeys, key];
           isNowSelected = true;
         }
         lastSelectedAnchorRef.current = key;
-      } else if (multiple && _isDirectoryTree) {
+      } else if (state.multiple && state._isDirectoryTree) {
         // DirectoryTree plain click selects single node and sets shift-anchor
         nextSelectedKeys = [key];
         isNowSelected = true;
         lastSelectedAnchorRef.current = key;
       } else {
         // Single-select mode: clicking selected item deselects (except DirectoryTree keeps selected)
-        if (selectedKeySet.has(key) && !_isDirectoryTree) {
+        if (state.selectedKeySet.has(key) && !state._isDirectoryTree) {
           nextSelectedKeys = [];
           isNowSelected = false;
         } else {
@@ -625,36 +769,31 @@ function TreeInner<T extends TreeDataNode = TreeDataNode>(
         lastSelectedAnchorRef.current = key;
       }
 
-      if (!isSelectedControlled && !arraysEqual(nextSelectedKeys, internalSelectedKeys)) {
+      if (
+        !state.isSelectedControlled &&
+        !arraysEqual(nextSelectedKeys, state.internalSelectedKeys)
+      ) {
         setInternalSelectedKeys(nextSelectedKeys);
       }
 
-      const eventNode = buildEventNode(key);
-      if (eventNode) {
-        const selectedNodes = nextSelectedKeys
-          .map((k) => treeIndex.keyEntities.get(k)?.node)
-          .filter((n): n is T => Boolean(n));
+      if (callbacksRef.current.onSelect) {
+        const eventNode = createEventNode(key, state);
+        if (eventNode) {
+          const selectedNodes = nextSelectedKeys
+            .map((k) => state.treeIndex.keyEntities.get(k)?.node)
+            .filter((n): n is T => Boolean(n));
 
-        callbacksRef.current.onSelect?.(nextSelectedKeys, {
-          event: 'select',
-          selected: isNowSelected,
-          node: { ...eventNode, selected: isNowSelected },
-          selectedNodes,
-          nativeEvent: event.nativeEvent as MouseEvent | KeyboardEvent,
-        });
+          callbacksRef.current.onSelect(nextSelectedKeys, {
+            event: 'select',
+            selected: isNowSelected,
+            node: { ...eventNode, selected: isNowSelected },
+            selectedNodes,
+            nativeEvent: event.nativeEvent as MouseEvent | KeyboardEvent,
+          });
+        }
       }
     },
-    [
-      _isDirectoryTree,
-      buildEventNode,
-      effectiveSelectedKeys,
-      flattenedNodes,
-      internalSelectedKeys,
-      isSelectedControlled,
-      multiple,
-      selectedKeySet,
-      treeIndex.keyEntities,
-    ],
+    [],
   );
 
   const handleToggleCheck = useCallback(
@@ -663,7 +802,8 @@ function TreeInner<T extends TreeDataNode = TreeDataNode>(
       nextChecked: boolean,
       event: React.MouseEvent | React.KeyboardEvent,
     ) => {
-      const entity = treeIndex.keyEntities.get(key);
+      const state = stateRef.current;
+      const entity = state.treeIndex.keyEntities.get(key);
       if (
         !entity ||
         !entity.checkable ||
@@ -676,82 +816,82 @@ function TreeInner<T extends TreeDataNode = TreeDataNode>(
       const nextState = toggleCheckKey(
         key,
         nextChecked,
-        effectiveCheckedState,
-        treeIndex,
-        checkStrictly,
+        state.effectiveCheckedState,
+        state.treeIndex,
+        state.checkStrictly,
       );
 
-      if (!isCheckedControlled) {
-        setInternalCheckedState(nextState);
-      }
-
-      const eventNode = buildEventNode(key);
-      if (eventNode) {
-        const checkedNodes = nextState.checked
-          .map((k) => treeIndex.keyEntities.get(k)?.node)
-          .filter((n): n is T => Boolean(n));
-
-        const payload = checkStrictly ? nextState : nextState.checked;
-        callbacksRef.current.onCheck?.(payload, {
-          event: 'check',
-          node: {
-            ...eventNode,
-            checked: nextChecked,
-            halfChecked: nextState.halfChecked.includes(key),
-          },
-          checked: nextChecked,
-          nativeEvent: event.nativeEvent as MouseEvent | KeyboardEvent,
-          checkedNodes,
-          halfCheckedKeys: nextState.halfChecked,
+      if (!state.isCheckedControlled) {
+        setInternalCheckedRecord({
+          state: nextState,
+          index: state.treeIndex,
+          strict: state.checkStrictly,
         });
       }
+
+      if (callbacksRef.current.onCheck) {
+        const eventNode = createEventNode(key, state);
+        if (eventNode) {
+          const checkedNodes = nextState.checked
+            .map((k) => state.treeIndex.keyEntities.get(k)?.node)
+            .filter((n): n is T => Boolean(n));
+
+          const payload = state.checkStrictly ? nextState : nextState.checked;
+          callbacksRef.current.onCheck(payload, {
+            event: 'check',
+            node: {
+              ...eventNode,
+              checked: nextChecked,
+              halfChecked: nextState.halfChecked.includes(key),
+            },
+            checked: nextChecked,
+            nativeEvent: event.nativeEvent as MouseEvent | KeyboardEvent,
+            checkedNodes,
+            halfCheckedKeys: nextState.halfChecked,
+          });
+        }
+      }
     },
-    [
-      buildEventNode,
-      checkStrictly,
-      effectiveCheckedState,
-      isCheckedControlled,
-      treeIndex,
-    ],
+    [],
   );
 
   const handleRowClick = useCallback(
     (key: TreeKey, event: React.MouseEvent) => {
+      const state = stateRef.current;
       setActiveKey(key);
       setIsKeyboardFocus(false);
 
-      const eventNode = buildEventNode(key);
-      if (eventNode) {
-        callbacksRef.current.onClick?.(event, eventNode);
+      if (callbacksRef.current.onClick) {
+        const eventNode = createEventNode(key, state);
+        if (eventNode) {
+          callbacksRef.current.onClick(event, eventNode);
+        }
       }
 
-      const entity = treeIndex.keyEntities.get(key);
+      const entity = state.treeIndex.keyEntities.get(key);
       if (!entity || entity.disabled) return;
 
       handleSelectNode(key, event);
 
-      if (_directoryExpandAction === 'click' && !entity.isLeaf) {
+      if (state._directoryExpandAction === 'click' && !entity.isLeaf) {
         handleToggleExpand(key, event);
       }
     },
-    [
-      _directoryExpandAction,
-      buildEventNode,
-      handleSelectNode,
-      handleToggleExpand,
-      treeIndex.keyEntities,
-    ],
+    [handleSelectNode, handleToggleExpand],
   );
 
   const handleRowDoubleClick = useCallback(
     (key: TreeKey, event: React.MouseEvent) => {
-      const eventNode = buildEventNode(key);
-      if (eventNode) {
-        callbacksRef.current.onDoubleClick?.(event, eventNode);
+      const state = stateRef.current;
+      if (callbacksRef.current.onDoubleClick) {
+        const eventNode = createEventNode(key, state);
+        if (eventNode) {
+          callbacksRef.current.onDoubleClick(event, eventNode);
+        }
       }
-      const entity = treeIndex.keyEntities.get(key);
+      const entity = state.treeIndex.keyEntities.get(key);
       if (
-        _directoryExpandAction === 'doubleClick' &&
+        state._directoryExpandAction === 'doubleClick' &&
         entity &&
         !entity.disabled &&
         !entity.isLeaf
@@ -759,25 +899,26 @@ function TreeInner<T extends TreeDataNode = TreeDataNode>(
         handleToggleExpand(key, event);
       }
     },
-    [_directoryExpandAction, buildEventNode, handleToggleExpand, treeIndex.keyEntities],
+    [handleToggleExpand],
   );
 
   const handleRowContextMenu = useCallback(
     (key: TreeKey, event: React.MouseEvent) => {
       if (!callbacksRef.current.onRightClick) return;
-      const eventNode = buildEventNode(key);
+      const eventNode = createEventNode(key, stateRef.current);
       if (eventNode) {
         callbacksRef.current.onRightClick({ event, node: eventNode });
       }
     },
-    [buildEventNode],
+    [],
   );
 
-  // ---------------- Drag & Drop Handlers ----------------
+  // ---------------- Drag & Drop Handlers (Stable Identity via stateRef) ----------------
   const handleDragStart = useCallback(
     (key: TreeKey, event: React.DragEvent) => {
-      const entity = treeIndex.keyEntities.get(key);
-      if (!entity || !isNodeDraggable(entity.node)) {
+      const state = stateRef.current;
+      const entity = state.treeIndex.keyEntities.get(key);
+      if (!entity || !state.isNodeDraggable(entity.node)) {
         event.preventDefault();
         return;
       }
@@ -793,12 +934,14 @@ function TreeInner<T extends TreeDataNode = TreeDataNode>(
           // Ignore environments with restricted dataTransfer
         }
       }
-      const eventNode = buildEventNode(key);
-      if (eventNode) {
-        callbacksRef.current.onDragStart?.({ event, node: eventNode });
+      if (callbacksRef.current.onDragStart) {
+        const eventNode = createEventNode(key, state);
+        if (eventNode) {
+          callbacksRef.current.onDragStart({ event, node: eventNode });
+        }
       }
     },
-    [buildEventNode, isNodeDraggable, treeIndex.keyEntities],
+    [],
   );
 
   const evaluateDropTarget = useCallback(
@@ -808,7 +951,8 @@ function TreeInner<T extends TreeDataNode = TreeDataNode>(
     ): TreeDropPosition | null => {
       const currentDragKey = draggingKeyRef.current;
       if (currentDragKey === null) return null;
-      if (isDescendantOrSelf(currentDragKey, targetKey, treeIndex)) {
+      const state = stateRef.current;
+      if (isDescendantOrSelf(currentDragKey, targetKey, state.treeIndex)) {
         return null;
       }
 
@@ -816,8 +960,8 @@ function TreeInner<T extends TreeDataNode = TreeDataNode>(
       const rawPos = calcDropPosition(event.clientY, rect.top, rect.height);
 
       if (callbacksRef.current.allowDrop) {
-        const dragNode = buildEventNode(currentDragKey);
-        const dropNode = buildEventNode(targetKey);
+        const dragNode = createEventNode(currentDragKey, state);
+        const dropNode = createEventNode(targetKey, state);
         if (dragNode && dropNode) {
           const allowed = callbacksRef.current.allowDrop({
             dragNode,
@@ -830,27 +974,32 @@ function TreeInner<T extends TreeDataNode = TreeDataNode>(
 
       return rawPos;
     },
-    [buildEventNode, treeIndex],
+    [],
   );
 
   const handleDragEnter = useCallback(
     (key: TreeKey, event: React.DragEvent) => {
-      event.preventDefault();
       const pos = evaluateDropTarget(key, event);
+      if (pos !== null) {
+        event.preventDefault();
+      }
       const nextTarget = pos !== null ? { key, position: pos } : null;
       dropTargetRef.current = nextTarget;
       setDropTarget(nextTarget);
 
-      const eventNode = buildEventNode(key);
-      if (eventNode) {
-        callbacksRef.current.onDragEnter?.({
-          event,
-          node: eventNode,
-          expandedKeys: effectiveExpandedKeys,
-        });
+      if (callbacksRef.current.onDragEnter) {
+        const state = stateRef.current;
+        const eventNode = createEventNode(key, state);
+        if (eventNode) {
+          callbacksRef.current.onDragEnter({
+            event,
+            node: eventNode,
+            expandedKeys: state.effectiveExpandedKeys,
+          });
+        }
       }
     },
-    [buildEventNode, effectiveExpandedKeys, evaluateDropTarget],
+    [evaluateDropTarget],
   );
 
   const handleDragOver = useCallback(
@@ -868,25 +1017,28 @@ function TreeInner<T extends TreeDataNode = TreeDataNode>(
         );
       } else {
         dropTargetRef.current = null;
-        setDropTarget(null);
+        setDropTarget((prev) => (prev === null ? prev : null));
       }
 
-      const eventNode = buildEventNode(key);
-      if (eventNode) {
-        callbacksRef.current.onDragOver?.({ event, node: eventNode });
+      if (callbacksRef.current.onDragOver) {
+        const eventNode = createEventNode(key, stateRef.current);
+        if (eventNode) {
+          callbacksRef.current.onDragOver({ event, node: eventNode });
+        }
       }
     },
-    [buildEventNode, evaluateDropTarget],
+    [evaluateDropTarget],
   );
 
   const handleDragLeave = useCallback(
     (key: TreeKey, event: React.DragEvent) => {
-      const eventNode = buildEventNode(key);
+      if (!callbacksRef.current.onDragLeave) return;
+      const eventNode = createEventNode(key, stateRef.current);
       if (eventNode) {
-        callbacksRef.current.onDragLeave?.({ event, node: eventNode });
+        callbacksRef.current.onDragLeave({ event, node: eventNode });
       }
     },
-    [buildEventNode],
+    [],
   );
 
   const handleDragEnd = useCallback(
@@ -895,12 +1047,14 @@ function TreeInner<T extends TreeDataNode = TreeDataNode>(
       dropTargetRef.current = null;
       setDraggingKey(null);
       setDropTarget(null);
-      const eventNode = buildEventNode(key);
-      if (eventNode) {
-        callbacksRef.current.onDragEnd?.({ event, node: eventNode });
+      if (callbacksRef.current.onDragEnd) {
+        const eventNode = createEventNode(key, stateRef.current);
+        if (eventNode) {
+          callbacksRef.current.onDragEnd({ event, node: eventNode });
+        }
       }
     },
-    [buildEventNode],
+    [],
   );
 
   const handleDrop = useCallback(
@@ -923,9 +1077,10 @@ function TreeInner<T extends TreeDataNode = TreeDataNode>(
         return;
       }
 
-      const dragNode = buildEventNode(activeDragKey);
-      const dropNode = buildEventNode(targetKey);
-      const targetEntity = treeIndex.keyEntities.get(targetKey);
+      const state = stateRef.current;
+      const dragNode = createEventNode(activeDragKey, state);
+      const dropNode = createEventNode(targetKey, state);
+      const targetEntity = state.treeIndex.keyEntities.get(targetKey);
 
       if (!dragNode || !dropNode || !targetEntity) return;
 
@@ -941,28 +1096,46 @@ function TreeInner<T extends TreeDataNode = TreeDataNode>(
         event,
         node: dropNode,
         dragNode,
-        dragNodesKeys: collectSubtreeKeys(activeDragKey, treeIndex),
+        dragNodesKeys: collectSubtreeKeys(activeDragKey, state.treeIndex),
         dropPosition,
         dropToGap,
         relativeDropPosition: resolvedPos,
       });
     },
-    [buildEventNode, evaluateDropTarget, treeIndex],
+    [evaluateDropTarget],
   );
 
   // ---------------- WAI-ARIA Keyboard Navigation ----------------
+  const handleRootMouseDown = useCallback(() => {
+    pointerDownRef.current = true;
+  }, []);
+
+  const handleRootDragLeave = useCallback((event: React.DragEvent<HTMLDivElement>) => {
+    const related = event.relatedTarget as Node | null;
+    if (related && rootRef.current?.contains(related)) {
+      return;
+    }
+    if (dropTargetRef.current !== null) {
+      dropTargetRef.current = null;
+      setDropTarget(null);
+    }
+  }, []);
+
   const handleTreeFocus = useCallback(() => {
     if (disabled || flattenedNodes.length === 0) return;
+    const fromPointer = pointerDownRef.current;
+    pointerDownRef.current = false;
     if (activeKey === null || !flattenedIndexByKey.has(activeKey)) {
       const firstSelected = effectiveSelectedKeys.find((k) =>
         flattenedIndexByKey.has(k),
       );
       setActiveKey(firstSelected ?? flattenedNodes[0].key);
     }
-    setIsKeyboardFocus(true);
+    setIsKeyboardFocus(!fromPointer);
   }, [activeKey, disabled, effectiveSelectedKeys, flattenedIndexByKey, flattenedNodes]);
 
   const handleTreeBlur = useCallback(() => {
+    pointerDownRef.current = false;
     setIsKeyboardFocus(false);
   }, []);
 
@@ -970,8 +1143,10 @@ function TreeInner<T extends TreeDataNode = TreeDataNode>(
     (event: React.KeyboardEvent<HTMLDivElement>) => {
       if (disabled || flattenedNodes.length === 0) return;
 
-      const currentIdx =
-        activeKey !== null ? (flattenedIndexByKey.get(activeKey) ?? 0) : 0;
+      const resolvedIdx =
+        activeKey !== null ? flattenedIndexByKey.get(activeKey) : undefined;
+      const hasVisibleActive = resolvedIdx !== undefined;
+      const currentIdx = hasVisibleActive ? resolvedIdx : 0;
       const currentItem = flattenedNodes[currentIdx];
 
       const moveToIndex = (nextIdx: number) => {
@@ -985,7 +1160,7 @@ function TreeInner<T extends TreeDataNode = TreeDataNode>(
       switch (event.key) {
         case 'ArrowDown': {
           event.preventDefault();
-          moveToIndex(currentIdx + 1);
+          moveToIndex(hasVisibleActive ? currentIdx + 1 : 0);
           break;
         }
         case 'ArrowUp': {
@@ -1083,14 +1258,29 @@ function TreeInner<T extends TreeDataNode = TreeDataNode>(
       ? `${treeId}-item-${String(activeKey)}`
       : undefined;
 
+  const renderSnapshot: EventNodeSnapshot<T> | null = filterTreeNode
+    ? {
+        treeIndex,
+        expandedKeySet,
+        selectedKeySet,
+        checkedKeySet,
+        halfCheckedKeySet,
+        loadedKeySet,
+        loadingKeySet,
+        dropTarget,
+      }
+    : null;
+
   const renderRow = (item: (typeof flattenedNodes)[number]) => {
     const { key, entity } = item;
-    const isMatched = filterTreeNode
-      ? (() => {
-          const ev = buildEventNode(key);
-          return ev ? Boolean(filterTreeNode(ev)) : false;
-        })()
-      : false;
+    const isMatched =
+      filterTreeNode && renderSnapshot
+        ? (() => {
+            const ev = createEventNode(key, renderSnapshot);
+            return ev ? Boolean(filterTreeNode(ev)) : false;
+          })()
+        : false;
+    const isRowActive = activeKey === key;
 
     return (
       <TreeNodeRow<T>
@@ -1112,8 +1302,8 @@ function TreeInner<T extends TreeDataNode = TreeDataNode>(
         halfChecked={halfCheckedKeySet.has(key)}
         loading={loadingKeySet.has(key)}
         loaded={loadedKeySet.has(key)}
-        isActive={activeKey === key}
-        focusVisible={isKeyboardFocus}
+        isActive={isRowActive}
+        focusVisible={isRowActive && isKeyboardFocus}
         isMatched={isMatched}
         draggable={isNodeDraggable(entity.node)}
         showDragSlot={Boolean(draggable)}
@@ -1152,6 +1342,8 @@ function TreeInner<T extends TreeDataNode = TreeDataNode>(
         ...style,
       }}
       sx={sx}
+      onMouseDown={handleRootMouseDown}
+      onDragLeave={draggable ? handleRootDragLeave : undefined}
       onFocus={handleTreeFocus}
       onBlur={handleTreeBlur}
       onKeyDown={handleTreeKeyDown}
@@ -1235,6 +1427,9 @@ function DirectoryTreeInner<T extends TreeDataNode = TreeDataNode>(
     />
   );
 }
+
+TreeInner.displayName = 'Tree';
+DirectoryTreeInner.displayName = 'DirectoryTree';
 
 export const DirectoryTree = forwardRef(DirectoryTreeInner) as <
   T extends TreeDataNode = TreeDataNode,
