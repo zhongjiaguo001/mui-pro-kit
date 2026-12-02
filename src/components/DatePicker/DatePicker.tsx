@@ -1,18 +1,17 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Box,
-  Button,
-  Divider,
-  IconButton,
-  InputBase,
-  Typography,
-} from '@mui/material';
+import Box from '@mui/material/Box';
+import Button from '@mui/material/Button';
+import Divider from '@mui/material/Divider';
+import IconButton from '@mui/material/IconButton';
+import InputBase from '@mui/material/InputBase';
+import Typography from '@mui/material/Typography';
 import { alpha, useTheme } from '@mui/material/styles';
 import CloseIcon from '@mui/icons-material/Close';
 import { DatePanel, TimeColumnPanel } from './DatePanel';
 import { DATE_PICKER_TABULAR_STYLES } from './tabularStyles';
 import {
   buildPickerTriggerSx,
+  formatBorderRadiusOffset,
   PickerPopperShell,
   PickerSuffixIcon,
   refreshTodayIfNeeded,
@@ -31,6 +30,8 @@ import {
   withTimeFrom,
 } from './core/dateCore';
 import type { AntMuiDatePickerProps, PickerMode } from './types';
+
+const CLOSE_TAG_ICON = <CloseIcon sx={{ fontSize: 12 }} />;
 
 function getDefaultPlaceholder(picker: PickerMode, multiple: boolean): string {
   if (multiple) return '请选择多个日期';
@@ -163,10 +164,13 @@ export const DatePicker: React.FC<AntMuiDatePickerProps> = ({
     }
   }, [actualValue, multiple, picker]);
 
+  const prevOpenRef = useRef<boolean>(false);
+
   const setOpenState = useCallback(
     (next: boolean) => {
       if (disabled && next) return;
       if (controlledOpen === undefined) {
+        prevOpenRef.current = next;
         setInternalOpen(next);
       }
       if (next) {
@@ -181,8 +185,7 @@ export const DatePicker: React.FC<AntMuiDatePickerProps> = ({
     [controlledOpen, disabled, onOpenChange, syncPanelOnOpen],
   );
 
-  // Sync draft/view state when controlled `open` transitions externally
-  const prevOpenRef = useRef<boolean>(false);
+  // Sync draft/view state only when controlled `open` transitions externally
   useEffect(() => {
     const wasOpen = prevOpenRef.current;
     prevOpenRef.current = isOpen;
@@ -266,12 +269,14 @@ export const DatePicker: React.FC<AntMuiDatePickerProps> = ({
 
   const handleTimeChange = useCallback(
     (hours: number, minutes: number, seconds: number) => {
-      const base = draftDate ? cloneDate(draftDate) : new Date();
-      base.setHours(hours, minutes, seconds, 0);
-      setDraftDate(base);
-      setViewDate(base);
+      setDraftDate((prev) => {
+        const base = prev ? cloneDate(prev) : new Date();
+        base.setHours(hours, minutes, seconds, 0);
+        setViewDate(base);
+        return base;
+      });
     },
-    [draftDate],
+    [],
   );
 
   const handleConfirmOk = useCallback(() => {
@@ -280,15 +285,18 @@ export const DatePicker: React.FC<AntMuiDatePickerProps> = ({
     onOk?.(finalDate);
   }, [commitSingle, draftDate, onOk]);
 
-  const handleClear = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (multiple) {
-      commitMultiple([]);
-    } else {
-      setDraftDate(null);
-      commitSingle(null, false);
-    }
-  };
+  const handleClearCallback = useCallback(
+    (e: React.MouseEvent) => {
+      e.stopPropagation();
+      if (multiple) {
+        commitMultiple([]);
+      } else {
+        setDraftDate(null);
+        commitSingle(null, false);
+      }
+    },
+    [commitMultiple, commitSingle, multiple],
+  );
 
   const handleInputCommit = () => {
     if (multiple) return;
@@ -401,11 +409,6 @@ export const DatePicker: React.FC<AntMuiDatePickerProps> = ({
     },
     [onPanelChange, viewDate],
   );
-  const handleClearCallback = useCallback(handleClear, [
-    commitMultiple,
-    commitSingle,
-    multiple,
-  ]);
 
   return (
     <Box
@@ -418,12 +421,37 @@ export const DatePicker: React.FC<AntMuiDatePickerProps> = ({
       {DATE_PICKER_TABULAR_STYLES}
       {/* Input Trigger Shell */}
       <Box
+        role={multiple ? 'combobox' : undefined}
+        aria-expanded={multiple ? isOpen : undefined}
+        aria-haspopup={multiple ? 'dialog' : undefined}
+        aria-disabled={multiple && disabled ? true : undefined}
+        aria-label={
+          multiple
+            ? (ariaLabel ?? placeholder ?? getDefaultPlaceholder(picker, true))
+            : undefined
+        }
+        tabIndex={multiple ? (disabled ? -1 : 0) : undefined}
         onClick={() => {
           if (!disabled) {
             setOpenState(true);
             inputRef.current?.focus();
           }
         }}
+        onKeyDown={
+          multiple
+            ? (e) => {
+                if (disabled) return;
+                if (
+                  e.key === 'Enter' ||
+                  e.key === ' ' ||
+                  e.key === 'ArrowDown'
+                ) {
+                  e.preventDefault();
+                  setOpenState(true);
+                }
+              }
+            : undefined
+        }
         sx={{
           width: '100%',
           minHeight: heightPx,
@@ -471,13 +499,13 @@ export const DatePicker: React.FC<AntMuiDatePickerProps> = ({
                       py: 0.15,
                       bgcolor: theme.palette.action.hover,
                       border: `1px solid ${theme.palette.divider}`,
-                      borderRadius: `${Math.max(4, Number(theme.shape.borderRadius) - 2)}px`,
+                      borderRadius: formatBorderRadiusOffset(theme.shape.borderRadius, -2),
                       fontSize: '0.75rem',
                       color: theme.palette.text.primary,
                     }}
                   >
                     <span>{label}</span>
-                    {!disabled && (
+                    {!disabled ? (
                       <IconButton
                         size="small"
                         aria-label={`移除日期 ${label}`}
@@ -493,9 +521,9 @@ export const DatePicker: React.FC<AntMuiDatePickerProps> = ({
                           '&:hover': { color: theme.palette.text.primary },
                         }}
                       >
-                        <CloseIcon sx={{ fontSize: 12 }} />
+                        {CLOSE_TAG_ICON}
                       </IconButton>
-                    )}
+                    ) : null}
                   </Box>
                 );
               })
@@ -614,7 +642,7 @@ export const DatePicker: React.FC<AntMuiDatePickerProps> = ({
                       px: 1,
                       py: 0.65,
                       border: 'none',
-                      borderRadius: `${Math.max(4, Number(theme.shape.borderRadius) - 1)}px`,
+                      borderRadius: formatBorderRadiusOffset(theme.shape.borderRadius, -1),
                       bgcolor: 'transparent',
                       color: theme.palette.text.primary,
                       fontSize: '0.78rem',

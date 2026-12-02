@@ -1,10 +1,13 @@
 import React, { memo, useMemo } from 'react';
-import { Box, IconButton, Typography } from '@mui/material';
+import Box from '@mui/material/Box';
+import IconButton from '@mui/material/IconButton';
+import Typography from '@mui/material/Typography';
 import { alpha, useTheme } from '@mui/material/styles';
 import KeyboardArrowLeftIcon from '@mui/icons-material/KeyboardArrowLeft';
 import KeyboardArrowRightIcon from '@mui/icons-material/KeyboardArrowRight';
 import KeyboardDoubleArrowLeftIcon from '@mui/icons-material/KeyboardDoubleArrowLeft';
 import KeyboardDoubleArrowRightIcon from '@mui/icons-material/KeyboardDoubleArrowRight';
+import { formatBorderRadiusOffset } from './pickerShared';
 import {
   addMonths,
   addYears,
@@ -24,6 +27,10 @@ import type {
 } from './types';
 
 const WEEK_ROW_INDICES = [0, 1, 2, 3, 4, 5] as const;
+const DOUBLE_LEFT_ICON = <KeyboardDoubleArrowLeftIcon sx={{ fontSize: 16 }} />;
+const ARROW_LEFT_ICON = <KeyboardArrowLeftIcon sx={{ fontSize: 17 }} />;
+const ARROW_RIGHT_ICON = <KeyboardArrowRightIcon sx={{ fontSize: 17 }} />;
+const DOUBLE_RIGHT_ICON = <KeyboardDoubleArrowRightIcon sx={{ fontSize: 16 }} />;
 const WEEKDAY_LABELS = ['一', '二', '三', '四', '五', '六', '日'];
 const MONTH_LABELS = [
   '1月',
@@ -70,7 +77,7 @@ export const TimeColumnPanel: React.FC<TimeColumnPanelProps> = memo(
           '--dp-text-disabled': theme.palette.text.disabled,
           '--dp-divider': theme.palette.divider,
           '--dp-scroll-thumb': alpha(theme.palette.text.primary, 0.2),
-          '--dp-time-radius': `${Math.max(4, Number(theme.shape.borderRadius) - 2)}px`,
+          '--dp-time-radius': formatBorderRadiusOffset(theme.shape.borderRadius, -2),
         }) as React.CSSProperties,
       [isDark, theme],
     );
@@ -321,8 +328,11 @@ export const DatePanel: React.FC<DatePanelProps> = memo(
           '--dp-text-disabled': theme.palette.text.disabled,
           '--dp-out-month': alpha(theme.palette.text.secondary, isDark ? 0.55 : 0.65),
           '--dp-divider': theme.palette.divider,
-          '--dp-radius': `${theme.shape.borderRadius}px`,
-          '--dp-btn-radius': `${Math.max(4, Number(theme.shape.borderRadius) - 2)}px`,
+          '--dp-radius':
+            typeof theme.shape.borderRadius === 'number'
+              ? `${theme.shape.borderRadius}px`
+              : theme.shape.borderRadius,
+          '--dp-btn-radius': formatBorderRadiusOffset(theme.shape.borderRadius, -2),
         }) as React.CSSProperties,
       [isDark, theme],
     );
@@ -524,7 +534,7 @@ export const DatePanel: React.FC<DatePanelProps> = memo(
                     '&:hover': { color: 'var(--dp-text)' },
                   }}
                 >
-                  <KeyboardDoubleArrowLeftIcon sx={{ fontSize: 16 }} />
+                  {DOUBLE_LEFT_ICON}
                 </IconButton>
                 {(panelMode === 'date' || panelMode === 'week') && (
                   <IconButton
@@ -537,7 +547,7 @@ export const DatePanel: React.FC<DatePanelProps> = memo(
                       '&:hover': { color: 'var(--dp-text)' },
                     }}
                   >
-                    <KeyboardArrowLeftIcon sx={{ fontSize: 17 }} />
+                    {ARROW_LEFT_ICON}
                   </IconButton>
                 )}
               </>
@@ -628,7 +638,7 @@ export const DatePanel: React.FC<DatePanelProps> = memo(
                       '&:hover': { color: 'var(--dp-text)' },
                     }}
                   >
-                    <KeyboardArrowRightIcon sx={{ fontSize: 17 }} />
+                    {ARROW_RIGHT_ICON}
                   </IconButton>
                 )}
                 <IconButton
@@ -641,7 +651,7 @@ export const DatePanel: React.FC<DatePanelProps> = memo(
                     '&:hover': { color: 'var(--dp-text)' },
                   }}
                 >
-                  <KeyboardDoubleArrowRightIcon sx={{ fontSize: 16 }} />
+                  {DOUBLE_RIGHT_ICON}
                 </IconButton>
               </>
             )}

@@ -1,17 +1,28 @@
 import React, { useEffect, useRef, useSyncExternalStore } from 'react';
-import {
-  Box,
-  ClickAwayListener,
-  Grow,
-  IconButton,
-  Paper,
-  Popper,
-} from '@mui/material';
+import Box from '@mui/material/Box';
+import ClickAwayListener from '@mui/material/ClickAwayListener';
+import Grow from '@mui/material/Grow';
+import IconButton from '@mui/material/IconButton';
+import Paper from '@mui/material/Paper';
+import Popper from '@mui/material/Popper';
 import { alpha, useTheme, type Theme } from '@mui/material/styles';
 import CalendarTodayOutlinedIcon from '@mui/icons-material/CalendarTodayOutlined';
 import CancelIcon from '@mui/icons-material/Cancel';
 import { msUntilNextMidnight, startOfDay, toDateKey } from './core/dateCore';
 import type { PickerSize, PickerStatus, PickerVariant } from './types';
+
+const CANCEL_ICON_NODE = <CancelIcon sx={{ fontSize: 15 }} />;
+const CALENDAR_ICON_NODE = <CalendarTodayOutlinedIcon sx={{ fontSize: 15 }} />;
+
+export function formatBorderRadiusOffset(
+  baseRadius: number | string,
+  delta: number,
+  min = 4,
+): string {
+  return typeof baseRadius === 'number'
+    ? `${Math.max(min, baseRadius + delta)}px`
+    : baseRadius;
+}
 
 // Shared singleton store keeping `today` live across midnight with a single timer + visibility wakeup
 let currentTodaySnapshot: Date = startOfDay(new Date());
@@ -273,17 +284,20 @@ export function useEscapeToClose(isOpen: boolean, onClose: () => void): void {
   const onCloseRef = useRef(onClose);
   useEffect(() => {
     onCloseRef.current = onClose;
-  });
+  }, [onClose]);
 
   useEffect(() => {
     if (!isOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
         onCloseRef.current();
       }
     };
-    document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
+    window.addEventListener('keydown', onKeyDown, { capture: true });
+    return () =>
+      window.removeEventListener('keydown', onKeyDown, { capture: true });
   }, [isOpen]);
 }
 
@@ -306,7 +320,7 @@ export const PickerSuffixIcon: React.FC<PickerSuffixIconProps> = React.memo(
 
     return (
       <>
-        {canClear && (
+        {canClear ? (
           <IconButton
             size="small"
             className="dp-suffix-clear"
@@ -318,9 +332,9 @@ export const PickerSuffixIcon: React.FC<PickerSuffixIconProps> = React.memo(
               '&:hover': { color: theme.palette.text.primary },
             }}
           >
-            <CancelIcon sx={{ fontSize: 15 }} />
+            {CANCEL_ICON_NODE}
           </IconButton>
-        )}
+        ) : null}
         <Box
           component="span"
           className="dp-suffix-icon"
@@ -331,7 +345,7 @@ export const PickerSuffixIcon: React.FC<PickerSuffixIconProps> = React.memo(
             color: iconColor,
           }}
         >
-          <CalendarTodayOutlinedIcon sx={{ fontSize: 15 }} />
+          {CALENDAR_ICON_NODE}
         </Box>
       </>
     );
@@ -357,7 +371,7 @@ export const PickerPopperShell: React.FC<PickerPopperShellProps> = ({
   children,
 }) => {
   const theme = useTheme();
-  const popupRadiusPx = `${Number(theme.shape.borderRadius) + 2}px`;
+  const popupRadiusPx = formatBorderRadiusOffset(theme.shape.borderRadius, 2);
 
   return (
     <Popper

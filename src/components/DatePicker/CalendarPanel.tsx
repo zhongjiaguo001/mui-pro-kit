@@ -1,11 +1,9 @@
 import React, { memo, useMemo, useState } from 'react';
-import {
-  Box,
-  Button,
-  MenuItem,
-  Select,
-  Typography,
-} from '@mui/material';
+import Box from '@mui/material/Box';
+import Button from '@mui/material/Button';
+import MenuItem from '@mui/material/MenuItem';
+import Select from '@mui/material/Select';
+import Typography from '@mui/material/Typography';
 import { alpha, useTheme } from '@mui/material/styles';
 import {
   buildMonthGrid,
@@ -14,7 +12,7 @@ import {
 } from './core/dateCore';
 import type { AntMuiCalendarProps } from './types';
 import { DATE_PICKER_TABULAR_STYLES } from './tabularStyles';
-import { useToday } from './pickerShared';
+import { formatBorderRadiusOffset, useToday } from './pickerShared';
 
 const WEEKDAY_HEADERS = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
 const MONTH_NAMES = [
@@ -66,7 +64,7 @@ export const CalendarPanel: React.FC<AntMuiCalendarProps> = memo(
           '--cal-text-secondary': theme.palette.text.secondary,
           '--cal-text-disabled': theme.palette.text.disabled,
           '--cal-out-month': alpha(theme.palette.text.secondary, isDark ? 0.52 : 0.62),
-          '--cal-cell-radius': `${Math.max(4, Number(theme.shape.borderRadius) - 2)}px`,
+          '--cal-cell-radius': formatBorderRadiusOffset(theme.shape.borderRadius, -2),
         }) as React.CSSProperties,
       [isDark, theme],
     );
@@ -76,8 +74,8 @@ export const CalendarPanel: React.FC<AntMuiCalendarProps> = memo(
         segmentedBg: isDark
           ? alpha(theme.palette.common.white, 0.07)
           : alpha(theme.palette.common.black, 0.045),
-        cardRadius: `${Number(theme.shape.borderRadius) + 2}px`,
-        cellRadius: `${Math.max(4, Number(theme.shape.borderRadius) - 2)}px`,
+        cardRadius: formatBorderRadiusOffset(theme.shape.borderRadius, 2),
+        cellRadius: formatBorderRadiusOffset(theme.shape.borderRadius, -2),
       }),
       [isDark, theme],
     );

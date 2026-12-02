@@ -1,5 +1,5 @@
 import React from 'react';
-import { GlobalStyles } from '@mui/material';
+import GlobalStyles from '@mui/material/GlobalStyles';
 
 /**
  * Module-level constant GlobalStyles for aligned monospace tabular numerals

@@ -1,11 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Box,
-  Button,
-  Divider,
-  InputBase,
-  Typography,
-} from '@mui/material';
+import Box from '@mui/material/Box';
+import Button from '@mui/material/Button';
+import Divider from '@mui/material/Divider';
+import InputBase from '@mui/material/InputBase';
+import Typography from '@mui/material/Typography';
 import { alpha, useTheme } from '@mui/material/styles';
 import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
 import { DatePanel, TimeColumnPanel } from './DatePanel';
@@ -14,6 +12,7 @@ import {
   buildPickerTriggerSx,
   DEFAULT_ALLOW_EMPTY,
   EMPTY_DATE_ARRAY,
+  formatBorderRadiusOffset,
   PickerPopperShell,
   PickerSuffixIcon,
   refreshTodayIfNeeded,
@@ -37,6 +36,8 @@ import type {
   DateRangeValue,
   PickerMode,
 } from './types';
+
+const DEFAULT_SEPARATOR_ICON = <ArrowForwardIcon sx={{ fontSize: 14 }} />;
 
 function getDefaultPlaceholders(picker: PickerMode): [string, string] {
   switch (picker) {
@@ -185,10 +186,13 @@ export const RangePicker: React.FC<AntMuiRangePickerProps> = ({
     [actualValue, disabledTuple, picker],
   );
 
+  const prevOpenRef = useRef<boolean>(false);
+
   const setOpenState = useCallback(
     (next: boolean, focusIdx?: 0 | 1) => {
       if (allDisabled && next) return;
       if (controlledOpen === undefined) {
+        prevOpenRef.current = next;
         setInternalOpen(next);
       }
       if (next) {
@@ -202,8 +206,7 @@ export const RangePicker: React.FC<AntMuiRangePickerProps> = ({
     [allDisabled, controlledOpen, onOpenChange, syncRangeOnOpen],
   );
 
-  // Sync draft/view state when controlled `open` transitions externally
-  const prevOpenRef = useRef<boolean>(false);
+  // Sync draft/view state only when controlled `open` transitions externally
   useEffect(() => {
     const wasOpen = prevOpenRef.current;
     prevOpenRef.current = isOpen;
@@ -305,18 +308,16 @@ export const RangePicker: React.FC<AntMuiRangePickerProps> = ({
     ],
   );
 
-  const handleRangeTimeChange = (
-    idx: 0 | 1,
-    hours: number,
-    minutes: number,
-    seconds: number,
-  ) => {
-    const base = draftRange[idx] ? cloneDate(draftRange[idx]!) : new Date();
-    base.setHours(hours, minutes, seconds, 0);
-    const next: DateRangeValue =
-      idx === 0 ? [base, draftRange[1]] : [draftRange[0], base];
-    setDraftRange(next);
-  };
+  const handleRangeTimeChange = useCallback(
+    (idx: 0 | 1, hours: number, minutes: number, seconds: number) => {
+      setDraftRange((prev) => {
+        const base = prev[idx] ? cloneDate(prev[idx]!) : new Date();
+        base.setHours(hours, minutes, seconds, 0);
+        return idx === 0 ? [base, prev[1]] : [prev[0], base];
+      });
+    },
+    [],
+  );
 
   const handleManualInputCommit = (idx: 0 | 1) => {
     const raw = idx === 0 ? startText : endText;
@@ -357,20 +358,23 @@ export const RangePicker: React.FC<AntMuiRangePickerProps> = ({
     }
   };
 
-  const handleClear = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    const next: DateRangeValue = [
-      disabledTuple[0] ? actualValue[0] : null,
-      disabledTuple[1] ? actualValue[1] : null,
-    ];
-    if (!next[0] && !next[1]) {
-      setDraftRange([null, null]);
-      commitRange(null, false);
-    } else {
-      setDraftRange(next);
-      commitRange(next, false);
-    }
-  };
+  const handleClearCallback = useCallback(
+    (e: React.MouseEvent) => {
+      e.stopPropagation();
+      const next: DateRangeValue = [
+        disabledTuple[0] ? actualValue[0] : null,
+        disabledTuple[1] ? actualValue[1] : null,
+      ];
+      if (!next[0] && !next[1]) {
+        setDraftRange([null, null]);
+        commitRange(null, false);
+      } else {
+        setDraftRange(next);
+        commitRange(next, false);
+      }
+    },
+    [actualValue, commitRange, disabledTuple],
+  );
 
   const [visStart, visEnd] = useMemo(() => {
     if (presetHoverRange) {
@@ -438,12 +442,6 @@ export const RangePicker: React.FC<AntMuiRangePickerProps> = ({
     },
     [activeIndex, handleRangeTimeChange],
   );
-
-  const handleClearCallback = useCallback(handleClear, [
-    commitRange,
-    disabledTuple,
-    draftRange,
-  ]);
 
   return (
     <Box
@@ -545,7 +543,7 @@ export const RangePicker: React.FC<AntMuiRangePickerProps> = ({
             flexShrink: 0,
           }}
         >
-          {separator ?? <ArrowForwardIcon sx={{ fontSize: 14 }} />}
+          {separator ?? DEFAULT_SEPARATOR_ICON}
         </Box>
 
         {/* End Input */}
@@ -663,12 +661,35 @@ export const RangePicker: React.FC<AntMuiRangePickerProps> = ({
                     }}
                     onMouseLeave={() => setPresetHoverRange(null)}
                     onClick={() => {
-                      const r = resolveVal();
+                      const raw = resolveVal();
+                      const candidate: DateRangeValue = [
+                        disabledTuple[0] ? actualValue[0] : raw[0],
+                        disabledTuple[1] ? actualValue[1] : raw[1],
+                      ];
+                      const startBlocked =
+                        candidate[0] !== null &&
+                        !disabledTuple[0] &&
+                        isDateDisabled(candidate[0], {
+                          disabledDate,
+                          minDate,
+                          maxDate,
+                          picker,
+                        });
+                      const endBlocked =
+                        candidate[1] !== null &&
+                        !disabledTuple[1] &&
+                        isDateDisabled(candidate[1], {
+                          disabledDate,
+                          minDate,
+                          maxDate,
+                          picker,
+                        });
+                      if (startBlocked || endBlocked) return;
                       if (requireConfirm) {
-                        setDraftRange(r);
-                        if (r[0]) setLeftViewDate(r[0]);
+                        setDraftRange(candidate);
+                        if (candidate[0]) setLeftViewDate(candidate[0]);
                       } else {
-                        commitRange(r, true);
+                        commitRange(candidate, true);
                       }
                     }}
                     sx={{
@@ -677,7 +698,7 @@ export const RangePicker: React.FC<AntMuiRangePickerProps> = ({
                       px: 1,
                       py: 0.65,
                       border: 'none',
-                      borderRadius: `${Math.max(4, Number(theme.shape.borderRadius) - 1)}px`,
+                      borderRadius: formatBorderRadiusOffset(theme.shape.borderRadius, -1),
                       bgcolor: 'transparent',
                       color: theme.palette.text.primary,
                       fontSize: '0.78rem',
