@@ -14,6 +14,7 @@
     "src/components/DatePicker/**/*",
     "src/components/Message/**/*",
     "src/components/NavMenu/**/*",
+    "src/components/Select/**/*",
     "src/components/Splitter/**/*"
   ],
   "exclude": [

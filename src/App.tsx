@@ -40,6 +40,11 @@ const SplitterDocsPage = React.lazy(() =>
     default: m.SplitterDocsPage,
   })),
 );
+const SelectDocsPage = React.lazy(() =>
+  import('./docs-site/pages/SelectDocsPage').then((m) => ({
+    default: m.SelectDocsPage,
+  })),
+);
 const WorkbenchPage = React.lazy(() =>
   import('./docs-site/pages/WorkbenchPage').then((m) => ({
     default: m.WorkbenchPage,
@@ -125,6 +130,7 @@ function DocsAppRouter() {
         {route === 'message' && <MessageDocsPage onNavigate={navigate} />}
         {route === 'nav-menu' && <NavMenuDocsPage onNavigate={navigate} />}
         {route === 'splitter' && <SplitterDocsPage onNavigate={navigate} />}
+        {route === 'select' && <SelectDocsPage onNavigate={navigate} />}
         {route === 'workbench' && <WorkbenchPage onNavigate={navigate} />}
         {route === 'labs' && <InteractiveLabsPage onNavigate={navigate} />}
         {route === 'architecture' && <ArchitecturePage onNavigate={navigate} />}

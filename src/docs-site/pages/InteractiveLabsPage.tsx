@@ -24,6 +24,11 @@ const SplitterShowcase = React.lazy(() =>
     default: m.SplitterShowcase,
   })),
 );
+const SelectShowcase = React.lazy(() =>
+  import('../../components/SelectShowcase').then((m) => ({
+    default: m.SelectShowcase,
+  })),
+);
 
 const TAB_FALLBACK = (
   <Box sx={{ width: '100%', py: 2 }}>
@@ -35,7 +40,7 @@ interface InteractiveLabsPageProps {
   onNavigate: (routeId: DocsRouteId) => void;
 }
 
-type LabTab = 'date-picker' | 'message' | 'nav-menu' | 'splitter';
+type LabTab = 'date-picker' | 'message' | 'nav-menu' | 'splitter' | 'select';
 
 export const InteractiveLabsPage: React.FC<InteractiveLabsPageProps> = ({
   onNavigate,
@@ -47,7 +52,7 @@ export const InteractiveLabsPage: React.FC<InteractiveLabsPageProps> = ({
     <DocPageShell
       routeId="labs"
       title="交互参数实验室"
-      description="保留原有的深度参数调试面板，支持实时组合切换 DatePicker / RangePicker / CalendarPanel、Message、NavMenu 与 Splitter 的全量边界配置、事件日志追踪与独立嵌套主题对比。"
+      description="保留原有的深度参数调试面板，支持实时组合切换 DatePicker / RangePicker / CalendarPanel、Message、NavMenu、Splitter 与 Select 的全量边界配置、事件日志追踪与独立嵌套主题对比。"
       onNavigate={onNavigate}
       wide
     >
@@ -77,6 +82,11 @@ export const InteractiveLabsPage: React.FC<InteractiveLabsPageProps> = ({
             label="Splitter 分隔面板实验室"
             sx={{ textTransform: 'none', fontWeight: 600 }}
           />
+          <Tab
+            value="select"
+            label="Select 选择器实验室"
+            sx={{ textTransform: 'none', fontWeight: 600 }}
+          />
         </Tabs>
 
         <Suspense fallback={TAB_FALLBACK}>
@@ -84,6 +94,7 @@ export const InteractiveLabsPage: React.FC<InteractiveLabsPageProps> = ({
           {tab === 'message' && <MessageShowcase />}
           {tab === 'nav-menu' && <NavMenuShowcase />}
           {tab === 'splitter' && <SplitterShowcase />}
+          {tab === 'select' && <SelectShowcase />}
         </Suspense>
       </Box>
     </DocPageShell>

@@ -1,6 +1,6 @@
 ---
 name: mui-pro-kit
-description: Build and integrate UI with the `mui-pro-kit` React component library (`DataGridPro`, `DatePicker`, `RangePicker`, `CalendarPanel`, `message`, `useMessage`, `NavMenu`). Use when installing, configuring, styling, or writing React/TypeScript code with `mui-pro-kit`, or migrating Ant Design / MUI X DataGrid patterns onto Material UI v7/v9.
+description: Build and integrate UI with the `mui-pro-kit` React component library (`DataGridPro`, `DatePicker`, `RangePicker`, `CalendarPanel`, `message`, `useMessage`, `NavMenu`, `Splitter`, `Select`). Use when installing, configuring, styling, or writing React/TypeScript code with `mui-pro-kit`, or migrating Ant Design / MUI X DataGrid patterns onto Material UI v7/v9.
 ---
 
 # Using `mui-pro-kit`
@@ -16,6 +16,8 @@ description: Build and integrate UI with the `mui-pro-kit` React component libra
   - `mui-pro-kit/date-picker`
   - `mui-pro-kit/message`
   - `mui-pro-kit/nav-menu`
+  - `mui-pro-kit/splitter`
+  - `mui-pro-kit/select`
   - (Or root barrel `mui-pro-kit`)
 
 ## 2. Read Component Reference Before Writing Complex Usage
@@ -28,6 +30,8 @@ When working on a specific component, read the corresponding reference doc shipp
 | `DatePicker`, `DatePicker.RangePicker`, `RangePicker`, `CalendarPanel` | `../../docs/date-picker.md` |
 | `message`, `useMessage`, `MessageGlobalHost`, `MessageStore` | `../../docs/message.md` |
 | `NavMenu`, `NAV_MENU_PALETTES`, `menuCore` | `../../docs/nav-menu.md` |
+| `Splitter`, `Splitter.Panel`, `splitterCore` | `../../docs/splitter.md` |
+| `Select`, `Select.Option`, `Select.OptGroup`, `selectCore` | `../../docs/select.md` |
 
 ## 3. Non-Negotiable Invariants
 

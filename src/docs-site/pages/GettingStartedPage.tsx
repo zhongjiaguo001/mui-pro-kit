@@ -58,6 +58,11 @@ const EXPORTS_ROWS: ApiRow[] = [
     type: 'Subpath Export',
   },
   {
+    name: 'mui-pro-kit/select',
+    description: 'Select（含 Select.Option / Select.OptGroup）与 selectCore 过滤、分词、虚拟滚动引擎。',
+    type: 'Subpath Export',
+  },
+  {
     name: 'mui-pro-kit/styles.css',
     description: '可选的静态样式文件（不含 Tailwind 与全局 reset；组件默认已自动注入，通常无需手动导入）。',
     type: 'Optional CSS',
@@ -65,14 +70,15 @@ const EXPORTS_ROWS: ApiRow[] = [
 ];
 
 const MINIMAL_IMPORT_CODE = `// 方式一：统一入口
-import { DataGridPro, DatePicker, message, NavMenu, Splitter } from 'mui-pro-kit';
+import { DataGridPro, DatePicker, message, NavMenu, Splitter, Select } from 'mui-pro-kit';
 
 // 方式二：按组件子路径按需导入（推荐）
 import { DataGridPro, useGridApiRef } from 'mui-pro-kit/data-grid';
 import { DatePicker, RangePicker, CalendarPanel } from 'mui-pro-kit/date-picker';
 import { message, useMessage, MessageGlobalHost } from 'mui-pro-kit/message';
 import { NavMenu } from 'mui-pro-kit/nav-menu';
-import { Splitter } from 'mui-pro-kit/splitter';`;
+import { Splitter } from 'mui-pro-kit/splitter';
+import { Select } from 'mui-pro-kit/select';`;
 
 const THEME_ROOT_CODE = `import { CssBaseline, ThemeProvider, createTheme } from '@mui/material';
 import { MessageGlobalHost } from 'mui-pro-kit/message';
@@ -361,6 +367,7 @@ export const GettingStartedPage: React.FC<GettingStartedPageProps> = ({
                 { id: 'message', label: 'Message 文档' },
                 { id: 'nav-menu', label: 'NavMenu 文档' },
                 { id: 'splitter', label: 'Splitter 文档' },
+                { id: 'select', label: 'Select 文档' },
               ] as const
             ).map((btn) => (
               <Button

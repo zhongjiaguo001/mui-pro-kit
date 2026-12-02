@@ -7,6 +7,7 @@ const libraryEntries = [
   './src/components/DatePicker/**/*.{ts,tsx}',
   './src/components/Message/**/*.{ts,tsx}',
   './src/components/NavMenu/**/*.{ts,tsx}',
+  './src/components/Select/**/*.{ts,tsx}',
   './src/components/Splitter/**/*.{ts,tsx}',
   '!**/*.test.{ts,tsx}',
 ];

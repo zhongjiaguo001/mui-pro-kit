@@ -83,7 +83,7 @@ const TOP_LINKS: { label: string; routeId: DocsRouteId; match: DocsRouteId[] }[]
   {
     label: '组件文档',
     routeId: 'data-grid',
-    match: ['data-grid', 'date-picker', 'message', 'nav-menu', 'splitter'],
+    match: ['data-grid', 'date-picker', 'message', 'nav-menu', 'splitter', 'select'],
   },
   {
     label: '综合演练场',

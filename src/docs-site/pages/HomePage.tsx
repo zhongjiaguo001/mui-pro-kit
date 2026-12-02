@@ -16,6 +16,7 @@ import { DatePicker, type DateRangeValue } from '../../components/DatePicker';
 import { useMessage } from '../../components/Message';
 import { NavMenu, type NavMenuItem } from '../../components/NavMenu';
 import { Splitter } from '../../components/Splitter';
+import { Select } from '../../components/Select';
 import { InstallCommandBar } from '../components/InstallCommandBar';
 import { CodeBlock } from '../components/CodeBlock';
 import type { DocsRouteId } from '../navigation';
@@ -24,7 +25,13 @@ interface HomePageProps {
   onNavigate: (routeId: DocsRouteId) => void;
 }
 
-type StudioTab = 'data-grid' | 'date-picker' | 'message' | 'nav-menu' | 'splitter';
+type StudioTab =
+  | 'data-grid'
+  | 'date-picker'
+  | 'message'
+  | 'nav-menu'
+  | 'splitter'
+  | 'select';
 
 type PreviewOrderRow = {
   id: string;
@@ -135,6 +142,20 @@ const CATALOG_ROWS: {
       'lazy 预览虚线拖拽与 WAI-ARIA 键盘方向键微调',
     ],
   },
+  {
+    id: 'select',
+    name: 'Select',
+    zhName: '多功能选择器',
+    importPath: 'mui-pro-kit/select',
+    summary:
+      '参考 Ant Design v5 / v6 Select 规范打造，基于 Material UI 弹层生态与无头 selectCore 引擎，支持搜索、多选、标签分词与万级虚拟滚动。',
+    highlights: [
+      '单选 / multiple 多选 / tags 自动分词自由标签',
+      '内联搜索过滤、自定义 filterSort 与远程异步检索',
+      'maxCount 限流计数、响应式 +N 折叠与 popupRender',
+      '万级选项窗口化虚拟滚动与完整键盘/无障碍导航',
+    ],
+  },
 ];
 
 const PREVIEW_DATE_PRESETS = [
@@ -175,6 +196,8 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
     new Date(Date.now() + 6 * 86_400_000),
   ]);
   const [previewMenuKeys, setPreviewMenuKeys] = useState<string[]>(['orders-all']);
+  const [previewSelectRegion, setPreviewSelectRegion] = useState<string | undefined>('shanghai');
+  const [previewSelectTags, setPreviewSelectTags] = useState<string[]>(['React', 'Material UI']);
   const [messageApi, contextHolder] = useMessage({ maxCount: 3, top: 72 });
   const demoTimerRef = useRef<number | null>(null);
 
@@ -271,8 +294,8 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
             </Box>{' '}
             基于 Material UI（v7 / v9）与 TanStack Table v9 构建，提供{' '}
             <strong>DataGridPro</strong>、<strong>DatePicker</strong>、
-            <strong>Message</strong>、<strong>NavMenu</strong> 与{' '}
-            <strong>Splitter</strong>
+            <strong>Message</strong>、<strong>NavMenu</strong>、
+            <strong>Splitter</strong> 与 <strong>Select</strong>
             。开箱即用、无需手动引入 CSS，并自动联动宿主项目的 MUI 主题与暗色模式。
           </Typography>
 
@@ -330,8 +353,8 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
         >
           <Box
             sx={{
-              px: 2,
-              py: 1.25,
+              px: 1.75,
+              py: 1.15,
               borderBottom: `1px solid ${borderColor}`,
               bgcolor: isDark ? '#141B24' : '#F8FAFC',
               borderTopLeftRadius: '11px',
@@ -339,11 +362,11 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
-              gap: 1.5,
-              flexWrap: 'wrap',
+              gap: 1,
+              flexWrap: { xs: 'wrap', xl: 'nowrap' },
             }}
           >
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flexWrap: 'wrap' }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.25, flexWrap: 'wrap', minWidth: 0 }}>
               {(
                 [
                   { key: 'data-grid', label: 'DataGridPro' },
@@ -351,6 +374,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
                   { key: 'message', label: 'Message' },
                   { key: 'nav-menu', label: 'NavMenu' },
                   { key: 'splitter', label: 'Splitter' },
+                  { key: 'select', label: 'Select' },
                 ] as const
               ).map((tab) => {
                 const active = studioTab === tab.key;
@@ -361,14 +385,15 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
                     type="button"
                     onClick={() => setStudioTab(tab.key)}
                     sx={{
-                      px: 1.25,
-                      py: 0.55,
+                      px: 0.95,
+                      py: 0.5,
                       borderRadius: '6px',
                       border: 'none',
                       cursor: 'pointer',
                       fontFamily: "'JetBrains Mono', ui-monospace, monospace",
-                      fontSize: '0.76rem',
+                      fontSize: '0.73rem',
                       fontWeight: active ? 600 : 500,
+                      whiteSpace: 'nowrap',
                       color: active
                         ? theme.palette.primary.main
                         : theme.palette.text.secondary,
@@ -393,7 +418,13 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
               size="small"
               endIcon={<ArrowForwardIcon sx={{ fontSize: 14 }} />}
               onClick={() => onNavigate(studioTab)}
-              sx={{ fontSize: '0.76rem', py: 0.35, px: 1 }}
+              sx={{
+                fontSize: '0.74rem',
+                py: 0.35,
+                px: 0.9,
+                flexShrink: 0,
+                whiteSpace: 'nowrap',
+              }}
             >
               查看完整文档
             </Button>
@@ -683,6 +714,56 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
                       </Splitter>
                     </Splitter.Panel>
                   </Splitter>
+                </Box>
+              </Box>
+            )}
+
+            {studioTab === 'select' && (
+              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.25, py: 1 }}>
+                <Typography
+                  sx={{ fontSize: '0.82rem', color: theme.palette.text.secondary }}
+                >
+                  原生 MUI 弹层与主题联动，支持内联搜索、多选计数限流与自动分词标签：
+                </Typography>
+                <Box>
+                  <Typography sx={{ fontSize: '0.78rem', fontWeight: 600, mb: 0.75 }}>
+                    可搜索单选（showSearch + allowClear）
+                  </Typography>
+                  <Select
+                    data-testid="home-preview-select-single"
+                    showSearch
+                    allowClear
+                    value={previewSelectRegion}
+                    onChange={(v) => setPreviewSelectRegion(v as string | undefined)}
+                    options={[
+                      { value: 'shanghai', label: '上海数据中心' },
+                      { value: 'beijing', label: '北京主集群' },
+                      { value: 'shenzhen', label: '深圳边缘节点' },
+                      { value: 'singapore', label: '新加坡亚太节点' },
+                    ]}
+                    sx={{ width: '100%', maxWidth: 320 }}
+                  />
+                </Box>
+                <Box>
+                  <Typography sx={{ fontSize: '0.78rem', fontWeight: 600, mb: 0.75 }}>
+                    自由标签与自动分词（mode="tags" + maxCount=4）
+                  </Typography>
+                  <Select
+                    data-testid="home-preview-select-tags"
+                    mode="tags"
+                    allowClear
+                    maxCount={4}
+                    tokenSeparators={[',', ' ']}
+                    value={previewSelectTags}
+                    onChange={(v) => setPreviewSelectTags((v as string[]) ?? [])}
+                    options={[
+                      { value: 'React', label: 'React' },
+                      { value: 'Material UI', label: 'Material UI' },
+                      { value: 'TypeScript', label: 'TypeScript' },
+                      { value: 'DataGrid', label: 'DataGrid' },
+                    ]}
+                    sx={{ width: '100%', maxWidth: 420 }}
+                  />
                 </Box>
               </Box>
             )}
