@@ -1,5 +1,7 @@
 import React from 'react';
-import { Box, TablePagination, Typography } from '@mui/material';
+import Box from '@mui/material/Box';
+import TablePagination from '@mui/material/TablePagination';
+import Typography from '@mui/material/Typography';
 import { useTheme } from '@mui/material/styles';
 import type { GridCellRangeStats, GridSlotComponent } from '../types';
 import {
@@ -57,14 +59,24 @@ export function GridFooter({
     typeof loadedRowCount === 'number' &&
     totalRows > loadedRowCount;
 
+  const safePageSizeOptions =
+    pageSizeOptions.length > 0 ? pageSizeOptions : [10, 25, 50, 100];
+  const safePageSize =
+    Number.isFinite(pageSize) && pageSize > 0
+      ? pageSize
+      : (safePageSizeOptions[0] ?? 10);
+  const effectivePageSizeOptions = safePageSizeOptions.includes(safePageSize)
+    ? safePageSizeOptions
+    : [...safePageSizeOptions, safePageSize].sort((a, b) => a - b);
+
   const customPagination = paginationEnabled
     ? renderGridSlot(
         paginationSlot,
         {
           count: totalFilteredRows,
           page,
-          pageSize,
-          pageSizeOptions,
+          pageSize: safePageSize,
+          pageSizeOptions: effectivePageSizeOptions,
           onPageChange,
           onPageSizeChange,
           localeText,
@@ -178,15 +190,15 @@ export function GridFooter({
             component="div"
             count={totalFilteredRows}
             page={Math.min(
-              page,
-              Math.max(0, Math.ceil(totalFilteredRows / pageSize) - 1),
+              Math.max(0, page),
+              Math.max(0, Math.ceil(totalFilteredRows / safePageSize) - 1),
             )}
             onPageChange={(_, nextPage) => onPageChange(nextPage)}
-            rowsPerPage={pageSize}
+            rowsPerPage={safePageSize}
             onRowsPerPageChange={(e) => {
               onPageSizeChange(Number(e.target.value));
             }}
-            rowsPerPageOptions={pageSizeOptions}
+            rowsPerPageOptions={effectivePageSizeOptions}
             labelRowsPerPage={localeText.MuiTablePagination.labelRowsPerPage}
             labelDisplayedRows={localeText.MuiTablePagination.labelDisplayedRows}
             showFirstButton

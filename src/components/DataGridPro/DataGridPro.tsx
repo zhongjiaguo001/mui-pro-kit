@@ -6,14 +6,12 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import {
-  Box,
-  Button,
-  CircularProgress,
-  LinearProgress,
-  Paper,
-  Typography,
-} from '@mui/material';
+import Box from '@mui/material/Box';
+import Button from '@mui/material/Button';
+import CircularProgress from '@mui/material/CircularProgress';
+import LinearProgress from '@mui/material/LinearProgress';
+import Paper from '@mui/material/Paper';
+import Typography from '@mui/material/Typography';
 import { useTheme } from '@mui/material/styles';
 import {
   useLatest,
@@ -157,7 +155,9 @@ function isAbortLikeError(err: unknown, signal?: AbortSignal): boolean {
 
 const LazyGridSidebar = React.lazy(() =>
   import('./components/GridSidebar').then((m) => ({
-    default: m.GridSidebar as React.ComponentType<any>,
+    default: m.GridSidebar as unknown as React.ComponentType<
+      Record<string, unknown>
+    >,
   })),
 ) as unknown as <R extends GridValidRowModel>(
   props: React.ComponentProps<
@@ -167,7 +167,9 @@ const LazyGridSidebar = React.lazy(() =>
 
 const LazyGridChartsPanel = React.lazy(() =>
   import('./components/GridChartsPanel').then((m) => ({
-    default: m.GridChartsPanel as React.ComponentType<any>,
+    default: m.GridChartsPanel as unknown as React.ComponentType<
+      Record<string, unknown>
+    >,
   })),
 ) as unknown as <R extends GridValidRowModel>(
   props: React.ComponentProps<
@@ -177,7 +179,9 @@ const LazyGridChartsPanel = React.lazy(() =>
 
 const LazyGridPrintPreviewDialog = React.lazy(() =>
   import('./components/GridPrintPreviewDialog').then((m) => ({
-    default: m.GridPrintPreviewDialog as React.ComponentType<any>,
+    default: m.GridPrintPreviewDialog as unknown as React.ComponentType<
+      Record<string, unknown>
+    >,
   })),
 ) as unknown as <R extends GridValidRowModel>(
   props: React.ComponentProps<
@@ -343,15 +347,8 @@ export function DataGridPro<R extends GridValidRowModel>(
     () => resolveLocaleText(localeTextInput),
     [localeTextInput],
   );
-  const eventBusInitRef = useRef<ReturnType<typeof createGridEventBus> | null>(
-    null,
-  );
-  if (eventBusInitRef.current === null) {
-    eventBusInitRef.current = createGridEventBus();
-  }
-  const eventBusRef = eventBusInitRef as React.MutableRefObject<
-    ReturnType<typeof createGridEventBus>
-  >;
+  const [eventBus] = useState(() => createGridEventBus());
+  const eventBusRef = useRef(eventBus);
   const [internalRowOverride, setInternalRowOverride] = useState<{
     baseRows: R[];
     rows: R[];

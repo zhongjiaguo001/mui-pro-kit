@@ -1,11 +1,9 @@
 import React from 'react';
-import {
-  Box,
-  Checkbox,
-  IconButton,
-  Tooltip,
-  Typography,
-} from '@mui/material';
+import Box from '@mui/material/Box';
+import Checkbox from '@mui/material/Checkbox';
+import IconButton from '@mui/material/IconButton';
+import Tooltip from '@mui/material/Tooltip';
+import Typography from '@mui/material/Typography';
 import { alpha, useTheme } from '@mui/material/styles';
 import ArrowUpwardIcon from '@mui/icons-material/ArrowUpward';
 import ArrowDownwardIcon from '@mui/icons-material/ArrowDownward';
@@ -338,6 +336,7 @@ export function GridColumnHeader<R extends GridValidRowModel>({
           <Box
             component={canSort ? 'button' : 'div'}
             type={canSort ? 'button' : undefined}
+            className="MuiDataGrid-columnHeaderTitleContainer"
             onClick={handleSortClick}
             onKeyDown={handleKeyDown}
             title={

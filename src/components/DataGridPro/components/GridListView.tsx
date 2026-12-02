@@ -1,5 +1,7 @@
 import React from 'react';
-import { Box, Checkbox, Typography } from '@mui/material';
+import Box from '@mui/material/Box';
+import Checkbox from '@mui/material/Checkbox';
+import Typography from '@mui/material/Typography';
 import { useTheme } from '@mui/material/styles';
 import type { Row } from '@tanstack/react-table';
 import type {

@@ -1,5 +1,5 @@
 import React from 'react';
-import { GlobalStyles } from '@mui/material';
+import GlobalStyles from '@mui/material/GlobalStyles';
 import {
   alpha,
   decomposeColor,
@@ -162,15 +162,19 @@ export function buildDataGridPalette(theme: Theme): DataGridPaletteTokens {
   return palette;
 }
 
+const dataGridThemeVarsCache = new WeakMap<Theme, Record<string, string>>();
+
 /**
  * Computes O(1) CSS custom property tokens from the active MUI Theme.
- * Attached once on `.MuiDataGrid-root` so virtualized body rows & cells stay
- * pure DOM + static classes (zero per-cell Emotion runtime overhead) while
- * automatically adapting to host Light/Dark palettes and primary/error colors.
+ * Cached per Theme reference in a WeakMap and attached once on `.MuiDataGrid-root`
+ * so virtualized body rows & cells stay pure DOM + static classes (zero per-cell
+ * Emotion runtime overhead) while adapting to host Light/Dark palettes.
  */
 export function buildDataGridThemeVars(theme: Theme): Record<string, string> {
+  const cached = dataGridThemeVarsCache.get(theme);
+  if (cached) return cached;
   const p = buildDataGridPalette(theme);
-  return {
+  const vars: Record<string, string> = {
     '--DataGrid-containerBackground': p.bg,
     '--DataGrid-pinnedBackground': p.bg,
     '--DataGrid-rowBorderColor': p.border,
@@ -202,6 +206,8 @@ export function buildDataGridThemeVars(theme: Theme): Record<string, string> {
     '--DataGrid-pinnedRowShadowTop': p.pinnedRowShadowTop,
     '--DataGrid-pinnedRowShadowBottom': p.pinnedRowShadowBottom,
   };
+  dataGridThemeVarsCache.set(theme, vars);
+  return vars;
 }
 
 /**

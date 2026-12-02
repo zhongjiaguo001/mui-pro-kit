@@ -17,7 +17,7 @@ export function useLatest<T>(value: T): { readonly current: T } {
   const ref = useRef<T>(value);
   useIsomorphicLayoutEffect(() => {
     ref.current = value;
-  });
+  }, [value]);
   return ref;
 }
 
@@ -82,7 +82,7 @@ export function useControlledState<T, External = T>(
     isControlledRef.current = isControlled;
     onChangeRef.current = options.onChange;
     mapOutRef.current = options.mapOut;
-  });
+  }, [value, isControlled, options.onChange, options.mapOut]);
 
   const setValue = useCallback((updater: T | ((prev: T) => T)): T => {
     const prev = valueRef.current;
