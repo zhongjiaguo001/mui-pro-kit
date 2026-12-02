@@ -205,7 +205,7 @@ const SELECT_PROPS_ROWS: ApiRow[] = [
   },
   {
     name: 'size / variant / status',
-    description: '高度规格（30 / 36 / 42px，与 DatePicker 严格对齐）、外观变体与校验状态。',
+    description: 'Material UI 风格高度规格（32 / 40 / 48px）、外观变体与校验状态。',
     type: "'small' | 'middle' | 'large' · 'outlined' | 'filled' | 'borderless' | 'underlined' · '' | 'error' | 'warning'",
     defaultValue: "'middle' / 'outlined'",
   },
@@ -217,9 +217,9 @@ const SELECT_PROPS_ROWS: ApiRow[] = [
   },
   {
     name: 'virtual / listHeight / listItemHeight',
-    description: '虚拟滚动开关（>= 50 条自动启用窗口化渲染）、列表最大高度与单行高度。',
+    description: '虚拟滚动开关（>= 48 条自动启用窗口化渲染）、列表最大高度与单行高度。',
     type: 'boolean / number / number',
-    defaultValue: 'true / 256 / 34',
+    defaultValue: 'true / 256 / 36',
   },
   {
     name: 'onChange / onSelect / onDeselect / onSearch / onClear / onOpenChange',
@@ -494,14 +494,14 @@ export const SelectDocsPage: React.FC<SelectDocsPageProps> = ({ onNavigate }) =>
     <DocPageShell
       routeId="select"
       title="Select 选择器"
-      description="对齐 Ant Design v5 / v6 Select 能力规范，基于 Material UI 原生组件生态（Popper、Grow、Paper、ClickAwayListener、Tooltip、ThemeProvider）与无头 selectCore 引擎构建，覆盖单选、搜索排序、多选限流、自由标签分词、分组自定义渲染、远程异步检索与万级虚拟滚动。"
+      description="遵循纯正 Material UI 视觉语言（Outlined / Filled / Standard 下划线输入框、MUI Chip 多选标签、Paper elevation={8} + MenuItem 菜单行）与无头 selectCore 引擎构建，覆盖单选、搜索排序、多选限流、自由标签分词、分组自定义渲染、远程异步检索与万级虚拟滚动。"
       toc={TOC}
       onNavigate={onNavigate}
     >
-      <DocCallout severity="tip" title="与 DatePicker 等高对齐，原生响应主题与暗色模式">
-        Select 的 <code>small</code>（30px）、<code>middle</code>（36px）与{' '}
-        <code>large</code>（42px）高度以及 4 种变体（outlined / filled / borderless / underlined）与{' '}
-        <code>DatePicker</code> 严格一致，组合排布在同一筛选工具栏中无需手动对齐高度。
+      <DocCallout severity="tip" title="原生 Material UI 视觉规范，全面响应主题与暗色模式">
+        Select 采用标准 Material UI 表单高度（<code>small</code> 32px / <code>middle</code> 40px /{' '}
+        <code>large</code> 48px）、MUI <code>Chip</code> 多选标签与 <code>Paper elevation={8}</code>{' '}
+        下拉菜单，4 种变体（outlined / filled / underlined / borderless）均自动继承主题色板与暗色模式。
       </DocCallout>
 
       {/* Demo 1: Basic */}
@@ -989,7 +989,7 @@ export const SelectDocsPage: React.FC<SelectDocsPageProps> = ({ onNavigate }) =>
             allowClear
             virtual
             listHeight={272}
-            listItemHeight={34}
+            listItemHeight={36}
             value={bigDataVal}
             options={BIG_DATA_OPTIONS}
             placeholder="从 10,000 条 SKU 中快速搜索"

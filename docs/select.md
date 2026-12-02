@@ -1,6 +1,6 @@
 # Select
 
-Ant Design v5/v6-compatible `Select` component built natively with Material UI (`Popper`, `Grow`, `Paper`, `ClickAwayListener`, `Tooltip`, `CircularProgress`, `useTheme`) and a pure headless `selectCore` engine.
+Enterprise `Select` component built with authentic Material UI styling (`Outlined` / `Filled` / `Standard` / `Borderless` inputs, MUI `Chip` tags, `Paper elevation={8}` + `MenuItem` rows, `Popper`, `Grow`, `ClickAwayListener`, `Tooltip`, `CircularProgress`) and a pure headless `selectCore` engine.
 
 ## Import
 
@@ -17,8 +17,8 @@ import { Select } from 'mui-pro-kit';
 - **Search & Sorting**: Inline `showSearch`, `filterOption` (default substring, `false` for remote async search, or custom predicate), `optionFilterProp`, `filterSort`, and automatic label caching across remote option replacements.
 - **Multi-select Ergonomics**: `maxCount` (locks unselected options + renders tabular `count/maxCount` counter), `maxTagCount` (numeric or `'responsive'` via `ResizeObserver`), `maxTagPlaceholder`, `maxTagTextLength`, `tagRender`, and `Backspace` removal.
 - **Customization**: `optionRender`, `labelRender`, `popupRender` / `dropdownRender`, `allowClear` (boolean or `{ clearIcon }`), `prefix`, `suffixIcon`, `removeIcon`, `menuItemSelectedIcon`, `notFoundContent`.
-- **Visual Parity with `DatePicker`**: `size` (`small: 30px`, `middle: 36px`, `large: 42px`), `variant` (`outlined`, `filled`, `borderless`, `underlined`), `status` (`''`, `error`, `warning`), and `placement` (`bottomLeft`, `bottomRight`, `topLeft`, `topRight`).
-- **Performance**: Automatic windowed virtualization when `virtual !== false && flattened.length >= 50` using `listHeight` (default `256`) and `listItemHeight` (default `34`).
+- **Material UI Visual System**: `size` (`small: 32px`, `middle: 40px`, `large: 48px`), `variant` (`outlined`, `filled`, `borderless`, `underlined`), `status` (`''`, `error`, `warning`), and `placement` (`bottomLeft`, `bottomRight`, `topLeft`, `topRight`).
+- **Performance**: Automatic windowed virtualization when `virtual !== false && flattened.length >= 48` using `listHeight` (default `256`) and `listItemHeight` (default `36`) with zero Emotion runtime style injections on scroll/keyboard navigation.
 - **Accessibility & Keyboard**: WAI-ARIA `role="combobox"` / `role="listbox"` / `role="option"`, `aria-activedescendant`, `ArrowDown`, `ArrowUp`, `Home`, `End`, `Enter`, `Escape`, `Backspace`, and `Tab`.
 
 ## Basic Example
