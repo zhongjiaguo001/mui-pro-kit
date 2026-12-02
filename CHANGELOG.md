@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.2.1 - 2026-12-02
+
+### Features
+- Add `Splitter` (`mui-pro-kit/splitter`) with horizontal/vertical layouts, min/max bounds, controlled/uncontrolled sizing, collapsible panel size memory, lazy ghost preview dragging, RTL support, and WAI-ARIA keyboard resizing.
+- Add Vitest + React Testing Library (`jsdom`) UI test suite (`npm test` / `npm run test:ui`) covering all five component packages.
+
+### Fixes
+- Fix `Splitter` non-`Splitter.Panel` child preservation, partially controlled sibling dragging, unmeasured/SSR collapse button state detection, strict size parsing, RTL `Home`/`End` keyboard steps, accurate `aria-valuemin`/`aria-valuemax`, mid-drag unmount cleanup, multi-pointer filtering, `pointercancel` rollback, and capture-phase `Escape` isolation inside MUI `Dialog`/`Drawer`.
+- Fix `MessageStore` `Infinity`/`NaN`/overflow duration handling and re-entrant `open()` preservation inside `destroy()` `onClose` callbacks; pause `MessageNotice` countdown on keyboard focus/blur.
+- Fix `NavMenu` item `className`/`style` forwarding, `position: fixed` arrow-key navigation, `Enter`/`Space` activation on horizontal and popup leaves, popup submenu keyboard traversal with `Escape` focus restoration, and `accordion` sync for popup submenus.
+- Fix `RangePicker` stale closure when clearing partially disabled controlled ranges, enforce `disabledDate`/`minDate`/`maxDate` on range presets, isolate popup `Escape` dismissal inside MUI `Dialog`, eliminate double open-state sync, and add keyboard accessibility to `DatePicker` `multiple` mode.
+- Fix `DataGridPro` `GridFooter` `pageSize <= 0` / out-of-range pagination guards and add missing `.MuiDataGrid-columnHeaderTitleContainer` class on sortable column headers.
+
+### Performance
+- Optimize `Splitter` `lazy` mode to update the ghost bar via direct DOM ref transform (zero React re-renders and zero Emotion style injections per drag frame), wrap `SplitBar` in `React.memo`, and move root/panel/bar styles to static MUI `styled` components.
+- Cache `DataGridPro` `buildDataGridThemeVars` in a module-level `WeakMap<Theme, Record<string, string>>` and initialize the grid event bus via lazy `useState`.
+- Convert all five component packages to direct `@mui/material/*` imports, hoist static icon JSX elements, remove `any` assertions, and align ref-sync layout effects with React 19 purity guidelines.
+
+### Documentation
+- Document `Splitter` imports, documentation link (`docs/splitter.md`), and `npm test` commands in `README.md`.
+
 ## 0.2.0 - 2026-12-01
 
 ### Features
