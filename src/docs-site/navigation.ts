@@ -7,6 +7,7 @@ export type DocsRouteId =
   | 'nav-menu'
   | 'splitter'
   | 'select'
+  | 'tree'
   | 'workbench'
   | 'labs'
   | 'architecture';
@@ -173,7 +174,6 @@ export const DOCS_NAV_ITEMS: DocsNavItem[] = [
     subtitle: '选择器（单选/多选/标签）',
     group: 'components',
     importPath: 'mui-pro-kit/select',
-    badge: 'New',
     keywords: [
       'select',
       'dropdown',
@@ -193,6 +193,31 @@ export const DOCS_NAV_ITEMS: DocsNavItem[] = [
     ],
   },
   {
+    id: 'tree',
+    path: '/components/tree',
+    title: 'Tree',
+    subtitle: '树形控件与目录树',
+    group: 'components',
+    importPath: 'mui-pro-kit/tree',
+    badge: 'New',
+    keywords: [
+      'tree',
+      'directorytree',
+      'checkable',
+      'draggable',
+      'loaddata',
+      'showline',
+      'virtual',
+      '树形',
+      '树控件',
+      '目录树',
+      '勾选',
+      '拖拽',
+      '异步加载',
+      '虚拟滚动',
+    ],
+  },
+  {
     id: 'workbench',
     path: '/playground/data-grid',
     title: '企业订单演练场',
@@ -204,7 +229,7 @@ export const DOCS_NAV_ITEMS: DocsNavItem[] = [
     id: 'labs',
     path: '/playground/interactive',
     title: '交互参数实验室',
-    subtitle: 'DatePicker / Message / NavMenu / Splitter / Select 调试台',
+    subtitle: 'DatePicker / Message / NavMenu / Splitter / Select / Tree 调试台',
     group: 'playground',
     keywords: ['lab', 'playground', 'showcase', 'debug', '实验室', '调试台', '参数'],
   },

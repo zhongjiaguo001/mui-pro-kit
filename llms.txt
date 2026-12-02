@@ -1,6 +1,6 @@
 # mui-pro-kit
 
-> Enterprise React UI component library (`DataGridPro`, `DatePicker`, `RangePicker`, `CalendarPanel`, `message`, `NavMenu`, `Splitter`, `Select`) built on Material UI (v7 / v9) and TanStack Table v9.
+> Enterprise React UI component library (`DataGridPro`, `DatePicker`, `RangePicker`, `CalendarPanel`, `message`, `NavMenu`, `Splitter`, `Select`, `Tree`) built on Material UI (v7 / v9) and TanStack Table v9.
 
 This file is the primary index for AI coding assistants working in projects that consume `mui-pro-kit`.
 When installed via npm, all documentation lives inside `node_modules/mui-pro-kit/`.
@@ -32,6 +32,7 @@ npm install mui-pro-kit @mui/material @mui/icons-material @emotion/react @emotio
 | `mui-pro-kit/nav-menu` | `NavMenu`, `NAV_MENU_PALETTES`, `menuCore` utilities |
 | `mui-pro-kit/splitter` | `Splitter` (with `Splitter.Panel`), `SplitterPanel`, `splitterCore` layout/collapse utilities |
 | `mui-pro-kit/select` | `Select` (with `Select.Option`, `Select.OptGroup`), `selectCore` filter/tags/virtualization utilities |
+| `mui-pro-kit/tree` | `Tree` (with `Tree.DirectoryTree`), `DirectoryTree`, `treeCore` cascade-check/DnD/search/virtualization utilities |
 | `mui-pro-kit/styles.css` | Optional standalone static CSS (auto-injected by components; manual import not required) |
 
 ## Detailed Component Documentation
@@ -44,6 +45,7 @@ Read the relevant document before generating non-trivial component code:
 - [NavMenu Reference](./docs/nav-menu.md): Declarative `items` tree (`item`/`submenu`/`group`/`divider`), `inline` (`inlineCollapsed`, `accordion`), `vertical`, `horizontal` (responsive overflow), `light`/`dark` themes, keyboard nav, `menuCore` utilities.
 - [Splitter Reference](./docs/splitter.md): Horizontal/vertical split panes, `defaultSize`/`size`/`min`/`max`, `resizable`, `collapsible` with size memory cache, `lazy` ghost drag preview, nested splitters, WAI-ARIA keyboard resizing, `splitterCore` utilities.
 - [Select Reference](./docs/select.md): Single/multiple/tags modes, inline search & custom `filterSort`, `tokenSeparators`, `maxCount` & responsive `maxTagCount`, grouped `options`/`fieldNames`/`optionRender`/`popupRender`, remote async search, 10k-row virtual scrolling, `selectCore` utilities.
+- [Tree Reference](./docs/tree.md): Material UI styled `Tree` & `Tree.DirectoryTree`, cascade & `checkStrictly` checkboxes, async `loadData`, `filterTreeNode` search highlight, `showLine`/custom icons, drag-and-drop reordering (`applyTreeDrop`), 10k-node virtual scrolling, WAI-ARIA keyboard navigation, `treeCore` utilities.
 
 ## Agent Skill
 

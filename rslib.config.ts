@@ -9,6 +9,7 @@ const libraryEntries = [
   './src/components/NavMenu/**/*.{ts,tsx}',
   './src/components/Select/**/*.{ts,tsx}',
   './src/components/Splitter/**/*.{ts,tsx}',
+  './src/components/Tree/**/*.{ts,tsx}',
   '!**/*.test.{ts,tsx}',
 ];
 

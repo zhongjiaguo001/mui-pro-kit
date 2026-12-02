@@ -29,6 +29,11 @@ const SelectShowcase = React.lazy(() =>
     default: m.SelectShowcase,
   })),
 );
+const TreeShowcase = React.lazy(() =>
+  import('../../components/TreeShowcase').then((m) => ({
+    default: m.TreeShowcase,
+  })),
+);
 
 const TAB_FALLBACK = (
   <Box sx={{ width: '100%', py: 2 }}>
@@ -40,7 +45,7 @@ interface InteractiveLabsPageProps {
   onNavigate: (routeId: DocsRouteId) => void;
 }
 
-type LabTab = 'date-picker' | 'message' | 'nav-menu' | 'splitter' | 'select';
+type LabTab = 'date-picker' | 'message' | 'nav-menu' | 'splitter' | 'select' | 'tree';
 
 export const InteractiveLabsPage: React.FC<InteractiveLabsPageProps> = ({
   onNavigate,
@@ -52,7 +57,7 @@ export const InteractiveLabsPage: React.FC<InteractiveLabsPageProps> = ({
     <DocPageShell
       routeId="labs"
       title="交互参数实验室"
-      description="保留原有的深度参数调试面板，支持实时组合切换 DatePicker / RangePicker / CalendarPanel、Message、NavMenu、Splitter 与 Select 的全量边界配置、事件日志追踪与独立嵌套主题对比。"
+      description="保留原有的深度参数调试面板，支持实时组合切换 DatePicker / RangePicker / CalendarPanel、Message、NavMenu、Splitter、Select 与 Tree 的全量边界配置、事件日志追踪与独立嵌套主题对比。"
       onNavigate={onNavigate}
       wide
     >
@@ -87,6 +92,11 @@ export const InteractiveLabsPage: React.FC<InteractiveLabsPageProps> = ({
             label="Select 选择器实验室"
             sx={{ textTransform: 'none', fontWeight: 600 }}
           />
+          <Tab
+            value="tree"
+            label="Tree 树形控件实验室"
+            sx={{ textTransform: 'none', fontWeight: 600 }}
+          />
         </Tabs>
 
         <Suspense fallback={TAB_FALLBACK}>
@@ -95,6 +105,7 @@ export const InteractiveLabsPage: React.FC<InteractiveLabsPageProps> = ({
           {tab === 'nav-menu' && <NavMenuShowcase />}
           {tab === 'splitter' && <SplitterShowcase />}
           {tab === 'select' && <SelectShowcase />}
+          {tab === 'tree' && <TreeShowcase />}
         </Suspense>
       </Box>
     </DocPageShell>

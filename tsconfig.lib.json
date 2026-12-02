@@ -15,7 +15,8 @@
     "src/components/Message/**/*",
     "src/components/NavMenu/**/*",
     "src/components/Select/**/*",
-    "src/components/Splitter/**/*"
+    "src/components/Splitter/**/*",
+    "src/components/Tree/**/*"
   ],
   "exclude": [
     "dist",

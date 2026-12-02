@@ -17,6 +17,7 @@ import { useMessage } from '../../components/Message';
 import { NavMenu, type NavMenuItem } from '../../components/NavMenu';
 import { Splitter } from '../../components/Splitter';
 import { Select } from '../../components/Select';
+import { Tree, type TreeDataNode, type TreeKey } from '../../components/Tree';
 import { InstallCommandBar } from '../components/InstallCommandBar';
 import { CodeBlock } from '../components/CodeBlock';
 import type { DocsRouteId } from '../navigation';
@@ -31,7 +32,8 @@ type StudioTab =
   | 'message'
   | 'nav-menu'
   | 'splitter'
-  | 'select';
+  | 'select'
+  | 'tree';
 
 type PreviewOrderRow = {
   id: string;
@@ -62,6 +64,26 @@ const PREVIEW_MENU_ITEMS: NavMenuItem[] = [
   { key: 'analytics', label: '经营洞察', icon: <InsightsOutlinedIcon fontSize="small" /> },
   { type: 'divider' },
   { key: 'settings', label: '系统设置', icon: <SettingsOutlinedIcon fontSize="small" /> },
+];
+
+const PREVIEW_TREE_DATA: TreeDataNode[] = [
+  {
+    key: 'platform',
+    title: '平台基础设施',
+    children: [
+      { key: 'sso', title: '单点登录网关 (SSO)' },
+      { key: 'rbac', title: 'RBAC 权限中心' },
+      { key: 'audit', title: '操作审计日志' },
+    ],
+  },
+  {
+    key: 'orders-domain',
+    title: '订单与履约域',
+    children: [
+      { key: 'order-core', title: '订单状态机' },
+      { key: 'settlement', title: '资金对账引擎' },
+    ],
+  },
 ];
 
 const CATALOG_ROWS: {
@@ -156,6 +178,20 @@ const CATALOG_ROWS: {
       '万级选项窗口化虚拟滚动与完整键盘/无障碍导航',
     ],
   },
+  {
+    id: 'tree',
+    name: 'Tree',
+    zhName: '树形控件与目录树',
+    importPath: 'mui-pro-kit/tree',
+    summary:
+      '对齐 Ant Design Tree 与 Tree.DirectoryTree 能力，采用原生 Material UI 视觉语言与静态 styled 引擎，零行级运行时样式开销。',
+    highlights: [
+      '级联复选框（含半选态）与 checkStrictly 独立勾选',
+      '异步懒加载 loadData、关键字高亮与 showLine 引导线',
+      '拖拽排序重排（防循环拖放）与 Tree.DirectoryTree 目录树',
+      '万级节点窗口化虚拟滚动与 WAI-ARIA 键盘无障碍导航',
+    ],
+  },
 ];
 
 const PREVIEW_DATE_PRESETS = [
@@ -198,6 +234,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
   const [previewMenuKeys, setPreviewMenuKeys] = useState<string[]>(['orders-all']);
   const [previewSelectRegion, setPreviewSelectRegion] = useState<string | undefined>('shanghai');
   const [previewSelectTags, setPreviewSelectTags] = useState<string[]>(['React', 'Material UI']);
+  const [previewTreeChecked, setPreviewTreeChecked] = useState<TreeKey[]>(['sso', 'rbac']);
   const [messageApi, contextHolder] = useMessage({ maxCount: 3, top: 72 });
   const demoTimerRef = useRef<number | null>(null);
 
@@ -295,7 +332,8 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
             基于 Material UI（v7 / v9）与 TanStack Table v9 构建，提供{' '}
             <strong>DataGridPro</strong>、<strong>DatePicker</strong>、
             <strong>Message</strong>、<strong>NavMenu</strong>、
-            <strong>Splitter</strong> 与 <strong>Select</strong>
+            <strong>Splitter</strong>、<strong>Select</strong> 与{' '}
+            <strong>Tree</strong>
             。开箱即用、无需手动引入 CSS，并自动联动宿主项目的 MUI 主题与暗色模式。
           </Typography>
 
@@ -366,7 +404,18 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
               flexWrap: { xs: 'wrap', xl: 'nowrap' },
             }}
           >
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.25, flexWrap: 'wrap', minWidth: 0 }}>
+            <Box
+              sx={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 0.25,
+                flexWrap: 'nowrap',
+                overflowX: 'auto',
+                minWidth: 0,
+                scrollbarWidth: 'none',
+                '&::-webkit-scrollbar': { display: 'none' },
+              }}
+            >
               {(
                 [
                   { key: 'data-grid', label: 'DataGridPro' },
@@ -375,6 +424,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
                   { key: 'nav-menu', label: 'NavMenu' },
                   { key: 'splitter', label: 'Splitter' },
                   { key: 'select', label: 'Select' },
+                  { key: 'tree', label: 'Tree' },
                 ] as const
               ).map((tab) => {
                 const active = studioTab === tab.key;
@@ -385,15 +435,16 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
                     type="button"
                     onClick={() => setStudioTab(tab.key)}
                     sx={{
-                      px: 0.95,
+                      px: 0.85,
                       py: 0.5,
                       borderRadius: '6px',
                       border: 'none',
                       cursor: 'pointer',
                       fontFamily: "'JetBrains Mono', ui-monospace, monospace",
-                      fontSize: '0.73rem',
+                      fontSize: '0.72rem',
                       fontWeight: active ? 600 : 500,
                       whiteSpace: 'nowrap',
+                      flexShrink: 0,
                       color: active
                         ? theme.palette.primary.main
                         : theme.palette.text.secondary,
@@ -765,6 +816,42 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
                     sx={{ width: '100%', maxWidth: 420 }}
                   />
                 </Box>
+              </Box>
+            )}
+
+            {studioTab === 'tree' && (
+              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, py: 0.5 }}>
+                <Typography
+                  sx={{ fontSize: '0.82rem', color: theme.palette.text.secondary }}
+                >
+                  原生 Material UI 视觉语言，支持复选框级联半选、拖拽排序、异步懒加载与万级虚拟滚动：
+                </Typography>
+                <Box
+                  sx={{
+                    p: 1.25,
+                    borderRadius: '8px',
+                    border: `1px solid ${borderColor}`,
+                    bgcolor: isDark ? alpha('#FFFFFF', 0.02) : alpha('#0F172A', 0.015),
+                  }}
+                >
+                  <Tree
+                    aria-label="首页树组件预览"
+                    checkable
+                    blockNode
+                    defaultExpandAll
+                    treeData={PREVIEW_TREE_DATA}
+                    checkedKeys={previewTreeChecked}
+                    onCheck={(keys) =>
+                      setPreviewTreeChecked(Array.isArray(keys) ? keys : keys.checked)
+                    }
+                  />
+                </Box>
+                <Typography
+                  className="font-mono-tabular"
+                  sx={{ fontSize: '0.75rem', color: theme.palette.text.secondary }}
+                >
+                  已勾选 ({previewTreeChecked.length}): {previewTreeChecked.join(', ') || '无'}
+                </Typography>
               </Box>
             )}
           </Box>

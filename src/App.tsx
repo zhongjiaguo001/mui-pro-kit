@@ -45,6 +45,11 @@ const SelectDocsPage = React.lazy(() =>
     default: m.SelectDocsPage,
   })),
 );
+const TreeDocsPage = React.lazy(() =>
+  import('./docs-site/pages/TreeDocsPage').then((m) => ({
+    default: m.TreeDocsPage,
+  })),
+);
 const WorkbenchPage = React.lazy(() =>
   import('./docs-site/pages/WorkbenchPage').then((m) => ({
     default: m.WorkbenchPage,
@@ -131,6 +136,7 @@ function DocsAppRouter() {
         {route === 'nav-menu' && <NavMenuDocsPage onNavigate={navigate} />}
         {route === 'splitter' && <SplitterDocsPage onNavigate={navigate} />}
         {route === 'select' && <SelectDocsPage onNavigate={navigate} />}
+        {route === 'tree' && <TreeDocsPage onNavigate={navigate} />}
         {route === 'workbench' && <WorkbenchPage onNavigate={navigate} />}
         {route === 'labs' && <InteractiveLabsPage onNavigate={navigate} />}
         {route === 'architecture' && <ArchitecturePage onNavigate={navigate} />}
