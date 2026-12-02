@@ -38,7 +38,7 @@ export interface ConfigOptions {
   /** Prefix class name for styling hooks (default: 'mui-message') */
   prefixCls?: string;
   /** Return custom mount node for the Portal (default: () => document.body) */
-  getContainer?: () => HTMLElement;
+  getContainer?: () => HTMLElement | null;
   /** Maximum visible messages simultaneously; oldest evicted FIFO when exceeded */
   maxCount?: number;
   /** Enable right-to-left layout direction */

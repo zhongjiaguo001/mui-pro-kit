@@ -14,7 +14,21 @@ export interface ResolvedMessageConfig {
   maxCount?: number;
   rtl: boolean;
   pauseOnHover: boolean;
-  getContainer?: () => HTMLElement;
+  getContainer?: () => HTMLElement | null;
+}
+
+const MAX_TIMEOUT_MS = 2_147_483_647;
+
+function resolveDurationSeconds(
+  raw: number | undefined,
+  fallback: number,
+): number {
+  const safeFallback =
+    Number.isFinite(fallback) && fallback >= 0 ? fallback : DEFAULT_MESSAGE_CONFIG.duration;
+  if (raw === undefined) return safeFallback;
+  if (raw === Number.POSITIVE_INFINITY) return 0;
+  if (!Number.isFinite(raw)) return safeFallback;
+  return Math.max(0, raw);
 }
 
 export const DEFAULT_MESSAGE_CONFIG: ResolvedMessageConfig = {
@@ -217,17 +231,18 @@ export class MessageStore {
 
   private scheduleAutoClose(entry: InternalEntry, delayMs: number): void {
     this.clearAutoTimer(entry);
-    if (delayMs <= 0) {
+    if (!Number.isFinite(delayMs) || delayMs <= 0) {
       entry.timer = null;
       return;
     }
+    const clampedMs = Math.min(delayMs, MAX_TIMEOUT_MS);
     const timer: TimerEntry = {
       startedAt: this.now(),
-      remainingMs: delayMs,
+      remainingMs: clampedMs,
       paused: false,
       timerId: setTimeout(() => {
         this.close(entry.record.key);
-      }, delayMs),
+      }, clampedMs),
     };
     entry.timer = timer;
   }
@@ -283,8 +298,7 @@ export class MessageStore {
         ? String(args.key)
         : this.generateKey();
     const type: NoticeType = args.type ?? 'info';
-    const duration =
-      args.duration !== undefined ? args.duration : this.config.duration;
+    const duration = resolveDurationSeconds(args.duration, this.config.duration);
     const pauseOnHover =
       args.pauseOnHover !== undefined
         ? args.pauseOnHover
@@ -453,20 +467,22 @@ export class MessageStore {
     }
   }
 
-  public destroy(key?: string | number): void {
+  public destroy(key?: string | number | bigint): void {
     if (key !== undefined && key !== null) {
       this.close(String(key));
       return;
     }
 
-    const snapshot = [...this.entries];
+    const snapshot = this.entries;
+    this.entries = [];
     for (const entry of snapshot) {
       this.clearAutoTimer(entry);
       this.clearExitTimer(entry);
+    }
+    this.emit();
+    for (const entry of snapshot) {
       this.settleEntry(entry);
     }
-    this.entries = [];
-    this.emit();
   }
 
   public getRemainingMs(key: string): number | null {

@@ -30,7 +30,7 @@ export function createMessageApi(store: MessageStore): MessageInstance {
     warning: openType('warning'),
     loading: openType('loading'),
     open: (args: ArgsProps) => store.open(args),
-    destroy: (key?: React.Key) => store.destroy(key as string | number | undefined),
+    destroy: (key?: React.Key) => store.destroy(key),
   };
 }
 
@@ -49,9 +49,7 @@ export function useMessage(
   const stableGetContainer = useCallback(
     () =>
       getContainerRef.current?.() ??
-      (typeof document !== 'undefined'
-        ? document.body
-        : (null as unknown as HTMLElement)),
+      (typeof document !== 'undefined' ? document.body : null),
     [],
   );
 

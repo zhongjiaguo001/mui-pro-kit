@@ -1,6 +1,6 @@
 import React, { useCallback, useSyncExternalStore } from 'react';
-import { Box, Portal } from '@mui/material';
-import { useTheme } from '@mui/material/styles';
+import Portal from '@mui/material/Portal';
+import { styled } from '@mui/material/styles';
 import type { MessageStore } from './core/messageStore';
 import { MessageNotice } from './MessageNotice';
 
@@ -8,13 +8,27 @@ export interface MessageContainerProps {
   store: MessageStore;
 }
 
+const MessageStackRoot = styled('div', {
+  shouldForwardProp: (prop) => prop !== 'isScoped',
+})<{ isScoped: boolean }>(({ theme, isScoped }) => ({
+  position: isScoped ? 'absolute' : 'fixed',
+  left: 0,
+  right: 0,
+  zIndex: isScoped ? 30 : theme.zIndex.snackbar + 200,
+  pointerEvents: 'none',
+  display: 'flex',
+  flexDirection: 'column',
+  alignItems: 'center',
+  paddingLeft: theme.spacing(2),
+  paddingRight: theme.spacing(2),
+  boxSizing: 'border-box',
+}));
+
 /**
  * Portal-mounted floating stack container for MUI Message notices.
  * Renders nothing when the queue is empty to keep DOM overhead at zero.
  */
 export const MessageContainer: React.FC<MessageContainerProps> = ({ store }) => {
-  const theme = useTheme();
-
   const subscribe = useCallback(
     (onStoreChange: () => void) => store.subscribe(onStoreChange),
     [store],
@@ -42,7 +56,8 @@ export const MessageContainer: React.FC<MessageContainerProps> = ({ store }) => 
 
   return (
     <Portal container={customContainer}>
-      <Box
+      <MessageStackRoot
+        isScoped={isScoped}
         data-testid={`${config.prefixCls}-container`}
         data-message-scoped={isScoped ? 'true' : 'false'}
         className={[
@@ -51,19 +66,7 @@ export const MessageContainer: React.FC<MessageContainerProps> = ({ store }) => 
         ]
           .filter(Boolean)
           .join(' ')}
-        sx={{
-          position: isScoped ? 'absolute' : 'fixed',
-          top: topCss,
-          left: 0,
-          right: 0,
-          zIndex: isScoped ? 30 : theme.zIndex.snackbar + 200,
-          pointerEvents: 'none',
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          px: 2,
-          boxSizing: 'border-box',
-        }}
+        style={{ top: topCss }}
       >
         {records.map((record) => (
           <MessageNotice
@@ -76,7 +79,7 @@ export const MessageContainer: React.FC<MessageContainerProps> = ({ store }) => 
             onResume={handleResume}
           />
         ))}
-      </Box>
+      </MessageStackRoot>
     </Portal>
   );
 };

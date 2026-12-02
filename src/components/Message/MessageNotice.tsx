@@ -1,6 +1,8 @@
 import React, { memo } from 'react';
-import { CircularProgress, IconButton, Paper } from '@mui/material';
-import { alpha, keyframes, styled, useTheme } from '@mui/material/styles';
+import CircularProgress from '@mui/material/CircularProgress';
+import IconButton from '@mui/material/IconButton';
+import Paper from '@mui/material/Paper';
+import { alpha, keyframes, styled } from '@mui/material/styles';
 import InfoIcon from '@mui/icons-material/Info';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import WarningIcon from '@mui/icons-material/Warning';
@@ -16,6 +18,20 @@ export interface MessageNoticeProps {
   onPause: (key: string) => void;
   onResume: (key: string) => void;
 }
+
+const SEMANTIC_ICON_SX = { fontSize: 18, display: 'block' } as const;
+const LOADING_ICON_SX = { color: 'inherit', display: 'block' } as const;
+const CLOSE_ICON_SX = { fontSize: 15 } as const;
+
+const SEMANTIC_ICONS: Record<NoticeType, React.ReactNode> = {
+  success: <CheckCircleIcon sx={SEMANTIC_ICON_SX} />,
+  error: <CancelIcon sx={SEMANTIC_ICON_SX} />,
+  warning: <WarningIcon sx={SEMANTIC_ICON_SX} />,
+  loading: <CircularProgress size={15} thickness={5} sx={LOADING_ICON_SX} />,
+  info: <InfoIcon sx={SEMANTIC_ICON_SX} />,
+};
+
+const CLOSE_ICON_NODE = <CloseIcon sx={CLOSE_ICON_SX} />;
 
 const msgEnterKeyframes = keyframes`
   0% {
@@ -34,8 +50,8 @@ const NoticeWrapper = styled('div', {
   display: 'flex',
   justifyContent: 'center',
   width: '100%',
-  overflow: 'visible',
-  maxHeight: closing ? 0 : 140,
+  overflow: closing ? 'hidden' : 'visible',
+  maxHeight: closing ? 0 : 480,
   marginBottom: closing ? 0 : theme.spacing(1.25),
   opacity: closing ? 0 : 1,
   transform: closing ? 'translateY(-8px) scale(0.97)' : 'translateY(0) scale(1)',
@@ -51,6 +67,9 @@ const NoticeCard = styled(Paper, {
   shouldForwardProp: (prop) => prop !== 'clickable',
 })<{ clickable: boolean }>(({ theme, clickable }) => {
   const isDark = theme.palette.mode === 'dark';
+  const baseRadius = theme.shape.borderRadius;
+  const borderRadius =
+    typeof baseRadius === 'number' ? `${baseRadius + 2}px` : baseRadius;
   return {
     pointerEvents: 'auto',
     display: 'inline-flex',
@@ -63,10 +82,8 @@ const NoticeCard = styled(Paper, {
     border: `1px solid ${
       isDark ? alpha(theme.palette.common.white, 0.14) : theme.palette.divider
     }`,
-    borderRadius: `${Number(theme.shape.borderRadius) + 2}px`,
-    boxShadow: isDark
-      ? '0 8px 24px rgba(0, 0, 0, 0.48), 0 2px 6px rgba(0, 0, 0, 0.32)'
-      : theme.shadows[4],
+    borderRadius,
+    boxShadow: theme.shadows[isDark ? 8 : 4],
     cursor: clickable ? 'pointer' : 'default',
     fontSize: '0.84rem',
     lineHeight: 1.45,
@@ -75,59 +92,47 @@ const NoticeCard = styled(Paper, {
   };
 });
 
-const NoticeIconSlot = styled('span')({
+const NoticeIconSlot = styled('span', {
+  shouldForwardProp: (prop) => prop !== 'noticeType',
+})<{ noticeType: NoticeType }>(({ theme, noticeType }) => ({
   display: 'inline-flex',
   alignItems: 'center',
   justifyContent: 'center',
   flexShrink: 0,
-});
+  color:
+    noticeType === 'success'
+      ? theme.palette.success.main
+      : noticeType === 'error'
+        ? theme.palette.error.main
+        : noticeType === 'warning'
+          ? theme.palette.warning.main
+          : noticeType === 'loading'
+            ? theme.palette.primary.main
+            : theme.palette.info.main,
+}));
 
 const NoticeContentSlot = styled('span')({
   color: 'inherit',
   wordBreak: 'break-word',
 });
 
-function renderSemanticIcon(type: NoticeType, color: string): React.ReactNode {
-  switch (type) {
-    case 'success':
-      return <CheckCircleIcon sx={{ fontSize: 18, color, display: 'block' }} />;
-    case 'error':
-      return <CancelIcon sx={{ fontSize: 18, color, display: 'block' }} />;
-    case 'warning':
-      return <WarningIcon sx={{ fontSize: 18, color, display: 'block' }} />;
-    case 'loading':
-      return (
-        <CircularProgress
-          size={15}
-          thickness={5}
-          sx={{ color, display: 'block' }}
-        />
-      );
-    default:
-      return <InfoIcon sx={{ fontSize: 18, color, display: 'block' }} />;
-  }
-}
+const NoticeCloseButton = styled(IconButton, {
+  shouldForwardProp: (prop) => prop !== 'rtl',
+})<{ rtl: boolean }>(({ theme, rtl }) => ({
+  padding: theme.spacing(0.25),
+  marginLeft: rtl ? 0 : theme.spacing(0.25),
+  marginRight: rtl ? theme.spacing(0.25) : 0,
+  color: theme.palette.text.secondary,
+  '&:hover': {
+    color: theme.palette.text.primary,
+    backgroundColor: theme.palette.action.hover,
+  },
+}));
 
 export const MessageNotice: React.FC<MessageNoticeProps> = memo(
   ({ record, prefixCls, rtl, onClose, onPause, onResume }) => {
-    const theme = useTheme();
-
-    const semanticColor =
-      record.type === 'success'
-        ? theme.palette.success.main
-        : record.type === 'error'
-          ? theme.palette.error.main
-          : record.type === 'warning'
-            ? theme.palette.warning.main
-            : record.type === 'loading'
-              ? theme.palette.primary.main
-              : theme.palette.info.main;
-
     const iconNode =
-      record.icon !== undefined
-        ? record.icon
-        : renderSemanticIcon(record.type, semanticColor);
-
+      record.icon !== undefined ? record.icon : SEMANTIC_ICONS[record.type];
     const isAlertRole = record.type === 'error' || record.type === 'warning';
 
     return (
@@ -156,39 +161,39 @@ export const MessageNotice: React.FC<MessageNoticeProps> = memo(
           onClick={record.onClick}
           onMouseEnter={() => onPause(record.key)}
           onMouseLeave={() => onResume(record.key)}
+          onFocus={() => onPause(record.key)}
+          onBlur={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+              onResume(record.key);
+            }
+          }}
         >
-          {iconNode !== null && (
-            <NoticeIconSlot className={`${prefixCls}-icon`}>
+          {iconNode !== null ? (
+            <NoticeIconSlot
+              noticeType={record.type}
+              className={`${prefixCls}-icon`}
+            >
               {iconNode}
             </NoticeIconSlot>
-          )}
+          ) : null}
 
           <NoticeContentSlot className={`${prefixCls}-content`}>
             {record.content}
           </NoticeContentSlot>
 
-          {record.closable && (
-            <IconButton
+          {record.closable ? (
+            <NoticeCloseButton
               size="small"
+              rtl={rtl}
               aria-label="关闭提示"
               onClick={(e) => {
                 e.stopPropagation();
                 onClose(record.key);
               }}
-              sx={{
-                p: 0.25,
-                ml: rtl ? 0 : 0.25,
-                mr: rtl ? 0.25 : 0,
-                color: theme.palette.text.secondary,
-                '&:hover': {
-                  color: theme.palette.text.primary,
-                  bgcolor: theme.palette.action.hover,
-                },
-              }}
             >
-              <CloseIcon sx={{ fontSize: 15 }} />
-            </IconButton>
-          )}
+              {CLOSE_ICON_NODE}
+            </NoticeCloseButton>
+          ) : null}
         </NoticeCard>
       </NoticeWrapper>
     );
