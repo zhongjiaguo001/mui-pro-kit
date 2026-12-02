@@ -1,13 +1,20 @@
-import React, { useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
-import Box from '@mui/material/Box';
+import React, {
+  memo,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import CircularProgress from '@mui/material/CircularProgress';
 import ClickAwayListener from '@mui/material/ClickAwayListener';
 import Grow from '@mui/material/Grow';
 import Paper from '@mui/material/Paper';
 import Popper from '@mui/material/Popper';
 import Typography from '@mui/material/Typography';
-import { alpha, useTheme } from '@mui/material/styles';
-import CheckRoundedIcon from '@mui/icons-material/CheckRounded';
+import { alpha, styled, type Theme } from '@mui/material/styles';
+import CheckIcon from '@mui/icons-material/Check';
 import InboxOutlinedIcon from '@mui/icons-material/InboxOutlined';
 import {
   computeVirtualRange,
@@ -29,6 +36,152 @@ const POPPER_MODIFIERS = [
     options: { padding: 8, boundary: 'viewport' },
   },
 ];
+
+const POPPER_SX = (theme: Theme) => ({
+  zIndex: theme.zIndex.modal + 60,
+});
+
+const preventMouseDownDefault = (event: React.MouseEvent) => {
+  // Keep focus on trigger/search input when clicking an option
+  event.preventDefault();
+};
+
+const CHECK_ICON_NODE = <CheckIcon sx={{ fontSize: 18 }} />;
+const EMPTY_INBOX_ICON_NODE = (
+  <InboxOutlinedIcon sx={{ fontSize: 24, opacity: 0.45 }} />
+);
+const LOADING_SPINNER_NODE = <CircularProgress size={18} thickness={4} />;
+
+const DropdownPaper = styled(Paper)(({ theme }) => ({
+  backgroundColor: theme.palette.background.paper,
+  backgroundImage: 'none',
+  color: theme.palette.text.primary,
+  borderRadius: theme.shape.borderRadius,
+  boxShadow: theme.shadows[8],
+  border:
+    theme.palette.mode === 'dark'
+      ? `1px solid ${theme.palette.divider}`
+      : 'none',
+  overflow: 'hidden',
+}));
+
+const DropdownList = styled('div')(({ theme }) => ({
+  overflowY: 'auto',
+  overflowX: 'hidden',
+  paddingTop: theme.spacing(1),
+  paddingBottom: theme.spacing(1),
+  overscrollBehavior: 'contain',
+}));
+
+const DropdownEmptyState = styled('div')(({ theme }) => ({
+  display: 'flex',
+  flexDirection: 'column',
+  alignItems: 'center',
+  justifyContent: 'center',
+  gap: theme.spacing(0.75),
+  padding: theme.spacing(3, 2),
+  color: theme.palette.text.secondary,
+}));
+
+const DropdownLoadingState = styled('div')(({ theme }) => ({
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  gap: theme.spacing(1.25),
+  padding: theme.spacing(3, 2),
+  color: theme.palette.text.secondary,
+}));
+
+const DropdownGroupHeader = styled('div')(({ theme }) => ({
+  paddingLeft: theme.spacing(2),
+  paddingRight: theme.spacing(2),
+  display: 'flex',
+  alignItems: 'center',
+  fontFamily: theme.typography.fontFamily,
+  fontSize: '0.75rem',
+  fontWeight: theme.typography.fontWeightMedium,
+  lineHeight: '32px',
+  color: theme.palette.text.secondary,
+  userSelect: 'none',
+  boxSizing: 'border-box',
+}));
+
+/**
+ * Authentic Material UI MenuItem-styled option row.
+ * Uses data attributes for active/selected/disabled/grouped states so scrolling
+ * or keyboard navigation across 10,000 rows injects zero Emotion CSS rules.
+ */
+const DropdownOptionRow = styled('div')(({ theme }) => {
+  const selectedBg = alpha(
+    theme.palette.primary.main,
+    theme.palette.action.selectedOpacity,
+  );
+  const selectedHoverBg = alpha(
+    theme.palette.primary.main,
+    theme.palette.action.selectedOpacity + theme.palette.action.hoverOpacity,
+  );
+
+  return {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: theme.spacing(1.5),
+    paddingLeft: theme.spacing(2),
+    paddingRight: theme.spacing(2),
+    fontFamily: theme.typography.fontFamily,
+    fontSize: '0.875rem',
+    lineHeight: 1.5,
+    letterSpacing: '0.00938em',
+    color: theme.palette.text.primary,
+    backgroundColor: 'transparent',
+    cursor: 'pointer',
+    userSelect: 'none',
+    boxSizing: 'border-box',
+    transition: theme.transitions.create('background-color', {
+      duration: theme.transitions.duration.shortest,
+    }),
+    '&[data-grouped="true"]': {
+      paddingLeft: theme.spacing(3),
+    },
+    '&[data-active="true"]': {
+      backgroundColor: theme.palette.action.hover,
+    },
+    '&[data-selected="true"]': {
+      backgroundColor: selectedBg,
+      color: theme.palette.primary.main,
+      fontWeight: theme.typography.fontWeightMedium,
+    },
+    '&[data-selected="true"][data-active="true"]': {
+      backgroundColor: selectedHoverBg,
+    },
+    '&:hover:not([aria-disabled="true"])': {
+      backgroundColor: theme.palette.action.hover,
+    },
+    '&[data-selected="true"]:hover:not([aria-disabled="true"])': {
+      backgroundColor: selectedHoverBg,
+    },
+    '&[aria-disabled="true"]': {
+      color: theme.palette.text.disabled,
+      cursor: 'default',
+      opacity: theme.palette.action.disabledOpacity,
+    },
+  };
+});
+
+const DropdownOptionLabel = styled('span')({
+  flex: 1,
+  minWidth: 0,
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+  whiteSpace: 'nowrap',
+});
+
+const DropdownCheckSlot = styled('span')(({ theme }) => ({
+  display: 'inline-flex',
+  alignItems: 'center',
+  flexShrink: 0,
+  color: theme.palette.primary.main,
+}));
 
 export interface SelectDropdownHandle {
   scrollToRow: (rowIndex: number) => void;
@@ -63,10 +216,11 @@ export interface SelectDropdownProps {
   onSelectRow: (row: SelectFlattenOption) => void;
   onActiveRowChange: (rowIndex: number) => void;
   onClose: () => void;
+  onPopupBlurCapture?: (event: React.FocusEvent<HTMLDivElement>) => void;
   onPopupScroll?: (event: React.UIEvent<HTMLDivElement>) => void;
 }
 
-export const SelectDropdown = React.forwardRef<
+const SelectDropdownInner = React.forwardRef<
   SelectDropdownHandle,
   SelectDropdownProps
 >(function SelectDropdown(props, ref) {
@@ -95,11 +249,10 @@ export const SelectDropdown = React.forwardRef<
     onSelectRow,
     onActiveRowChange,
     onClose,
+    onPopupBlurCapture,
     onPopupScroll,
   } = props;
 
-  const theme = useTheme();
-  const isDark = theme.palette.mode === 'dark';
   const listRef = useRef<HTMLDivElement | null>(null);
   const [scrollTop, setScrollTop] = useState(0);
   const [triggerWidth, setTriggerWidth] = useState<number>(0);
@@ -143,23 +296,26 @@ export const SelectDropdown = React.forwardRef<
     }
   }, [open, flattened.length, listHeight, listItemHeight]);
 
-  const scrollToRow = (rowIndex: number) => {
-    const container = listRef.current;
-    if (!container || rowIndex < 0 || rowIndex >= flattened.length) return;
-    const itemTop = rowIndex * listItemHeight;
-    const itemBottom = itemTop + listItemHeight;
-    const viewTop = container.scrollTop;
-    const viewBottom = viewTop + container.clientHeight;
+  const scrollToRow = useCallback(
+    (rowIndex: number) => {
+      const container = listRef.current;
+      if (!container || rowIndex < 0 || rowIndex >= flattened.length) return;
+      const itemTop = rowIndex * listItemHeight;
+      const itemBottom = itemTop + listItemHeight;
+      const viewTop = container.scrollTop;
+      const viewBottom = viewTop + container.clientHeight;
 
-    if (itemTop < viewTop) {
-      container.scrollTop = itemTop;
-      setScrollTop(itemTop);
-    } else if (itemBottom > viewBottom) {
-      const nextTop = Math.max(0, itemBottom - container.clientHeight);
-      container.scrollTop = nextTop;
-      setScrollTop(nextTop);
-    }
-  };
+      if (itemTop < viewTop) {
+        container.scrollTop = itemTop;
+        setScrollTop(itemTop);
+      } else if (itemBottom > viewBottom) {
+        const nextTop = Math.max(0, itemBottom - container.clientHeight);
+        container.scrollTop = nextTop;
+        setScrollTop(nextTop);
+      }
+    },
+    [flattened.length, listItemHeight],
+  );
 
   useImperativeHandle(
     ref,
@@ -174,7 +330,7 @@ export const SelectDropdown = React.forwardRef<
         }
       },
     }),
-    [flattened, listItemHeight],
+    [flattened, scrollToRow],
   );
 
   // Auto-scroll active keyboard option into viewport
@@ -198,7 +354,7 @@ export const SelectDropdown = React.forwardRef<
         container.scrollTop = Math.max(0, bottom - container.clientHeight);
       }
     }
-  }, [open, activeRowIndex, useVirtual]);
+  }, [open, activeRowIndex, useVirtual, scrollToRow]);
 
   const virtualRange = useMemo(() => {
     if (!useVirtual) return null;
@@ -225,7 +381,7 @@ export const SelectDropdown = React.forwardRef<
     return slice;
   }, [useVirtual, virtualRange, flattened]);
 
-  const popupWidthSx = useMemo(() => {
+  const popupWidthStyle = useMemo<React.CSSProperties>(() => {
     if (typeof popupMatchSelectWidth === 'number') {
       return { width: `${popupMatchSelectWidth}px` };
     }
@@ -241,108 +397,89 @@ export const SelectDropdown = React.forwardRef<
     };
   }, [popupMatchSelectWidth, triggerWidth]);
 
-  const handleScroll = (event: React.UIEvent<HTMLDivElement>) => {
-    if (useVirtual) {
-      setScrollTop(event.currentTarget.scrollTop);
-    }
-    onPopupScroll?.(event);
-  };
+  const handleScroll = useCallback(
+    (event: React.UIEvent<HTMLDivElement>) => {
+      if (useVirtual) {
+        setScrollTop(event.currentTarget.scrollTop);
+      }
+      onPopupScroll?.(event);
+    },
+    [onPopupScroll, useVirtual],
+  );
+
+  const handleClickAway = useCallback(
+    (event: MouseEvent | TouchEvent) => {
+      if (
+        anchorRef.current &&
+        event.target instanceof Node &&
+        anchorRef.current.contains(event.target)
+      ) {
+        return;
+      }
+      onClose();
+    },
+    [anchorRef, onClose],
+  );
 
   const renderMenuBody = () => {
     if (loading && flattened.length === 0) {
       return (
-        <Box
-          sx={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 1,
-            py: 3,
-            px: 2,
-            color: theme.palette.text.secondary,
-          }}
-        >
-          <CircularProgress size={16} thickness={4.5} />
-          <Typography variant="body2" sx={{ fontSize: 13 }}>
-            加载中...
-          </Typography>
-        </Box>
+        <DropdownLoadingState>
+          {LOADING_SPINNER_NODE}
+          <Typography variant="body2">加载中...</Typography>
+        </DropdownLoadingState>
       );
     }
 
     if (flattened.length === 0) {
       return (
-        <Box
-          data-select-empty="true"
-          sx={{
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 0.75,
-            py: 3,
-            px: 2,
-            color: theme.palette.text.secondary,
-          }}
-        >
+        <DropdownEmptyState data-select-empty="true">
           {notFoundContent !== undefined ? (
             notFoundContent
           ) : (
             <>
-              <InboxOutlinedIcon
-                sx={{ fontSize: 22, opacity: 0.45 }}
-              />
-              <Typography variant="body2" sx={{ fontSize: 12.5 }}>
+              {EMPTY_INBOX_ICON_NODE}
+              <Typography variant="body2" color="text.secondary">
                 暂无匹配选项
               </Typography>
             </>
           )}
-        </Box>
+        </DropdownEmptyState>
       );
     }
 
+    const rowHeightStyle: React.CSSProperties = useVirtual
+      ? { minHeight: listItemHeight, height: listItemHeight }
+      : { minHeight: listItemHeight, paddingTop: 6, paddingBottom: 6 };
+
+    const groupHeightStyle: React.CSSProperties | undefined = useVirtual
+      ? { height: listItemHeight }
+      : undefined;
+
     return (
-      <Box
+      <DropdownList
         ref={listRef}
         id={listboxId}
         role="listbox"
         aria-multiselectable={isMultiple || undefined}
         onScroll={handleScroll}
-        sx={{
-          maxHeight: `${listHeight}px`,
-          overflowY: 'auto',
-          overflowX: 'hidden',
-          py: 0.5,
-          px: 0.5,
-          overscrollBehavior: 'contain',
-        }}
+        style={{ maxHeight: listHeight }}
       >
         {useVirtual && virtualRange && virtualRange.topPadding > 0 ? (
-          <Box sx={{ height: `${virtualRange.topPadding}px`, flexShrink: 0 }} />
+          <div style={{ height: virtualRange.topPadding, flexShrink: 0 }} />
         ) : null}
 
         {visibleSlice.map(({ row, rowIndex }) => {
           if (row.type === 'group') {
             return (
-              <Box
+              <DropdownGroupHeader
                 key={row.key}
                 role="presentation"
                 data-select-group="true"
-                sx={{
-                  px: 1.25,
-                  height: useVirtual ? `${listItemHeight}px` : undefined,
-                  py: useVirtual ? 0 : 0.6,
-                  display: 'flex',
-                  alignItems: 'center',
-                  fontSize: 11.5,
-                  fontWeight: 600,
-                  letterSpacing: '0.02em',
-                  color: theme.palette.text.secondary,
-                  userSelect: 'none',
-                }}
+                style={groupHeightStyle}
               >
                 {row.label}
-              </Box>
+              </DropdownGroupHeader>
             );
           }
 
@@ -362,8 +499,12 @@ export const SelectDropdown = React.forwardRef<
             ? optionRender(row, { index: row.optionIndex })
             : row.label;
 
+          const rowStyle = row.data.style
+            ? { ...rowHeightStyle, ...row.data.style }
+            : rowHeightStyle;
+
           return (
-            <Box
+            <DropdownOptionRow
               key={row.key}
               id={`${listboxId}-opt-${rowIndex}`}
               role="option"
@@ -373,13 +514,18 @@ export const SelectDropdown = React.forwardRef<
               data-option-value={row.value !== undefined ? String(row.value) : ''}
               data-selected={isSelected ? 'true' : 'false'}
               data-active={isActive ? 'true' : 'false'}
+              data-grouped={row.groupLabel !== undefined ? 'true' : undefined}
               title={row.title}
-              className={row.data.className}
-              style={row.data.style}
-              onMouseDown={(event) => {
-                // Keep focus on trigger/search input when clicking an option
-                event.preventDefault();
-              }}
+              className={[
+                'MuiMenuItem-root',
+                isSelected ? 'Mui-selected' : '',
+                isDisabled ? 'Mui-disabled' : '',
+                row.data.className,
+              ]
+                .filter(Boolean)
+                .join(' ')}
+              style={rowStyle}
+              onMouseDown={preventMouseDownDefault}
               onMouseEnter={() => {
                 if (!isDisabled) {
                   onActiveRowChange(rowIndex);
@@ -390,91 +536,28 @@ export const SelectDropdown = React.forwardRef<
                   onSelectRow(row);
                 }
               }}
-              sx={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 1,
-                minHeight: `${listItemHeight}px`,
-                height: useVirtual ? `${listItemHeight}px` : undefined,
-                px: 1.25,
-                py: useVirtual ? 0 : 0.65,
-                pl: row.groupLabel !== undefined ? 2 : 1.25,
-                borderRadius: `${Math.max(4, Number(theme.shape.borderRadius) - 2)}px`,
-                fontSize: 13.5,
-                lineHeight: 1.45,
-                cursor: isDisabled ? 'not-allowed' : 'pointer',
-                userSelect: 'none',
-                color: isDisabled
-                  ? theme.palette.text.disabled
-                  : isSelected
-                    ? theme.palette.primary.main
-                    : theme.palette.text.primary,
-                fontWeight: isSelected ? 600 : 400,
-                bgcolor: isSelected
-                  ? alpha(theme.palette.primary.main, isDark ? 0.2 : 0.1)
-                  : isActive
-                    ? theme.palette.action.hover
-                    : 'transparent',
-                transition: theme.transitions.create('background-color', {
-                  duration: 90,
-                }),
-                '&:hover': !isDisabled
-                  ? {
-                      bgcolor: isSelected
-                        ? alpha(theme.palette.primary.main, isDark ? 0.26 : 0.14)
-                        : theme.palette.action.hover,
-                    }
-                  : undefined,
-              }}
             >
-              <Box
-                component="span"
-                sx={{
-                  flex: 1,
-                  minWidth: 0,
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                  whiteSpace: 'nowrap',
-                }}
-              >
-                {renderedContent}
-              </Box>
+              <DropdownOptionLabel>{renderedContent}</DropdownOptionLabel>
               {isMultiple && isSelected ? (
-                <Box
-                  component="span"
-                  sx={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    flexShrink: 0,
-                    color: theme.palette.primary.main,
-                  }}
-                >
-                  {menuItemSelectedIcon !== undefined ? (
-                    menuItemSelectedIcon
-                  ) : (
-                    <CheckRoundedIcon sx={{ fontSize: 16 }} />
-                  )}
-                </Box>
+                <DropdownCheckSlot>
+                  {menuItemSelectedIcon !== undefined
+                    ? menuItemSelectedIcon
+                    : CHECK_ICON_NODE}
+                </DropdownCheckSlot>
               ) : null}
-            </Box>
+            </DropdownOptionRow>
           );
         })}
 
         {useVirtual && virtualRange && virtualRange.bottomPadding > 0 ? (
-          <Box sx={{ height: `${virtualRange.bottomPadding}px`, flexShrink: 0 }} />
+          <div style={{ height: virtualRange.bottomPadding, flexShrink: 0 }} />
         ) : null}
-      </Box>
+      </DropdownList>
     );
   };
 
   const menuElement = renderMenuBody();
   const finalContent = popupRender ? popupRender(menuElement) : menuElement;
-
-  const popupRadius =
-    typeof theme.shape.borderRadius === 'number'
-      ? `${Math.max(6, theme.shape.borderRadius + 2)}px`
-      : theme.shape.borderRadius;
 
   return (
     <Popper
@@ -483,44 +566,26 @@ export const SelectDropdown = React.forwardRef<
       placement={popperPlacement}
       transition
       modifiers={POPPER_MODIFIERS}
-      sx={{ zIndex: theme.zIndex.modal + 60 }}
+      sx={POPPER_SX}
     >
       {({ TransitionProps }) => (
         <Grow
           {...TransitionProps}
-          timeout={{ enter: 150, exit: 100 }}
+          timeout={{ enter: 160, exit: 110 }}
           style={{ transformOrigin }}
         >
           <div>
-            <ClickAwayListener
-              onClickAway={(event) => {
-                if (
-                  anchorRef.current &&
-                  event.target instanceof Node &&
-                  anchorRef.current.contains(event.target)
-                ) {
-                  return;
-                }
-                onClose();
-              }}
-            >
-              <Paper
+            <ClickAwayListener onClickAway={handleClickAway}>
+              <DropdownPaper
                 ref={popupPaperRef}
-                elevation={0}
+                elevation={8}
                 className={popupClassName}
                 data-select-popup="true"
-                sx={{
-                  ...popupWidthSx,
-                  bgcolor: theme.palette.background.paper,
-                  color: theme.palette.text.primary,
-                  border: `1px solid ${theme.palette.divider}`,
-                  borderRadius: popupRadius,
-                  boxShadow: theme.shadows[8],
-                  overflow: 'hidden',
-                }}
+                style={popupWidthStyle}
+                onBlurCapture={onPopupBlurCapture}
               >
                 {finalContent}
-              </Paper>
+              </DropdownPaper>
             </ClickAwayListener>
           </div>
         </Grow>
@@ -529,4 +594,6 @@ export const SelectDropdown = React.forwardRef<
   );
 });
 
-SelectDropdown.displayName = 'SelectDropdown';
+SelectDropdownInner.displayName = 'SelectDropdown';
+
+export const SelectDropdown = memo(SelectDropdownInner);

@@ -200,10 +200,12 @@ export function buildFlattenedOptions<OptionType extends SelectOptionData>(param
   };
 
   for (const item of options) {
+    if (!item || typeof item !== 'object') continue;
     const nested = item[fn.options];
     if (Array.isArray(nested)) {
       const gLabel = item[fn.groupLabel] as React.ReactNode;
       for (const child of nested as OptionType[]) {
+        if (!child || typeof child !== 'object') continue;
         indexRawOption(child, gLabel);
       }
     } else {
@@ -217,10 +219,13 @@ export function buildFlattenedOptions<OptionType extends SelectOptionData>(param
 
   // Separate top-level flat options if filterSort is supplied without groups,
   // or preserve group order while sorting within each group.
-  const hasAnyGroup = options.some((item) => Array.isArray(item[fn.options]));
+  const hasAnyGroup = options.some(
+    (item) => Boolean(item) && typeof item === 'object' && Array.isArray(item[fn.options]),
+  );
 
   if (!hasAnyGroup) {
     const matched = options.filter((item) => {
+      if (!item || typeof item !== 'object') return false;
       const val = item[fn.value];
       return val !== undefined && val !== null && matchesFilter(item);
     });
@@ -243,10 +248,12 @@ export function buildFlattenedOptions<OptionType extends SelectOptionData>(param
   } else {
     let groupIdx = 0;
     for (const item of options) {
+      if (!item || typeof item !== 'object') continue;
       const nested = item[fn.options];
       if (Array.isArray(nested)) {
         const gLabel = (item[fn.groupLabel] ?? '') as React.ReactNode;
         const matchedChildren = (nested as OptionType[]).filter((child) => {
+          if (!child || typeof child !== 'object') return false;
           const val = child[fn.value];
           return val !== undefined && val !== null && matchesFilter(child);
         });
@@ -311,7 +318,8 @@ export function buildFlattenedOptions<OptionType extends SelectOptionData>(param
       }
     }
 
-    if (query && !existingDisplayValues.has(query)) {
+    const existingInMap = query ? optionMap.get(query) : undefined;
+    if (query && !existingDisplayValues.has(query) && !existingInMap?.disabled) {
       const synthData: SelectOptionData = {
         [fn.value]: query,
         [fn.label]: query,

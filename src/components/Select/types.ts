@@ -163,7 +163,7 @@ export interface SelectProps<
   disabled?: boolean;
   /** Display loading spinner in suffix slot and loading placeholder when empty. */
   loading?: boolean;
-  /** Component height scale matching `DatePicker` (`30px` / `36px` / `42px`). Defaults to `'middle'`. */
+  /** Component height scale aligned to Material UI inputs (`32px` / `40px` / `48px`). Defaults to `'middle'`. */
   size?: SelectSize;
   /** Visual surface variant. Defaults to `'outlined'`. */
   variant?: SelectVariant;
@@ -189,7 +189,7 @@ export interface SelectProps<
   popupMatchSelectWidth?: boolean | number;
   /** Maximum pixel height of the scrollable option list. Defaults to `256`. */
   listHeight?: number;
-  /** Pixel height per option row used for scroll and virtualization. Defaults to `34`. */
+  /** Pixel height per option row used for scroll and virtualization. Defaults to `36`. */
   listItemHeight?: number;
   /** Enable virtual scrolling for large option lists. Defaults to `true`. */
   virtual?: boolean;
