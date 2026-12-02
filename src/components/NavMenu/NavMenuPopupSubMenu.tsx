@@ -1,21 +1,31 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Box,
-  ClickAwayListener,
-  Divider,
-  Grow,
-  List,
-  ListItemButton,
-  ListItemIcon,
-  ListItemText,
-  Paper,
-  Popper,
-  Typography,
-} from '@mui/material';
+import React, {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import Box from '@mui/material/Box';
+import ClickAwayListener from '@mui/material/ClickAwayListener';
+import Divider from '@mui/material/Divider';
+import Grow from '@mui/material/Grow';
+import List from '@mui/material/List';
+import ListItemButton from '@mui/material/ListItemButton';
+import ListItemIcon from '@mui/material/ListItemIcon';
+import ListItemText from '@mui/material/ListItemText';
+import Paper from '@mui/material/Paper';
+import Popper from '@mui/material/Popper';
+import Typography from '@mui/material/Typography';
 import KeyboardArrowDownIcon from '@mui/icons-material/KeyboardArrowDown';
 import KeyboardArrowRightIcon from '@mui/icons-material/KeyboardArrowRight';
 import { NAV_MENU_PALETTES } from './themeTokens';
-import { isDividerItem, isGroupItem, isSubMenuItem } from './core/menuCore';
+import {
+  getNextFocusableKey,
+  isDividerItem,
+  isGroupItem,
+  isSubMenuItem,
+} from './core/menuCore';
 import type {
   NavMenuExpandIconProps,
   NavMenuItem,
@@ -63,6 +73,22 @@ interface NavMenuPopupSubMenuProps {
 
 const EMPTY_ANCESTOR_KEYS: readonly string[] = [];
 
+const useIsomorphicLayoutEffect =
+  typeof window !== 'undefined' ? useLayoutEffect : useEffect;
+
+const ARROW_RIGHT_ICON = (
+  <KeyboardArrowRightIcon
+    sx={{
+      fontSize: 16,
+      opacity: 0.72,
+    }}
+  />
+);
+
+const POPPER_SX = (theme: { zIndex: { modal: number } }) => ({
+  zIndex: theme.zIndex.modal + 50,
+});
+
 function encodePopupToken(key: string): string {
   return encodeURIComponent(key);
 }
@@ -90,14 +116,7 @@ function renderExpandChevron(
       />
     );
   }
-  return (
-    <KeyboardArrowRightIcon
-      sx={{
-        fontSize: 16,
-        opacity: 0.72,
-      }}
-    />
-  );
+  return ARROW_RIGHT_ICON;
 }
 
 /**
@@ -130,10 +149,10 @@ export const NavMenuPopupSubMenu: React.FC<NavMenuPopupSubMenuProps> = React.mem
   const open = isControlledPopup ? shared.openSet.has(item.key) : internalOpen;
   const openRef = useRef(open);
   const sharedRef = useRef(shared);
-  useEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     openRef.current = open;
     sharedRef.current = shared;
-  });
+  }, [open, shared]);
 
   const anchorRef = useRef<HTMLDivElement | null>(null);
   const [anchorEl, setAnchorEl] = useState<HTMLDivElement | null>(null);
@@ -200,17 +219,26 @@ export const NavMenuPopupSubMenu: React.FC<NavMenuPopupSubMenuProps> = React.mem
     [clearTimers, setOpenWithNotify],
   );
 
+  const focusTrigger = useCallback(() => {
+    const triggerEl = anchorRef.current?.querySelector<HTMLElement>(
+      '[role="menuitem"]',
+    );
+    triggerEl?.focus();
+  }, []);
+
   // Dismiss any open hover/click popup on Escape even when focus is outside the trigger
   useEffect(() => {
     if (!open) return;
     const handleGlobalKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        e.stopPropagation();
         closeImmediately();
+        focusTrigger();
       }
     };
     document.addEventListener('keydown', handleGlobalKeyDown);
     return () => document.removeEventListener('keydown', handleGlobalKeyDown);
-  }, [closeImmediately, open]);
+  }, [closeImmediately, focusTrigger, open]);
 
   const chainKeys = useMemo(
     () => [...ancestorKeys, item.key],
@@ -261,6 +289,8 @@ export const NavMenuPopupSubMenu: React.FC<NavMenuPopupSubMenuProps> = React.mem
         return (
           <Divider
             key={child.key ?? `div-${depth}-${idx}`}
+            className={child.className}
+            style={child.style}
             sx={{
               my: 0.75,
               borderColor: palette.dividerColor,
@@ -272,8 +302,13 @@ export const NavMenuPopupSubMenu: React.FC<NavMenuPopupSubMenuProps> = React.mem
 
       if (isGroupItem(child)) {
         return (
-          <Box key={child.key ?? `grp-${depth}-${idx}`} sx={{ py: 0.25 }}>
-            {child.label != null && child.label !== false && (
+          <Box
+            key={child.key ?? `grp-${depth}-${idx}`}
+            className={child.className}
+            style={child.style}
+            sx={{ py: 0.25 }}
+          >
+            {child.label != null && child.label !== false ? (
               <Typography
                 component="div"
                 sx={{
@@ -287,8 +322,8 @@ export const NavMenuPopupSubMenu: React.FC<NavMenuPopupSubMenuProps> = React.mem
               >
                 {child.label}
               </Typography>
-            )}
-            {child.children && renderPopupItems(child.children, depth + 1)}
+            ) : null}
+            {child.children ? renderPopupItems(child.children, depth + 1) : null}
           </Box>
         );
       }
@@ -316,6 +351,8 @@ export const NavMenuPopupSubMenu: React.FC<NavMenuPopupSubMenuProps> = React.mem
           key={child.key}
           role="menuitem"
           data-menu-key={child.key}
+          className={child.className}
+          style={child.style}
           disabled={isDisabled}
           selected={isSelected}
           aria-current={isSelected ? 'page' : undefined}
@@ -327,6 +364,15 @@ export const NavMenuPopupSubMenu: React.FC<NavMenuPopupSubMenuProps> = React.mem
             if (isDisabled) return;
             shared.onLeafActivate(child, e);
             handleCloseChain();
+          }}
+          onKeyDown={(e) => {
+            if (isDisabled) return;
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              e.stopPropagation();
+              shared.onLeafActivate(child, e);
+              handleCloseChain();
+            }
           }}
           sx={{
             mx: 0.75,
@@ -438,6 +484,8 @@ export const NavMenuPopupSubMenu: React.FC<NavMenuPopupSubMenuProps> = React.mem
         role="menuitem"
         data-menu-key={item.key}
         data-submenu-trigger="true"
+        className={item.className}
+        style={item.style}
         disabled={item.disabled}
         aria-haspopup="menu"
         aria-expanded={open}
@@ -605,7 +653,7 @@ export const NavMenuPopupSubMenu: React.FC<NavMenuPopupSubMenuProps> = React.mem
         placement={placement}
         transition
         modifiers={popperModifiers}
-        sx={{ zIndex: 1350 }}
+        sx={POPPER_SX}
       >
         {({ TransitionProps }) => (
           <Grow
@@ -642,10 +690,67 @@ export const NavMenuPopupSubMenu: React.FC<NavMenuPopupSubMenuProps> = React.mem
                   onMouseEnter={isHoverMode ? scheduleOpen : undefined}
                   onMouseLeave={isHoverMode ? scheduleClose : undefined}
                   onKeyDown={(e) => {
-                    if (e.key === 'Escape') {
+                    if (
+                      e.key === 'Escape' ||
+                      (placement === 'right-start' && e.key === 'ArrowLeft')
+                    ) {
                       e.preventDefault();
                       e.stopPropagation();
                       closeImmediately();
+                      focusTrigger();
+                      return;
+                    }
+                    if (
+                      e.key === 'ArrowDown' ||
+                      e.key === 'ArrowUp' ||
+                      e.key === 'Home' ||
+                      e.key === 'End'
+                    ) {
+                      const menuRoot = e.currentTarget;
+                      const menuEls = Array.from(
+                        menuRoot.querySelectorAll<HTMLElement>(
+                          '[role="menuitem"][data-menu-key]',
+                        ),
+                      );
+                      const disabledKeys = new Set<string>();
+                      const orderedKeys: string[] = [];
+                      for (let i = 0; i < menuEls.length; i += 1) {
+                        const key = menuEls[i].getAttribute('data-menu-key');
+                        if (!key) continue;
+                        orderedKeys.push(key);
+                        if (
+                          menuEls[i].getAttribute('aria-disabled') === 'true' ||
+                          menuEls[i].hasAttribute('disabled')
+                        ) {
+                          disabledKeys.add(key);
+                        }
+                      }
+                      const activeKey =
+                        document.activeElement?.getAttribute('data-menu-key') ??
+                        null;
+                      const dir =
+                        e.key === 'Home'
+                          ? 'first'
+                          : e.key === 'End'
+                            ? 'last'
+                            : e.key === 'ArrowDown'
+                              ? 'next'
+                              : 'prev';
+                      const targetKey = getNextFocusableKey(
+                        orderedKeys,
+                        disabledKeys,
+                        activeKey,
+                        dir,
+                      );
+                      if (!targetKey) return;
+                      const targetEl = menuEls.find(
+                        (el) => el.getAttribute('data-menu-key') === targetKey,
+                      );
+                      if (targetEl) {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        targetEl.focus();
+                      }
                     }
                   }}
                   sx={{

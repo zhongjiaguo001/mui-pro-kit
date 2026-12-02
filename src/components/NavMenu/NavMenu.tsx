@@ -6,17 +6,15 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import {
-  Box,
-  Collapse,
-  Divider,
-  List,
-  ListItemButton,
-  ListItemIcon,
-  ListItemText,
-  Tooltip,
-  Typography,
-} from '@mui/material';
+import Box from '@mui/material/Box';
+import Collapse from '@mui/material/Collapse';
+import Divider from '@mui/material/Divider';
+import List from '@mui/material/List';
+import ListItemButton from '@mui/material/ListItemButton';
+import ListItemIcon from '@mui/material/ListItemIcon';
+import ListItemText from '@mui/material/ListItemText';
+import Tooltip from '@mui/material/Tooltip';
+import Typography from '@mui/material/Typography';
 import KeyboardArrowDownIcon from '@mui/icons-material/KeyboardArrowDown';
 import MoreHorizIcon from '@mui/icons-material/MoreHoriz';
 import {
@@ -31,11 +29,24 @@ import {
   isGroupItem,
   isSubMenuItem,
 } from './core/menuCore';
+import {
+  NavMenuPopupSubMenu,
+  type PopupMenuSharedContext,
+} from './NavMenuPopupSubMenu';
+import { NAV_MENU_PALETTES } from './themeTokens';
+import type {
+  NavMenuExpandIconProps,
+  NavMenuItem,
+  NavMenuItemLeaf,
+  NavMenuProps,
+  NavMenuSubMenuItem,
+} from './types';
 
 const useIsomorphicLayoutEffect =
   typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 
 const EMPTY_KEYS: string[] = [];
+const MORE_HORIZ_ICON = <MoreHorizIcon sx={{ fontSize: 20 }} />;
 
 function useShallowStableArray<T>(value: T[]): T[] {
   const ref = useRef<T[]>(value);
@@ -68,18 +79,6 @@ function useShallowStableOptionalArray<T>(
   }, [result]);
   return result;
 }
-import {
-  NavMenuPopupSubMenu,
-  type PopupMenuSharedContext,
-} from './NavMenuPopupSubMenu';
-import { NAV_MENU_PALETTES } from './themeTokens';
-import type {
-  NavMenuExpandIconProps,
-  NavMenuItem,
-  NavMenuItemLeaf,
-  NavMenuProps,
-  NavMenuSubMenuItem,
-} from './types';
 
 function renderInlineExpandIcon(
   expandIcon: NavMenuProps['expandIcon'],
@@ -183,7 +182,16 @@ export const NavMenu: React.FC<NavMenuProps> = ({
     onClickRef.current = onClick;
     onSelectRef.current = onSelect;
     onDeselectRef.current = onDeselect;
-  });
+  }, [
+    openKeys,
+    selectedKeys,
+    controlledOpenKeys,
+    controlledSelectedKeys,
+    onOpenChange,
+    onClick,
+    onSelect,
+    onDeselect,
+  ]);
 
   const updateOpenKeys = useCallback((next: string[]) => {
     if (controlledOpenKeysRef.current === undefined) {
@@ -241,13 +249,19 @@ export const NavMenu: React.FC<NavMenuProps> = ({
       const current = openKeysRef.current;
       if (nextOpen) {
         if (!current.includes(key)) {
-          updateOpenKeys([...current, key]);
+          const next = accordion
+            ? computeNextOpenKeys(current, key, {
+                accordion: true,
+                levelByKey: treeIndex.levelByKey,
+              })
+            : [...current, key];
+          updateOpenKeys(next);
         }
       } else if (current.includes(key)) {
         updateOpenKeys(current.filter((k) => k !== key));
       }
     },
-    [isCollapsedRail, updateOpenKeys],
+    [accordion, isCollapsedRail, treeIndex.levelByKey, updateOpenKeys],
   );
 
   const handlePopupCloseKeys = useCallback(
@@ -466,7 +480,7 @@ export const NavMenu: React.FC<NavMenuProps> = ({
         container.querySelectorAll<HTMLElement>(
           '[role="menuitem"][data-menu-key]',
         ),
-      ).filter((el) => el.offsetParent !== null);
+      ).filter((el) => !el.closest('[aria-hidden="true"]'));
 
       const orderedKeys = focusableEls
         .map((el) => el.getAttribute('data-menu-key'))
@@ -533,6 +547,8 @@ export const NavMenu: React.FC<NavMenuProps> = ({
           role={measureIdx === undefined ? 'menuitem' : undefined}
           data-menu-key={measureIdx === undefined ? item.key : undefined}
           data-measure-index={measureIdx}
+          className={item.className}
+          style={item.style}
           disabled={isDisabled}
           selected={isSelected}
           aria-current={isSelected ? 'page' : undefined}
@@ -543,6 +559,16 @@ export const NavMenu: React.FC<NavMenuProps> = ({
           onClick={
             measureIdx === undefined
               ? (e) => handleLeafActivate(item, e)
+              : undefined
+          }
+          onKeyDown={
+            measureIdx === undefined
+              ? (e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    handleLeafActivate(item, e);
+                  }
+                }
               : undefined
           }
           sx={{
@@ -765,6 +791,8 @@ export const NavMenu: React.FC<NavMenuProps> = ({
                   key={item.key ?? `h-div-${idx}`}
                   orientation="vertical"
                   flexItem
+                  className={item.className}
+                  style={item.style}
                   sx={{
                     my: 1.5,
                     mx: 0.5,
@@ -812,7 +840,7 @@ export const NavMenu: React.FC<NavMenuProps> = ({
                     justifyContent: 'center',
                   }}
                 >
-                  {overflowedIndicator ?? <MoreHorizIcon sx={{ fontSize: 20 }} />}
+                  {overflowedIndicator ?? MORE_HORIZ_ICON}
                 </Box>
               }
             />
@@ -832,6 +860,8 @@ export const NavMenu: React.FC<NavMenuProps> = ({
         return (
           <Divider
             key={item.key ?? `v-div-${level}-${idx}`}
+            className={item.className}
+            style={item.style}
             sx={{
               my: 0.75,
               mx: 1.5,
@@ -847,6 +877,8 @@ export const NavMenu: React.FC<NavMenuProps> = ({
           <Box
             key={item.key ?? `v-grp-${level}-${idx}`}
             component="li"
+            className={item.className}
+            style={item.style}
             sx={{ listStyle: 'none', my: 0.5 }}
           >
             {!isCollapsedRail && item.label != null && item.label !== false && (
@@ -912,6 +944,8 @@ export const NavMenu: React.FC<NavMenuProps> = ({
               role="menuitem"
               data-menu-key={item.key}
               data-submenu-trigger="true"
+              className={item.className}
+              style={item.style}
               disabled={item.disabled}
               aria-expanded={isOpen}
               aria-haspopup="menu"
@@ -1024,6 +1058,8 @@ export const NavMenu: React.FC<NavMenuProps> = ({
         <ListItemButton
           role="menuitem"
           data-menu-key={item.key}
+          className={item.className}
+          style={item.style}
           disabled={isDisabled}
           selected={isSelected}
           aria-current={isSelected ? 'page' : undefined}
