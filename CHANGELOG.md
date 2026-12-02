@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.2.2 - 2026-12-02
+
+### Features
+- Add `Select` (`mui-pro-kit/select`) with authentic Material UI styling (`Outlined` / `Filled` / `Standard` / `Borderless` variants, MUI `Chip` multi-select/overflow tags, `Paper elevation={8}` + `MenuItem` dropdown rows), single/multiple/tags modes, inline search/filtering/sorting, `tokenSeparators`, `maxCount`, `maxTagCount`, grouped options, compound `<Select.Option>` / `<Select.OptGroup>`, virtualized 10,000+ item rendering, and RTL test coverage.
+
+### Fixes
+- Guard `Select` `buildFlattenedOptions` against `null`/`undefined` dirty option entries, block selecting disabled options in `tags` mode across `tokenSeparators`, `Enter`, and synthesized query rows, normalize uncontrolled `multiple` → `single` switches, and wrap non-element `removeIcon` nodes for MUI `Chip`.
+- Isolate capture-phase `Escape` dismissal inside MUI `Dialog`/`Drawer` (including `popupRender` footers) and synchronize popup close/blur state when tabbing out of `popupRender` footers.
+
+### Performance
+- Replace per-row dynamic `sx` and virtual padding styles in `SelectDropdown` with static MUI `styled` components + `React.memo` (zero Emotion `<style>` injections during virtual scroll and keyboard navigation), stabilize trigger `ref` callbacks, adopt direct `@mui/material/*` imports, and hoist static icons.
+
+### Documentation
+- Document `Select` imports and reference link (`docs/select.md`) in `README.md`, and align `SelectDocsPage` and `docs/select.md` with Material UI size (`32 / 40 / 48px`) and `listItemHeight` (`36`) defaults.
+
 ## 0.2.1 - 2026-12-02
 
 ### Features
