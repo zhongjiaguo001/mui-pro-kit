@@ -1,6 +1,6 @@
 # mui-pro-kit
 
-基于 MUI（v7 / v9）与 TanStack Table v9 构建的 React 企业级组件套件，包含 `DataGridPro`、`DatePicker` / `RangePicker` / `CalendarPanel`、`Message` 和 `NavMenu`，使用 **Rslib**（bundleless 模式）打包为可 Tree-shaking 的 npm 包。
+基于 MUI（v7 / v9）与 TanStack Table v9 构建的 React 企业级组件套件，包含 `DataGridPro`、`DatePicker` / `RangePicker` / `CalendarPanel`、`Message`、`NavMenu` 和 `Splitter`，使用 **Rslib**（bundleless 模式）打包为可 Tree-shaking 的 npm 包。
 
 > **AI 编程助手入口**：本包随 npm 一并发布完整 AI 文档与 Skill。在业务项目中安装后，可直接让 AI 阅读 `node_modules/mui-pro-kit/llms.txt`、[`docs/`](./docs/) 以及 [`skills/mui-pro-kit/SKILL.md`](./skills/mui-pro-kit/SKILL.md)。
 
@@ -20,13 +20,14 @@ npm install mui-pro-kit @mui/material @mui/icons-material @emotion/react @emotio
 
 ```tsx
 // 统一入口
-import { DataGridPro, DatePicker, message, NavMenu } from 'mui-pro-kit';
+import { DataGridPro, DatePicker, message, NavMenu, Splitter } from 'mui-pro-kit';
 
 // 或按需子路径导入
 import { DataGridPro, useGridApiRef } from 'mui-pro-kit/data-grid';
 import { DatePicker, RangePicker, CalendarPanel } from 'mui-pro-kit/date-picker';
 import { message, useMessage, MessageGlobalHost } from 'mui-pro-kit/message';
 import { NavMenu } from 'mui-pro-kit/nav-menu';
+import { Splitter } from 'mui-pro-kit/splitter';
 ```
 
 > 提示：
@@ -39,6 +40,7 @@ import { NavMenu } from 'mui-pro-kit/nav-menu';
 - [DatePicker / RangePicker / CalendarPanel 完整参考](./docs/date-picker.md)
 - [Message 完整参考](./docs/message.md)
 - [NavMenu 完整参考](./docs/nav-menu.md)
+- [Splitter 完整参考](./docs/splitter.md)
 
 ## 在业务项目中让 AI 自动理解本组件库
 
@@ -59,6 +61,9 @@ npm run build
 
 # 类型检查
 npm run lint
+
+# 运行全部核心单测与 React Testing Library 交互单测
+npm test
 
 # 使用 Rsbuild 构建本地演示页静态产物（输出至 dist-demo/）
 npm run build:demo
