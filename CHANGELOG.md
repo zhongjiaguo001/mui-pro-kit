@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.1 - 2026-12-03
+
+### Fixes
+- Fix `DataGridPro` live column resize failing to synchronize `React.memo` body rows, pinned column offsets, multi-level column group headers, aggregation footer, tree group rows, and lazy skeleton rows by tracking `effectiveColumnSizing` in `pinnedLayout`, `columnGroupHeaderRows`, `columnWindow`, and `GridLazySkeletonRow`, and clamping widths to `[minWidth, maxWidth]`.
+- Fix `DataGridPro` column resize separator `mousedown` default behavior and click bubbling so resizing is not hijacked by parent HTML5 column drag-reorder or accidental header sort toggles.
+- Fix `RangePicker` sequential manual start/end date entry on an empty picker discarding the previously entered draft bound before commit and normalization.
+
+### Performance
+- Move dynamic pixel widths/offsets and virtual scroll spacer dimensions out of Emotion `sx` into inline `style` across `DataGridPro` and move dynamic `inlineIndent` `paddingLeft` to inline `style` in `NavMenu`, ensuring zero `<style>` tag injections during live column resizing, virtual scrolling, and indent updates.
+- Add multi-feature interaction, `React.memo` isolation, and zero-`<style>`-injection regression tests across all 7 component families (`87` UI tests + `132` core/SSR tests).
+
 ## 0.3.0 - 2026-12-03
 
 ### Features

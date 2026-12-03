@@ -1,6 +1,6 @@
 {
   "name": "mui-pro-kit",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Enterprise React UI component kit (DataGridPro, DatePicker, Message, NavMenu, Splitter, Select, Tree) built with MUI and TanStack Table.",
   "license": "MIT",
   "repository": {
