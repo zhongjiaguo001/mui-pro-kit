@@ -25,7 +25,9 @@ import {
 
 ### Theming & Styles
 - Automatically inherits Light/Dark mode, `palette.primary`, `palette.divider`, `palette.text`, and `shape.borderRadius` from the host app's MUI `<ThemeProvider>`.
-- **No manual CSS import required** — `.font-mono-tabular` / `.tabular-nums` utility rules are automatically injected once via a static MUI `<GlobalStyles />` element.
+- Registered with MUI `useThemeProps` and `overridesResolver` as `MuiProDatePicker`, `MuiProRangePicker`, and `MuiProCalendarPanel` (with exported `datePickerClasses`, `rangePickerClasses`, `calendarPanelClasses` and full TypeScript support via `import type {} from 'mui-pro-kit/themeAugmentation'`).
+- All three components (`DatePicker`, `RangePicker`, `CalendarPanel`) support `forwardRef<HTMLDivElement>`, Node SSR, and accept `id`, `data-testid`, `aria-label`, `aria-labelledby`, `aria-describedby`, `sx`, `className`, and `style` props on their root containers.
+- **Zero manual CSS import & zero global CSS leakage** — `.font-mono-tabular` / `.tabular-nums` utility rules are scoped strictly inside each component's styled root and popper shell (no `<GlobalStyles />`).
 
 ---
 
@@ -135,10 +137,11 @@ import { CalendarPanel } from 'mui-pro-kit/date-picker';
 | `onChange` | `(value: Date \| Date[] \| null, dateString: string \| string[]) => void` | `undefined` | Fired when committed value changes. |
 | `onOk` | `(value: Date \| Date[] \| null) => void` | `undefined` | Fired when user clicks "确定". |
 | `onPanelChange` | `(value: Date, mode: PickerMode) => void` | `undefined` | Fired when switching panel view/granularity. |
+| `className` / `style` / `sx` | `string` / `CSSProperties` / `SxProps<Theme>` | `undefined` | Custom root class name, inline styles, and MUI `sx` overrides (`id`, `data-testid`, and `ref` are also forwarded to the root `<div>`). |
 
 ### 4.2 `RangePicker` (`AntMuiRangePickerProps`)
 
-Shares `picker`, `showTime`, `needConfirm`, `format`, `minDate`, `maxDate`, `allowClear`, `size`, `variant`, `status`, `cellRender`, `renderExtraFooter`, `open`, `onOpenChange`, `disabledDate`, plus range-specific props:
+Shares `picker`, `showTime`, `needConfirm`, `format`, `minDate`, `maxDate`, `allowClear`, `size`, `variant`, `status`, `cellRender`, `renderExtraFooter`, `open`, `onOpenChange`, `disabledDate`, `className`, `style`, `sx`, plus range-specific props:
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -164,6 +167,7 @@ Shares `picker`, `showTime`, `needConfirm`, `format`, `minDate`, `maxDate`, `all
 | `cellRender` | `(date: Date, info: { type: 'date' \| 'month'; isSelected: boolean; isToday: boolean }) => ReactNode` | `undefined` | Renders custom content (badges, events) inside calendar cells. |
 | `onSelect` | `(date: Date, info: { source: 'date' \| 'month' \| 'year' \| 'customize' }) => void` | `undefined` | Fired when a date/month/year is selected. |
 | `onChange` / `onPanelChange` | `(date: Date) => void` / `(date: Date, mode: 'month' \| 'year') => void` | `undefined` | Date and view-mode callbacks. |
+| `className` / `style` / `sx` | `string` / `CSSProperties` / `SxProps<Theme>` | `undefined` | Custom root class name, inline styles, and MUI `sx` overrides (`id`, `data-testid`, and `ref` are also forwarded to the root `<div>`). |
 
 ---
 

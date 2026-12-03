@@ -22,6 +22,7 @@ import {
 
 ### Theming & Styles
 - Automatically inherits Light/Dark mode, `palette.primary`, `divider`, and `direction` (`ltr`/`rtl`) from the host application's MUI `<ThemeProvider>`.
+- Registered as `MuiProSplitter` (`useThemeProps` + `overridesResolver` + exported `splitterClasses`, typed via `mui-pro-kit/themeAugmentation`), supporting `forwardRef<HTMLDivElement>`, Node SSR, and native `aria-label`/`aria-labelledby`/`aria-describedby`/`id`/`data-testid` forwarding.
 - Does **not** require `mui-pro-kit/styles.css`.
 
 ---
@@ -89,7 +90,7 @@ export function WorkbenchSplit() {
 | `onCollapse` | `(collapsed: boolean[], sizes: number[]) => void` | `undefined` | Called when a panel collapses or expands. |
 | `classNames` / `styles` | `SplitterSemanticClassNames / Styles` | `undefined` | Slot overrides (`root`, `panel`, `dragger`, `draggerIcon`, `collapseButton`). |
 | `dir` | `'ltr' \| 'rtl'` | `theme.direction` | Text direction override. |
-| `sx` | `SxProps<Theme>` | `undefined` | MUI system styles for root container. |
+| `sx` | `SxProps<Theme>` | `undefined` | MUI system styles for root container (`id`, `data-testid`, and `ref` are also forwarded to the root `<div>`). |
 
 ### 4.2 `SplitterPanelProps`
 

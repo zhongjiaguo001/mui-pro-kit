@@ -379,6 +379,8 @@ const CORE_API_ROWS: ApiRow[] = [
   { name: 'pivotMode / pivotModel', description: '切换至交互式透视表模式并配置行列值维度。', type: 'boolean / GridPivotModel', defaultValue: 'false' },
   { name: 'dataSource / lazyLoading', description: '服务端分页排序筛选数据源、LRU 缓存与视口分块懒加载。', type: 'GridDataSource<R> / boolean', defaultValue: 'undefined' },
   { name: 'localeText', description: '深度合并的国际化文案字典（内置 GRID_ZH_CN_LOCALE_TEXT / GRID_EN_US_LOCALE_TEXT）。', type: 'GridLocaleTextInput', defaultValue: 'GRID_ZH_CN_LOCALE_TEXT' },
+  { name: 'getRowClassName / getCellClassName', description: '按行或按单元格动态返回自定义 CSS 类名（行/单元格不写阻塞性内联视觉样式，无需 !important 即可通过 sx / styleOverrides 覆写）。', type: '(params) => string', defaultValue: 'undefined' },
+  { name: 'sx / className / style', description: '根容器 MUI sx、类名与内联样式；亦支持 createTheme({ components: { MuiDataGrid: { defaultProps, styleOverrides } } }) 主题覆写（配合 gridClasses 与 mui-pro-kit/data-grid/themeAugmentation）。', type: 'SxProps<Theme> / string / CSSProperties', defaultValue: 'undefined' },
 ];
 
 const COLDEF_API_ROWS: ApiRow[] = [
@@ -392,6 +394,7 @@ const COLDEF_API_ROWS: ApiRow[] = [
   { name: 'preProcessEditCellProps', description: '行内编辑实时校验钩子，返回 { value, error }。', type: '(params) => { value; error?: boolean | string }', defaultValue: 'undefined' },
   { name: 'getActions', description: 'actions 列的声明式操作项列表，配合 GridActionsCellItem 使用。', type: '(params: GridRowParams<R>) => ReactElement[]', defaultValue: 'undefined' },
   { name: 'renderCell / renderEditCell', description: '自定义显示单元格或自定义行内编辑器渲染器。', type: '(params) => ReactNode', defaultValue: 'undefined' },
+  { name: 'cellClassName / headerClassName', description: '列级自定义单元格类名与列头类名（支持静态字符串或按单元格/列头参数动态返回）。', type: 'string | ((params) => string)', defaultValue: 'undefined' },
 ];
 
 const APIREF_ROWS: ApiRow[] = [

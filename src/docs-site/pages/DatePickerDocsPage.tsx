@@ -173,6 +173,7 @@ const DATE_PICKER_API: ApiRow[] = [
   { name: 'allowClear / disabled', description: '是否支持悬浮清除按钮 / 禁用输入与弹层。', type: 'boolean', defaultValue: 'true / false' },
   { name: 'cellRender', description: '自定义日历单元格渲染，接收 originNode 与状态信息。', type: '(current: Date, info) => ReactNode', defaultValue: 'undefined' },
   { name: 'onChange', description: '提交选择值变化时触发。', type: '(value, dateString) => void', defaultValue: 'undefined' },
+  { name: 'sx / className / style', description: '根节点 MUI sx、自定义类名与内联样式。', type: 'SxProps<Theme> / string / CSSProperties', defaultValue: 'undefined' },
 ];
 
 const RANGE_PICKER_API: ApiRow[] = [
@@ -183,6 +184,7 @@ const RANGE_PICKER_API: ApiRow[] = [
   { name: 'allowEmpty', description: '允许开始或结束日期单独留空。', type: '[boolean, boolean]', defaultValue: '[false, false]' },
   { name: 'onCalendarChange', description: '用户点选区间起/止中间态时触发。', type: '(dates, dateStrings, { range }) => void', defaultValue: 'undefined' },
   { name: 'onChange / onOk', description: '区间提交确认回调。', type: '(dates, dateStrings?) => void', defaultValue: 'undefined' },
+  { name: 'sx / className / style', description: '根节点 MUI sx、自定义类名与内联样式。', type: 'SxProps<Theme> / string / CSSProperties', defaultValue: 'undefined' },
 ];
 
 const CALENDAR_API: ApiRow[] = [
@@ -191,6 +193,7 @@ const CALENDAR_API: ApiRow[] = [
   { name: 'fullscreen', description: '全屏大格子日程模式或紧凑卡片模式。', type: 'boolean', defaultValue: 'true' },
   { name: 'cellRender', description: '向每个日期格插入日程徽标或自定义内容。', type: '(date: Date, info) => ReactNode', defaultValue: 'undefined' },
   { name: 'onSelect', description: '点击日期或切换月/年时触发，携带触发来源 source。', type: '(date: Date, info: { source }) => void', defaultValue: 'undefined' },
+  { name: 'sx / className / style', description: '日历卡片根节点 MUI sx、自定义类名与内联样式。', type: 'SxProps<Theme> / string / CSSProperties', defaultValue: 'undefined' },
 ];
 
 const PICKER_MODES: { value: PickerMode; label: string }[] = [

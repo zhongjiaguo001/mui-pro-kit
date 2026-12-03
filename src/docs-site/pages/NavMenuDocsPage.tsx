@@ -198,6 +198,7 @@ const NAV_MENU_API: ApiRow[] = [
   { name: 'overflowedIndicator', description: 'horizontal 响应式溢出折叠按钮的自定义图标。', type: 'ReactNode', defaultValue: '··· 图标' },
   { name: 'onClick / onSelect / onDeselect', description: '菜单项点击与选中态变更回调，包含 key、keyPath 与 selectedKeys。', type: '(info) => void', defaultValue: 'undefined' },
   { name: 'onOpenChange', description: '子菜单展开/收起状态变化回调。', type: '(openKeys: string[]) => void', defaultValue: 'undefined' },
+  { name: 'sx / className / style', description: '菜单根容器 MUI sx、自定义类名与内联样式（inline / vertical / horizontal 均生效）。', type: 'SxProps<Theme> / string / CSSProperties', defaultValue: 'undefined' },
 ];
 
 const ITEM_API: ApiRow[] = [

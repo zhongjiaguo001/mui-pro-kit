@@ -14,7 +14,10 @@ npm install mui-pro-kit @mui/material @mui/icons-material @emotion/react @emotio
 
 ## 使用方式
 
-**开箱即用，无需手动引入 CSS**：所有组件会自动联动宿主应用的 MUI `<ThemeProvider>`（暗黑模式、主色调、边框色等），`DataGridPro` 与 `DatePicker` 的静态热路径样式也会在首次挂载时通过 MUI `<GlobalStyles />` 一次性注入（零行/单元格级 Emotion 运行时开销）。
+**开箱即用，无需手动引入 CSS，无全局样式污染**：全库所有组件均接入 MUI 标准主题体系（`useThemeProps`、`styled(..., { name, slot, overridesResolver })`、作用域化样式，无任何 `<GlobalStyles />` 污染）且全面兼容 `createTheme({ cssVariables: true })` 与 Node SSR：
+
+- **统一根属性与样式覆盖**：所有组件支持 `forwardRef`、原生 `aria-*`/`id`/`data-testid` 透传以及 `sx`、`className`、`style` 实例级样式覆盖。
+- **全局主题配置与 TypeScript 增强**：支持在 `createTheme({ components: { ... } })` 中配置 `defaultProps` 与 `styleOverrides`（`DataGridPro` 使用 `MuiDataGrid` 与 MUI X 对齐，其余组件使用 `MuiProDatePicker`、`MuiProRangePicker`、`MuiProCalendarPanel`、`MuiProNavMenu`、`MuiProSelect`、`MuiProSplitter`、`MuiProTree`、`MuiProMessage`，避免与 MUI 内置 `MuiSelect` 冲突）。引入 `import type {} from 'mui-pro-kit/themeAugmentation'` 即可获得全套组件的完整 TS 类型提示，各组件亦导出对应的 `*Classes` 语义类名常量。
 
 支持统一入口或按组件子路径导入：
 

@@ -10,6 +10,7 @@
 import {
   NavMenu,
   NAV_MENU_PALETTES,
+  resolveNavMenuPalette,
   type NavMenuProps,
   type NavMenuItem,
   type NavMenuItemLeaf,
@@ -26,7 +27,11 @@ import {
 ```
 
 ### Theming & Styles
-- Styled with MUI components + built-in Ant Design-aligned `light` and `dark` palettes (`NAV_MENU_PALETTES`).
+- Automatically synchronizes with the host app's MUI `<ThemeProvider>` via `useTheme()` (`resolveNavMenuPalette`):
+  - When `theme` is omitted, follows `muiTheme.palette.mode` (`light` / `dark`) and syncs surfaces, dividers, text, primary selection accent, and danger/error colors.
+  - Passing explicit `theme="dark"` inside a light host keeps the classic deep-navy `#001529` sidebar surface while still syncing active/selected accents with `muiTheme.palette.primary.main`.
+- Registered as `MuiProNavMenu` (`useThemeProps` + `overridesResolver` + exported `navMenuClasses`, typed via `mui-pro-kit/themeAugmentation`).
+- Supports `forwardRef<HTMLDivElement>`, Node SSR, and accepts `id`, `data-testid`, `aria-label`, `aria-labelledby`, `aria-describedby`, `sx`, `className`, and `style` across all layout modes (`inline`, `vertical`, `horizontal`).
 - Does **not** require `mui-pro-kit/styles.css`.
 
 ---
@@ -116,7 +121,7 @@ export function AppSidebar({ collapsed }: { collapsed: boolean }) {
 | --- | --- | --- | --- |
 | `items` | `NavMenuItem[]` | **Required** | Declarative menu tree. |
 | `mode` | `'inline' \| 'vertical' \| 'horizontal'` | `'inline'` | Navigation layout mode. |
-| `theme` | `'light' \| 'dark'` | `'light'` | Built-in light or dark navigation palette. |
+| `theme` | `'light' \| 'dark'` | Host MUI `palette.mode` | Optional explicit palette override; syncs brand primary/error accents with MUI `<ThemeProvider>`. |
 | `selectedKeys` / `defaultSelectedKeys` | `string[]` | `[]` | Controlled / initial selected leaf keys. |
 | `openKeys` / `defaultOpenKeys` | `string[]` | `[]` | Controlled / initial expanded submenu keys. |
 | `inlineCollapsed` | `boolean` | `false` | Collapses `inline` sidebar into an icon rail with flyout popups. |
@@ -130,6 +135,8 @@ export function AppSidebar({ collapsed }: { collapsed: boolean }) {
 | `expandIcon` | `ReactNode \| ((props: NavMenuExpandIconProps) => ReactNode)` | Chevron icon | Custom submenu expand indicator. |
 | `overflowedIndicator` | `ReactNode` | `···` icon | Custom overflow trigger in `horizontal` responsive mode. |
 | `ariaLabel` | `string` | `'导航菜单'` | Accessible label on root menu. |
+| `id` / `data-testid` / `ref` | `string` / `string` / `Ref<HTMLDivElement>` | `undefined` | Root HTML `id`, test id, and forwarded DOM ref. |
+| `className` / `style` / `sx` | `string` / `CSSProperties` / `SxProps<Theme>` | `undefined` | Custom root class name, inline styles, and MUI `sx` overrides. |
 | `onClick` | `(info: { key, keyPath, domEvent }) => void` | `undefined` | Fired when any leaf item is activated. |
 | `onSelect` / `onDeselect` | `(info: { key, keyPath, selectedKeys, domEvent }) => void` | `undefined` | Selection state change callbacks. |
 | `onOpenChange` | `(openKeys: string[]) => void` | `undefined` | Submenu open state change callback. |

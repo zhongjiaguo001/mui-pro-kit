@@ -28,7 +28,8 @@ import {
 ```
 
 ### Theming & Styles
-- 100% MUI-themed (`useTheme()` for `palette.background.paper`, `palette.text.primary`, `palette.success/error/warning/primary`, `shape.borderRadius`, `shadows`, `zIndex.snackbar`).
+- 100% MUI-themed (`useTheme()` for `palette.background.paper`, `palette.text.primary`, `palette.success/error/warning/primary`, `shape.borderRadius`, `shadows`, `zIndex.snackbar`) and registered as `MuiProMessage` (`useThemeProps` + `overridesResolver` + exported `messageClasses`, typed via `mui-pro-kit/themeAugmentation`).
+- Each notice supports per-message `sx`, `className`, and `style` via `ArgsProps` (including in-place updates by `key`), and `<MessageGlobalHost />` / `useMessage()` render cleanly under Node SSR.
 - Does **not** require `mui-pro-kit/styles.css`.
 
 ---
@@ -128,7 +129,7 @@ All typed methods support Ant Design shorthand signatures:
 | `icon` | `ReactNode` | Semantic icon | Custom leading icon node. |
 | `closable` | `boolean` | `false` | Renders an explicit close (`×`) button. |
 | `pauseOnHover` | `boolean` | `true` (from config) | Pauses countdown timer while pointer hovers over notice. |
-| `className` / `style` | `string` / `CSSProperties` | `undefined` | Custom styling hooks on the notice card. |
+| `className` / `style` / `sx` | `string` / `CSSProperties` / `SxProps<Theme>` | `undefined` | Custom styling hooks (`className`, inline `style`, and MUI `sx`) applied to the notice card. |
 | `onClose` | `() => void` | `undefined` | Fired once when the notice closes (guaranteed single-fire). |
 | `onClick` | `(e: MouseEvent<HTMLDivElement>) => void` | `undefined` | Click handler on the notice card. |
 

@@ -8,6 +8,7 @@ Enterprise hierarchical tree component referencing Ant Design's `Tree` / `Tree.D
 import {
   Tree,
   DirectoryTree,
+  treeClasses,
   applyTreeDrop,
   searchTreeNodes,
   updateTreeChildren,
@@ -15,8 +16,13 @@ import {
   type TreeRef,
 } from 'mui-pro-kit/tree';
 // Or from root:
-import { Tree } from 'mui-pro-kit';
+import { Tree, treeClasses } from 'mui-pro-kit';
+// Optional MUI theme augmentation (`MuiProTree`):
+import type {} from 'mui-pro-kit/themeAugmentation';
 ```
+
+### Theming & Attributes
+- Registered as `MuiProTree` (`useThemeProps` + `overridesResolver` + exported `treeClasses`), supporting `createTheme({ components: { MuiProTree: { defaultProps, styleOverrides } } })`, Node SSR, and native `id`, `data-testid`, `aria-label`, `aria-labelledby`, `aria-describedby`, `sx`, `className`, and `style` forwarding.
 
 ## Quick Example
 
@@ -71,6 +77,7 @@ export function Example() {
 | `draggable` / `allowDrop` / `onDrop` | `boolean \| fn \| { icon?, nodeDraggable? }` | `false` | Drag-and-drop reordering with top/inside/bottom drop indicators and automatic cycle prevention. Use `applyTreeDrop` to update `treeData`. |
 | `height` / `virtual` / `itemHeight` | `number` / `boolean` / `number` | `virtual: true`, `itemHeight: 34` | Windowed virtual scrolling for 10,000+ nodes with zero per-row runtime Emotion style injection. |
 | `ref` (`TreeRef`) | `{ scrollTo, focus, blur }` | — | Imperatively scroll to any node key or manage focus. |
+| `className` / `style` / `sx` | `string` / `CSSProperties` / `SxProps<Theme>` | `undefined` | Custom root class name, inline styles, and MUI `sx` overrides. |
 
 ## `Tree.DirectoryTree`
 

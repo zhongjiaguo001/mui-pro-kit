@@ -17,23 +17,25 @@ npm install mui-pro-kit @mui/material @mui/icons-material @emotion/react @emotio
 
 **No manual stylesheet import is required.**
 
-- All components inherit styling from the host application's MUI `<ThemeProvider>` automatically.
-- `DataGridPro` and `DatePicker` inject their static hot-path CSS rules (`.MuiDataGrid-*`, `.font-mono-tabular`, `.tabular-nums`, `@media print`) once on mount via a module-level MUI `<GlobalStyles />` element, while mapping `--DataGrid-*` CSS custom properties from `useTheme()` in O(1) on `.MuiDataGrid-root` (preserving zero per-row/cell Emotion runtime cost).
+- All components inherit styling from the host application's MUI `<ThemeProvider>` automatically (including `createTheme({ cssVariables: true })` and full Node SSR), forward `ref` and native `aria-*`/`id`/`data-testid` attributes, and uniformly accept `sx`, `className`, and `style` (`Message` accepts them per notice via `ArgsProps`).
+- Every component family is registered with MUI `useThemeProps`, `styled(..., { name, slot, overridesResolver })`, and exported `*Classes` constants with **zero `<GlobalStyles />` leakage**: `MuiDataGrid` (MUI X-aligned) and `MuiProDatePicker`, `MuiProRangePicker`, `MuiProCalendarPanel`, `MuiProNavMenu`, `MuiProSelect`, `MuiProSplitter`, `MuiProTree`, `MuiProMessage`. Import `mui-pro-kit/themeAugmentation` (or `mui-pro-kit/data-grid/themeAugmentation`) for full TypeScript autocomplete on `createTheme({ components: { ... } })`.
 - `mui-pro-kit/styles.css` remains exported as an optional static stylesheet for backward compatibility, containing **no Tailwind** and **no global HTML/body resets**.
 
 ## Package Entry Points (`exports`)
 
 | Import Path | Contents |
 | --- | --- |
-| `mui-pro-kit` | All components, hooks, headless engines, and TypeScript types |
-| `mui-pro-kit/data-grid` | `DataGridPro`, `GridActionsCellItem`, `useGridApiRef`, locale packs, headless grid engines |
-| `mui-pro-kit/date-picker` | `DatePicker` (with `DatePicker.RangePicker`), `RangePicker`, `CalendarPanel`, `dateCore` utilities |
-| `mui-pro-kit/message` | `message`, `useMessage`, `MessageGlobalHost`, `MessageContainer`, `MessageNotice`, `MessageStore` |
-| `mui-pro-kit/nav-menu` | `NavMenu`, `NAV_MENU_PALETTES`, `menuCore` utilities |
-| `mui-pro-kit/splitter` | `Splitter` (with `Splitter.Panel`), `SplitterPanel`, `splitterCore` layout/collapse utilities |
-| `mui-pro-kit/select` | `Select` (with `Select.Option`, `Select.OptGroup`), `selectCore` filter/tags/virtualization utilities |
-| `mui-pro-kit/tree` | `Tree` (with `Tree.DirectoryTree`), `DirectoryTree`, `treeCore` cascade-check/DnD/search/virtualization utilities |
-| `mui-pro-kit/styles.css` | Optional standalone static CSS (auto-injected by components; manual import not required) |
+| `mui-pro-kit` | All components, `*Classes`, hooks, headless engines, and TypeScript types |
+| `mui-pro-kit/themeAugmentation` | Unified TypeScript module augmentation for all 9 registered MUI theme keys (`MuiDataGrid`, `MuiPro*`) |
+| `mui-pro-kit/data-grid` | `DataGridPro`, `GridActionsCellItem`, `gridClasses`, `useGridApiRef`, locale packs, headless grid engines |
+| `mui-pro-kit/data-grid/themeAugmentation` | Subpath TypeScript module augmentation for `createTheme({ components: { MuiDataGrid } })` |
+| `mui-pro-kit/date-picker` | `DatePicker` (with `DatePicker.RangePicker`), `RangePicker`, `CalendarPanel`, `datePickerClasses`, `rangePickerClasses`, `calendarPanelClasses`, `dateCore` utilities |
+| `mui-pro-kit/message` | `message`, `useMessage`, `MessageGlobalHost`, `MessageContainer`, `MessageNotice`, `messageClasses`, `MessageStore` |
+| `mui-pro-kit/nav-menu` | `NavMenu`, `navMenuClasses`, `NAV_MENU_PALETTES`, `resolveNavMenuPalette`, `menuCore` utilities |
+| `mui-pro-kit/splitter` | `Splitter` (with `Splitter.Panel`), `SplitterPanel`, `splitterClasses`, `splitterCore` layout/collapse utilities |
+| `mui-pro-kit/select` | `Select` (with `Select.Option`, `Select.OptGroup`), `selectClasses`, `selectCore` filter/tags/virtualization utilities |
+| `mui-pro-kit/tree` | `Tree` (with `Tree.DirectoryTree`), `DirectoryTree`, `treeClasses`, `treeCore` cascade-check/DnD/search/virtualization utilities |
+| `mui-pro-kit/styles.css` | Optional standalone static CSS (manual import not required) |
 
 ## Detailed Component Documentation
 
@@ -53,7 +55,7 @@ Read the relevant document before generating non-trivial component code:
 
 ## Critical Cross-Component Rules
 
-1. **Zero manual CSS needed**: Do not require users to import `mui-pro-kit/styles.css` unless they explicitly want a standalone CSS file—components auto-inject static styles via MUI `<GlobalStyles />` and sync with MUI `<ThemeProvider>`.
+1. **Zero manual CSS & zero global leakage**: Do not require users to import `mui-pro-kit/styles.css` unless they explicitly want a standalone CSS file—all components use scoped MUI `styled()` containers (`MuiDataGrid`, `MuiPro*`) with `useThemeProps` and sync with MUI `<ThemeProvider>` (including `cssVariables: true` and Node SSR).
 2. **`DataGridPro` memoization & identity**: Every row must have a unique `id` (or pass `getRowId`). Always memoize `columns`, `dataSource`, `processRowUpdate`, `getActions`, and custom renderers with `useMemo` / `useCallback`.
 3. **`DataGridPro` editing**: `editable: true` alone does not persist changes—always provide `processRowUpdate` (or `dataSource.updateRow`).
 4. **`DataGridPro` cell performance**: Inside `renderCell`, use plain HTML (`<span>`, `<div>`) with inline styles or CSS classes rather than MUI `<Box sx>` / `<Tooltip>` when rendering large/virtualized tables.

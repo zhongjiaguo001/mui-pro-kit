@@ -10,9 +10,10 @@ description: Build and integrate UI with the `mui-pro-kit` React component libra
 ## 1. Setup & Imports
 
 - **Peer dependencies** (installed in the host app, never bundled): `react`, `react-dom`, `@mui/material`, `@mui/icons-material`, `@emotion/react`, `@emotion/styled`.
-- **Zero manual CSS import**: Components automatically inject static hot-path styles via module-level MUI `<GlobalStyles />` and sync with the host MUI `<ThemeProvider>` (`useTheme()`). Importing `mui-pro-kit/styles.css` is optional and no longer required.
+- **Zero manual CSS import & full MUI-native theming**: All components sync with the host MUI `<ThemeProvider>` (including `createTheme({ cssVariables: true })` and Node SSR), use scoped `styled()` roots with `useThemeProps` (**zero `<GlobalStyles />` leakage**), forward `ref` and native `aria-*`/`id`/`data-testid` props, and accept `sx`, `className`, and `style`. Registered theme keys are `MuiDataGrid` (MUI X-aligned) and `MuiProDatePicker`, `MuiProRangePicker`, `MuiProCalendarPanel`, `MuiProNavMenu`, `MuiProSelect`, `MuiProSplitter`, `MuiProTree`, `MuiProMessage` (each exporting `*Classes`). Import `import type {} from 'mui-pro-kit/themeAugmentation'` for full TypeScript autocomplete in `createTheme({ components: { ... } })`. Importing `mui-pro-kit/styles.css` is optional and no longer required.
 - **Prefer subpath imports** for clearest intent and optimal tree-shaking:
-  - `mui-pro-kit/data-grid`
+  - `mui-pro-kit/themeAugmentation` (all 9 component theme keys)
+  - `mui-pro-kit/data-grid` (and optional `mui-pro-kit/data-grid/themeAugmentation`)
   - `mui-pro-kit/date-picker`
   - `mui-pro-kit/message`
   - `mui-pro-kit/nav-menu`
@@ -43,6 +44,7 @@ When working on a specific component, read the corresponding reference doc shipp
 3. **Editing persistence**: `editable: true` on a column is never sufficient alone—always wire `processRowUpdate` (or `dataSource.updateRow`).
 4. **Hot-path performance**: Inside `renderCell`, prefer plain HTML (`<span>`, `<div>`) with inline `style` / CSS classes and hoist constant icons out of render. Avoid MUI `<Box sx>`, `<Typography sx>`, `<Tooltip>`, or `<Menu>` inside cells of large/virtualized tables.
 5. **Mode compatibility**: Do not enable `treeData` and `rowGroupingModel` simultaneously; `pivotMode` disables `checkboxSelection` and inline editing; `lazyLoading` requires `dataSource` and `rowCount`.
+6. **Styling & Theme overrides**: Use `sx`, `className`, `style`, `getRowClassName`, `getCellClassName`, `colDef.cellClassName`, `colDef.headerClassName`, `gridClasses`, or global `createTheme({ components: { MuiDataGrid: { defaultProps, styleOverrides } } })` (with `import type {} from 'mui-pro-kit/data-grid/themeAugmentation'`). Body rows/cells avoid blocking inline visual styles, so overrides work without `!important`.
 
 ### `DatePicker` / `RangePicker` / `CalendarPanel`
 1. **Native `Date` objects**: Always pass native JS `Date` instances (never Day.js/Moment objects).
@@ -57,4 +59,4 @@ When working on a specific component, read the corresponding reference doc shipp
 ### `NavMenu`
 1. **Unique keys**: Every leaf and `submenu` requires a unique string `key`.
 2. **Delays in seconds**: `subMenuOpenDelay` and `subMenuCloseDelay` are specified in **seconds** (e.g. `0.08`, `0.14`), matching Ant Design.
-3. **Collapsible sidebar**: Use `mode="inline"` + `inlineCollapsed` (and optionally `accordion`); open keys are preserved automatically across collapse/expand.
+3. **Collapsible sidebar & theming**: Use `mode="inline"` + `inlineCollapsed` (and optionally `accordion`); open keys are preserved automatically across collapse/expand. Omitting `theme` automatically follows the host MUI `<ThemeProvider>` mode and primary accent; passing `theme="dark"` in a light app keeps the classic dark sidebar surface while still syncing the active primary accent.

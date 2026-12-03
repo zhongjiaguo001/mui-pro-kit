@@ -12,6 +12,7 @@
 import {
   DataGridPro,
   GridActionsCellItem,
+  gridClasses,
   useGridApiRef,
   GridCellModes,
   GridRowModes,
@@ -23,11 +24,13 @@ import {
   type GridApiPro,
   type GridDataSource,
 } from 'mui-pro-kit/data-grid';
+// Optional: enable TypeScript augmentation for `createTheme({ components: { MuiDataGrid: ... } })`
+import type {} from 'mui-pro-kit/data-grid/themeAugmentation';
 // Also re-exported from the root entry: 'mui-pro-kit'
 ```
 
 ### Automatic Styling & MUI Theme Sync
-**No manual CSS import is required.** `DataGridPro` automatically injects its `.MuiDataGrid-*` static hot-path rules once via a module-level MUI `<GlobalStyles />` element (zero per-row/cell Emotion overhead) and derives `--DataGrid-*` CSS custom properties in O(1) from the host `<ThemeProvider>` via `useTheme()`. `mui-pro-kit/styles.css` remains available optionally if a standalone stylesheet is preferred.
+**No manual CSS import is required.** `DataGridPro` renders a MUI X-aligned scoped root styled container (`GridRootStyles`, registered as `name: 'MuiDataGrid'`, `slot: 'Root'`) and merges theme defaults via `useThemeProps`. High-frequency virtualized body rows & cells stay plain DOM elements with static `.MuiDataGrid-*` classes (zero per-cell Emotion runtime overhead and zero global CSS leakage), while `--DataGrid-*` CSS custom properties synchronize automatically with the host `<ThemeProvider>`—including MUI `createTheme({ cssVariables: true })` via CSS `color-mix()`—and support `createTheme({ components: { MuiDataGrid: { defaultProps, styleOverrides } } })`, Node SSR, native `aria-label`/`aria-labelledby`/`aria-describedby`/`id`/`data-testid` forwarding, as well as instance `sx`, `className`, and `style` props. `mui-pro-kit/styles.css` remains available optionally if a standalone fallback stylesheet is preferred.
 
 ### Peer Dependencies
 - `react`, `react-dom` (`^18.0.0 || ^19.0.0`)
@@ -150,6 +153,10 @@ export function OrdersTable() {
 | `showColumnVerticalBorder` | `boolean` | `false` | Renders vertical borders between column headers. |
 | `getRowClassName` | `(params: GridRowParams<R>) => string` | `undefined` | Custom CSS class per row. |
 | `getCellClassName` | `(params: GridCellParams<R>) => string` | `undefined` | Custom CSS class per cell. |
+| `className` | `string` | `undefined` | Additional CSS class name(s) applied to `.MuiDataGrid-root`. |
+| `style` | `CSSProperties` | `undefined` | Inline CSS styles applied to `.MuiDataGrid-root`. |
+| `sx` | `SxProps<Theme>` | `undefined` | MUI `sx` prop applied to `.MuiDataGrid-root` (overrides base & theme `styleOverrides`). |
+| `id` / `data-testid` / `ref` | `string` / `string` / `Ref<HTMLDivElement>` | `'datagrid-pro-root'` (`data-testid`) | Root HTML `id`, custom test id, and forwarded root DOM `ref`. |
 | `ariaLabel` | `string` | `'企业级数据表格'` | Accessible `aria-label` on `[role="grid"]`. |
 
 ### 4.2 Virtualization, Pagination & Infinite Scroll
@@ -361,6 +368,10 @@ interface GridColDef<R, V = unknown> {
   renderCell?: (params: GridRenderCellParams<R, V>) => ReactNode;
   renderEditCell?: (params: GridRenderEditCellParams<R, V>) => ReactNode;
   renderHeader?: (params: GridRenderHeaderParams<R>) => ReactNode;
+
+  // Custom styling classes
+  cellClassName?: string | ((params: GridCellParams<R, V>) => string);
+  headerClassName?: string | ((params: GridColumnHeaderParams<R>) => string);
 }
 ```
 
@@ -641,9 +652,57 @@ All algorithmic engines are decoupled from React and exported from `mui-pro-kit/
 
 ---
 
-## 11. CSS Custom Properties & Styling Hooks
+## 11. Styling, `sx`, Theme Overrides & CSS Custom Properties
 
-Override tokens on `.MuiDataGrid-root` or a parent wrapper:
+### Global Theme Customization (`createTheme`)
+Import `mui-pro-kit/data-grid/themeAugmentation` to enable TypeScript checking for `components.MuiDataGrid`:
+
+```tsx
+import { createTheme } from '@mui/material/styles';
+import { gridClasses } from 'mui-pro-kit/data-grid';
+import type {} from 'mui-pro-kit/data-grid/themeAugmentation';
+
+const theme = createTheme({
+  components: {
+    MuiDataGrid: {
+      defaultProps: {
+        density: 'compact',
+        showCellVerticalBorder: true,
+      },
+      styleOverrides: {
+        root: {
+          borderRadius: 8,
+          '--DataGrid-rowBorderColor': '#e2e8f0',
+        },
+        row: {
+          '&:hover': { backgroundColor: '#f8fafc' },
+        },
+        cell: {
+          [`&.${gridClasses.cellLocked}`]: { opacity: 0.7 },
+        },
+      },
+    },
+  },
+});
+```
+
+### Instance `sx` + Row / Cell / Header Classes
+Body rows and cells avoid blocking inline visual styles (`backgroundColor`, `border`, `padding`), so `sx` combined with `getRowClassName`, `getCellClassName`, `colDef.cellClassName`, and `colDef.headerClassName` works without `!important`:
+
+```tsx
+<DataGridPro
+  rows={rows}
+  columns={columns}
+  getRowClassName={({ row }) => (row.amount > 200000 ? 'row-vip' : '')}
+  sx={{
+    borderRadius: 2,
+    [`& .${gridClasses.row}.row-vip`]: { bgcolor: 'warning.light' },
+  }}
+/>
+```
+
+### CSS Custom Properties
+Override tokens on `.MuiDataGrid-root` via `sx`, `styleOverrides.root`, or CSS:
 
 ```css
 .MuiDataGrid-root {

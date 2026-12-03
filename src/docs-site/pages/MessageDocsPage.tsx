@@ -162,6 +162,7 @@ const ARGS_API: ApiRow[] = [
   { name: 'closable', description: '是否显示手动关闭按钮。', type: 'boolean', defaultValue: 'false' },
   { name: 'pauseOnHover', description: '鼠标悬停在消息卡片上时是否暂停倒计时。', type: 'boolean', defaultValue: 'true' },
   { name: 'onClose / onClick', description: '关闭回调（保证单次触发）与卡片点击回调。', type: '() => void / (e) => void', defaultValue: 'undefined' },
+  { name: 'sx / className / style', description: '作用于当前消息卡片的 MUI sx、自定义类名与内联样式（支持按 key 原地更新）。', type: 'SxProps<Theme> / string / CSSProperties', defaultValue: 'undefined' },
 ];
 
 const CONFIG_API: ApiRow[] = [
