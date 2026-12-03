@@ -812,4 +812,79 @@ describe('Splitter — Phase 3: Performance & Smoothness', () => {
     expect(ref.current).toBe(el);
     expect(el.id).toBe('main-splitter');
   });
+
+  it('supports combined 3-panel collapsible + min/max + non-resizable barrier + layout switch with zero <style> injection across non-lazy drag frames', () => {
+    const onResize = vi.fn();
+    const { container, rerender } = renderWithTheme(
+      <Splitter onResize={onResize} data-testid="combo-splitter">
+        <Splitter.Panel
+          defaultSize="25%"
+          min="15%"
+          max="45%"
+          collapsible={{ start: true, showCollapsibleIcon: true }}
+          data-testid="cp-0"
+        >
+          Nav
+        </Splitter.Panel>
+        <Splitter.Panel defaultSize="50%" data-testid="cp-1">
+          Main
+        </Splitter.Panel>
+        <Splitter.Panel resizable={false} defaultSize="25%" data-testid="cp-2">
+          Fixed Inspector
+        </Splitter.Panel>
+      </Splitter>,
+    );
+
+    // Second bar borders a resizable=false panel -> aria-disabled="true"
+    const seps = container.querySelectorAll<HTMLElement>('[role="separator"]');
+    expect(seps).toHaveLength(2);
+    expect(seps[0].getAttribute('aria-disabled')).toBe('false');
+    expect(seps[1].getAttribute('aria-disabled')).toBe('true');
+
+    // Warm up drag styling once, then drag continuously across 20 frames -> 0 new <style> tags
+    dispatchPointer(seps[0], 'pointerdown', { clientX: 250 });
+    dispatchPointer(window, 'pointermove', { clientX: 260 });
+    const styleCountAfterStart = document.head.querySelectorAll('style').length;
+
+    for (let step = 2; step <= 21; step += 1) {
+      dispatchPointer(window, 'pointermove', { clientX: 250 + step * 8 });
+    }
+    dispatchPointer(window, 'pointerup', { clientX: 418 });
+
+    // Clamped to max 45% (450px on 1000px container)
+    expect(screen.getByTestId('cp-0').style.flexBasis).toBe('418px');
+    expect(document.head.querySelectorAll('style').length).toBe(
+      styleCountAfterStart,
+    );
+
+    // Collapse then restore exact pre-collapse size (418px)
+    fireEvent.click(
+      container.querySelector('[data-splitter-bar="0"] [data-splitter-collapse-dir="start"]')!,
+    );
+    expect(screen.getByTestId('cp-0').style.flexBasis).toBe('0px');
+    fireEvent.click(
+      container.querySelector('[data-splitter-bar="0"] [data-splitter-collapse-dir="end"]')!,
+    );
+    expect(screen.getByTestId('cp-0').style.flexBasis).toBe('418px');
+
+    // Switch layout dynamically from horizontal to vertical
+    rerender(
+      <ThemeProvider theme={createTheme()}>
+        <Splitter layout="vertical" onResize={onResize} data-testid="combo-splitter">
+          <Splitter.Panel defaultSize="25%" min="15%" max="45%" data-testid="cp-0">
+            Nav
+          </Splitter.Panel>
+          <Splitter.Panel defaultSize="50%" data-testid="cp-1">
+            Main
+          </Splitter.Panel>
+          <Splitter.Panel resizable={false} defaultSize="25%" data-testid="cp-2">
+            Fixed Inspector
+          </Splitter.Panel>
+        </Splitter>
+      </ThemeProvider>,
+    );
+    expect(
+      screen.getByTestId('combo-splitter').getAttribute('data-splitter-layout'),
+    ).toBe('vertical');
+  });
 });

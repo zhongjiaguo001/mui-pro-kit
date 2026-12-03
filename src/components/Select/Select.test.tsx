@@ -472,4 +472,84 @@ describe('Select — Phase 3: Performance & Smoothness', () => {
     }
     expect(document.head.querySelectorAll('style').length).toBe(styleCountBefore);
   });
+
+  it('supports combined tags + tokenSeparators + filterSort + maxCount + maxTagCount + labelInValue + allowClear and zero-style virtual scrolling', () => {
+    const onChange = vi.fn();
+    renderSelect(
+      <Select
+        data-testid="combo-select"
+        mode="tags"
+        tokenSeparators={[',']}
+        labelInValue
+        allowClear
+        maxCount={3}
+        maxTagCount={2}
+        filterSort={(a, b) =>
+          String(a.label ?? '').localeCompare(String(b.label ?? ''))
+        }
+        options={[
+          { value: 'zeta', label: 'Zeta' },
+          { value: 'alpha', label: 'Alpha' },
+          { value: 'beta', label: 'Beta' },
+        ]}
+        onChange={onChange}
+      />,
+    );
+
+    const root = screen.getByTestId('combo-select');
+    const input = root.querySelector<HTMLInputElement>('input')!;
+    fireEvent.click(root);
+
+    // filterSort orders options alphabetically: Alpha, Beta, Zeta
+    const optionTexts = Array.from(document.querySelectorAll('[role="option"]')).map(
+      (el) => el.textContent,
+    );
+    expect(optionTexts).toEqual(['Alpha', 'Beta', 'Zeta']);
+
+    // Split two tags via comma separator, then add one more up to maxCount=3
+    fireEvent.change(input, { target: { value: 'alpha,custom1,' } });
+    expect(root.querySelector('[data-select-count="true"]')?.textContent).toBe('2/3');
+
+    fireEvent.change(input, { target: { value: 'beta,' } });
+    expect(root.querySelector('[data-select-count="true"]')?.textContent).toBe('3/3');
+    // maxTagCount=2 collapses 3rd tag into +1 overflow chip
+    expect(root.querySelector('[data-select-max-tag="true"]')?.textContent).toBe('+1');
+    // labelInValue emits { value, label } objects
+    const lastValues = onChange.mock.calls[onChange.mock.calls.length - 1][0];
+    expect(lastValues).toHaveLength(3);
+    expect(lastValues[0]).toEqual(expect.objectContaining({ value: 'alpha' }));
+
+    // Clear resets everything cleanly
+    fireEvent.click(screen.getByLabelText('清空选择'));
+    expect(root.querySelector('[data-select-count="true"]')?.textContent).toBe('0/3');
+
+    // Separate 10,000-option virtual scroll perf test
+    const huge = Array.from({ length: 10000 }, (_, i) => ({
+      value: `v-${i}`,
+      label: `Option #${i}`,
+    }));
+    renderSelect(
+      <Select
+        data-testid="scroll-select"
+        options={huge}
+        listHeight={252}
+        listItemHeight={36}
+      />,
+    );
+    fireEvent.click(screen.getByTestId('scroll-select'));
+    const listbox = screen.getAllByRole('listbox').pop()!;
+    const stylesBeforeScroll = document.head.querySelectorAll('style').length;
+
+    for (let step = 1; step <= 12; step += 1) {
+      listbox.scrollTop = step * 3600;
+      fireEvent.scroll(listbox);
+    }
+
+    const renderedOpts = listbox.querySelectorAll('[role="option"]').length;
+    expect(renderedOpts).toBeGreaterThan(0);
+    expect(renderedOpts).toBeLessThan(30);
+    expect(document.head.querySelectorAll('style').length).toBe(
+      stylesBeforeScroll,
+    );
+  });
 });

@@ -245,4 +245,91 @@ describe('Message — Phases 1-3: Functional, Interaction & Performance Testing'
     expect(updatedCard.textContent).toContain('Updated styled message');
     expect(window.getComputedStyle(updatedCard).borderRadius).toBe('24px');
   });
+
+  it('Phase 5: supports scoped getContainer + rtl + maxCount eviction + memoized sibling isolation with zero style explosion', () => {
+    const scopeEl = document.createElement('div');
+    scopeEl.setAttribute('data-testid', 'scoped-host');
+    document.body.appendChild(scopeEl);
+
+    let apiRef!: ReturnType<typeof useMessage>[0];
+    const renderCounts = { a: 0, b: 0 };
+    const TrackedContent: React.FC<{ id: 'a' | 'b'; text: string }> = ({
+      id,
+      text,
+    }) => {
+      renderCounts[id] += 1;
+      return <span>{text}</span>;
+    };
+
+    const Harness: React.FC = () => {
+      const [api, holder] = useMessage({
+        getContainer: () => scopeEl,
+        rtl: true,
+        maxCount: 3,
+      });
+      apiRef = api;
+      return <>{holder}</>;
+    };
+
+    try {
+      render(
+        <ThemeProvider theme={createTheme()}>
+          <Harness />
+        </ThemeProvider>,
+      );
+
+      act(() => {
+        apiRef.open({
+          key: 'k-a',
+          type: 'loading',
+          content: <TrackedContent id="a" text="Loading A" />,
+          duration: 0,
+        });
+        apiRef.open({
+          key: 'k-b',
+          type: 'info',
+          content: <TrackedContent id="b" text="Static B" />,
+          duration: 0,
+        });
+      });
+
+      const scopedContainer = scopeEl.querySelector<HTMLElement>(
+        '[data-testid="mui-message-container"]',
+      )!;
+      expect(scopedContainer).not.toBeNull();
+      expect(scopedContainer.getAttribute('data-message-scoped')).toBe('true');
+      expect(scopedContainer.classList.contains('mui-message-rtl')).toBe(true);
+      expect(renderCounts.a).toBe(1);
+      expect(renderCounts.b).toBe(1);
+
+      const styleCountWarm = document.head.querySelectorAll('style').length;
+
+      // In-place update on key `k-a` must NOT re-render untouched sibling `k-b` (React.memo isolation)
+      act(() => {
+        apiRef.open({
+          key: 'k-a',
+          type: 'success',
+          content: <TrackedContent id="a" text="Done A" />,
+          duration: 0,
+        });
+      });
+      expect(scopeEl.textContent).toContain('Done A');
+      expect(renderCounts.a).toBe(2);
+      expect(renderCounts.b).toBe(1);
+
+      // Burst 30 messages into maxCount=3 scoped container -> bounded active nodes & zero style explosion
+      act(() => {
+        for (let i = 0; i < 30; i += 1) {
+          apiRef.info({ content: `Scoped Burst ${i}`, duration: 0, key: `b-${i}` });
+        }
+      });
+      const activeScoped = scopeEl.querySelectorAll('[data-closing="false"]');
+      expect(activeScoped.length).toBe(3);
+      expect(document.head.querySelectorAll('style').length).toBe(
+        styleCountWarm,
+      );
+    } finally {
+      scopeEl.remove();
+    }
+  });
 });

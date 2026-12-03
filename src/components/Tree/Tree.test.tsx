@@ -602,4 +602,107 @@ describe('Tree — Functional, Interaction, A11y & Virtualization', () => {
     fireEvent.click(screen.getByText('Rerender 1'));
     expect(betaRenders).toBe(1);
   });
+
+  it('Phase 5: supports combined checkable + async loadData + filterTreeNode highlight + showLine + zero <style> injection on virtual interactions', async () => {
+    function CombinedTreeHarness() {
+      const [data, setData] = useState<TreeDataNode[]>([
+        { key: 'root-a', title: 'Platform' },
+        { key: 'root-b', title: 'Finance', isLeaf: true },
+      ]);
+      const [search, setSearch] = useState('');
+
+      const handleLoadData = async (node: TreeDataNode) => {
+        if (node.key === 'root-a') {
+          setData((prev) =>
+            updateTreeChildren(prev, 'root-a', [
+              { key: 'child-1', title: 'Auth Service', isLeaf: true },
+              { key: 'child-2', title: 'Billing Gateway', isLeaf: true },
+            ]),
+          );
+        }
+      };
+
+      return (
+        <>
+          <input
+            aria-label="搜索树节点"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+          <Tree
+            checkable
+            showLine
+            treeData={data}
+            loadData={handleLoadData}
+            filterTreeNode={(node) =>
+              Boolean(
+                search &&
+                  String(node.title).toLowerCase().includes(search.toLowerCase()),
+              )
+            }
+          />
+        </>
+      );
+    }
+
+    renderTree(<CombinedTreeHarness />);
+
+    // 1. Expand Platform -> triggers async loadData & inserts 2 children
+    const platformRow = screen.getByRole('treeitem', { name: /Platform/i });
+    const switcher = platformRow.querySelector<HTMLElement>(
+      '[data-interactive="true"]',
+    )!;
+    fireEvent.click(switcher);
+
+    await waitFor(() => {
+      expect(screen.getByText('Auth Service')).toBeTruthy();
+      expect(screen.getByText('Billing Gateway')).toBeTruthy();
+    });
+
+    // 2. Check one newly loaded child -> parent Platform becomes indeterminate (aria-checked="mixed")
+    const authRow = screen.getByRole('treeitem', { name: /Auth Service/i });
+    fireEvent.click(authRow.querySelector('input[type="checkbox"]')!);
+    expect(
+      screen.getByRole('treeitem', { name: /Platform/i }).getAttribute('aria-checked'),
+    ).toBe('mixed');
+
+    // 3. Filter highlight marks matching node via data-matched="true"
+    fireEvent.change(screen.getByLabelText('搜索树节点'), {
+      target: { value: 'billing' },
+    });
+    const billingRow = screen.getByRole('treeitem', { name: /Billing Gateway/i });
+    expect(billingRow.querySelector('[data-matched="true"]')).not.toBeNull();
+
+    // 4. Virtualized 5,000-node tree: checking & scrolling injects zero new <style> tags
+    const largeTree: TreeDataNode[] = Array.from({ length: 5000 }, (_, i) => ({
+      key: `n-${i}`,
+      title: `Node ${i}`,
+      isLeaf: true,
+    }));
+    renderTree(
+      <Tree
+        data-testid="perf-tree"
+        checkable
+        height={300}
+        itemHeight={34}
+        treeData={largeTree}
+      />,
+    );
+    const treeEl = screen.getByTestId('perf-tree');
+    // Warm up checked state style once
+    const firstCheckbox = treeEl.querySelector<HTMLInputElement>(
+      'input[type="checkbox"]',
+    )!;
+    fireEvent.click(firstCheckbox);
+
+    const stylesAfterWarmup = document.head.querySelectorAll('style').length;
+    for (let step = 1; step <= 10; step += 1) {
+      treeEl.scrollTop = step * 1700;
+      fireEvent.scroll(treeEl);
+    }
+    expect(treeEl.querySelectorAll('[role="treeitem"]').length).toBeLessThan(35);
+    expect(document.head.querySelectorAll('style').length).toBe(
+      stylesAfterWarmup,
+    );
+  });
 });
