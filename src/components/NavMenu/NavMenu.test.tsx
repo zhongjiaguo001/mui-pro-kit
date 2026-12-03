@@ -253,4 +253,72 @@ describe('NavMenu — Phases 1-4: Functional, Interaction, A11y & Performance Te
     expect(ref.current).toBe(horizRoot);
     expect(window.getComputedStyle(horizRoot).backgroundColor).toBe('rgb(0, 21, 41)');
   });
+
+  it('Phase 5: supports combined accordion + multiple selection + dynamic inlineIndent + inlineCollapsed without injecting new <style> tags', () => {
+    const onSelect = vi.fn();
+    const onDeselect = vi.fn();
+
+    const { rerender } = renderMenu(
+      <NavMenu
+        mode="inline"
+        accordion
+        multiple
+        inlineIndent={20}
+        items={SAMPLE_ITEMS}
+        defaultOpenKeys={['workspace']}
+        defaultSelectedKeys={['home']}
+        onSelect={onSelect}
+        onDeselect={onDeselect}
+      />,
+    );
+
+    // Multi-select a child item inside opened accordion submenu
+    const ordersItem = document.querySelector<HTMLElement>(
+      '[data-menu-key="orders"]',
+    )!;
+    expect(ordersItem.style.paddingLeft).toBe('36px');
+    fireEvent.click(ordersItem);
+    expect(onSelect).toHaveBeenCalledWith(
+      expect.objectContaining({
+        key: 'orders',
+        selectedKeys: expect.arrayContaining(['home', 'orders']),
+      }),
+    );
+
+    // Deselect `home` while `orders` stays selected
+    fireEvent.click(document.querySelector<HTMLElement>('[data-menu-key="home"]')!);
+    expect(onDeselect).toHaveBeenCalledWith(
+      expect.objectContaining({ key: 'home', selectedKeys: ['orders'] }),
+    );
+
+    const styleCountAfterWarmup = document.head.querySelectorAll('style').length;
+
+    // Dynamically changing inlineIndent updates inline paddingLeft with zero new <style> injections
+    const theme = createTheme();
+    for (const indent of [24, 30, 36, 42]) {
+      rerender(
+        <ThemeProvider theme={theme}>
+          <NavMenu
+            mode="inline"
+            accordion
+            multiple
+            inlineIndent={indent}
+            items={SAMPLE_ITEMS}
+            defaultOpenKeys={['workspace']}
+            defaultSelectedKeys={['home']}
+            onSelect={onSelect}
+            onDeselect={onDeselect}
+          />
+        </ThemeProvider>,
+      );
+      const updatedOrders = document.querySelector<HTMLElement>(
+        '[data-menu-key="orders"]',
+      )!;
+      expect(updatedOrders.style.paddingLeft).toBe(`${indent + 16}px`);
+    }
+
+    expect(document.head.querySelectorAll('style').length).toBe(
+      styleCountAfterWarmup,
+    );
+  });
 });

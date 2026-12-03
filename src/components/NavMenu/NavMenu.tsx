@@ -973,8 +973,10 @@ export const NavMenu = forwardRef<HTMLDivElement, NavMenuProps>(
             {!isCollapsedRail && item.label != null && item.label !== false && (
               <Typography
                 component="div"
+                style={{
+                  paddingLeft: Math.max(16, (level - 1) * inlineIndent + 16),
+                }}
                 sx={{
-                  pl: `${Math.max(16, (level - 1) * inlineIndent + 16)}px`,
                   pr: 2,
                   py: 0.75,
                   fontSize: '0.75rem',
@@ -1034,7 +1036,7 @@ export const NavMenu = forwardRef<HTMLDivElement, NavMenuProps>(
               data-menu-key={item.key}
               data-submenu-trigger="true"
               className={[navMenuClasses.item, item.className].filter(Boolean).join(' ')}
-              style={item.style}
+              style={{ paddingLeft, ...item.style }}
               disabled={item.disabled}
               aria-expanded={isOpen}
               aria-haspopup="menu"
@@ -1058,7 +1060,6 @@ export const NavMenu = forwardRef<HTMLDivElement, NavMenuProps>(
               sx={{
                 mx: 0.75,
                 my: 0.25,
-                pl: `${paddingLeft}px`,
                 pr: 1.5,
                 py: 0.65,
                 minHeight: 38,
@@ -1148,7 +1149,7 @@ export const NavMenu = forwardRef<HTMLDivElement, NavMenuProps>(
           role="menuitem"
           data-menu-key={item.key}
           className={[navMenuClasses.item, item.className].filter(Boolean).join(' ')}
-          style={item.style}
+          style={{ paddingLeft, ...item.style }}
           disabled={isDisabled}
           selected={isSelected}
           aria-current={isSelected ? 'page' : undefined}
@@ -1169,7 +1170,6 @@ export const NavMenu = forwardRef<HTMLDivElement, NavMenuProps>(
             position: 'relative',
             mx: 0.75,
             my: 0.25,
-            pl: isCollapsedRail ? 0 : `${paddingLeft}px`,
             pr: isCollapsedRail ? 0 : 1.5,
             py: 0.65,
             minHeight: 38,
