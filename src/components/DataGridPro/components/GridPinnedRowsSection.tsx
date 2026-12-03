@@ -240,12 +240,25 @@ function GridPinnedRowsSectionInner<R extends GridValidRowModel>({
                   ]
                     .filter(Boolean)
                     .join(' ')}
+                  style={
+                    isPinned
+                      ? {
+                          width: col.getSize(),
+                          minWidth: col.getSize(),
+                          maxWidth: col.getSize(),
+                          [pinnedInfo.side as 'left' | 'right']:
+                            `${pinnedInfo.offset}px`,
+                        }
+                      : {
+                          width: col.getSize(),
+                          minWidth: col.getSize(),
+                          maxWidth: col.getSize(),
+                        }
+                  }
                   sx={{
                     ...(isPinned
                       ? {
                           position: 'sticky',
-                          [pinnedInfo.side as 'left' | 'right']:
-                            `${pinnedInfo.offset}px`,
                           zIndex: 3,
                           bgcolor: rowBg,
                         }
@@ -253,9 +266,6 @@ function GridPinnedRowsSectionInner<R extends GridValidRowModel>({
                           position: 'relative',
                           zIndex: 1,
                         }),
-                    width: col.getSize(),
-                    minWidth: col.getSize(),
-                    maxWidth: col.getSize(),
                     height: '100%',
                     display: 'flex',
                     alignItems: 'center',

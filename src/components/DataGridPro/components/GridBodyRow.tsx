@@ -146,6 +146,7 @@ export interface GridLazySkeletonRowProps<R extends GridValidRowModel> {
   absIndex: number;
   rowHeight: number;
   visualLeafColumns: Column<DataGridFeatures, R, unknown>[];
+  columnSizing?: Record<string, number>;
 }
 
 function GridLazySkeletonRowInner<R extends GridValidRowModel>({
@@ -174,10 +175,8 @@ function GridLazySkeletonRowInner<R extends GridValidRowModel>({
           <Box
             key={`skel-cell-${absIndex}-${col.id}`}
             role="gridcell"
+            style={{ width: w, minWidth: w, maxWidth: w }}
             sx={{
-              width: w,
-              minWidth: w,
-              maxWidth: w,
               px: 1.25,
               display: 'flex',
               alignItems: 'center',

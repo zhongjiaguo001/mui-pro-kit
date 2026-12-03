@@ -828,6 +828,7 @@ function DataGridProInner<R extends GridValidRowModel>(
     isSortedOrFiltered,
     pinnedLayout,
     columnGroupHeaderRows,
+    columnSizing: effectiveColumnSizing,
     columnVisibility,
     selectedIds,
     setRowSelectionModel,
@@ -1702,6 +1703,7 @@ function DataGridProInner<R extends GridValidRowModel>(
       }),
     [
       columnBufferPx,
+      effectiveColumnSizing,
       pinnedLayout,
       scrollMetrics.scrollLeft,
       shouldVirtualizeColumns,
@@ -2331,9 +2333,9 @@ function DataGridProInner<R extends GridValidRowModel>(
           )
         ) : (
         <Box
+          style={{ width: Math.max(totalWidth, 100) }}
           sx={{
             minWidth: '100%',
-            width: Math.max(totalWidth, 100),
             display: 'flex',
             flexDirection: 'column',
           }}
@@ -2434,10 +2436,10 @@ function DataGridProInner<R extends GridValidRowModel>(
                           : null,
                       )}
                       {columnWindow.leftSpacerWidth > 0 && (
-                        <Box
+                        <div
                           aria-hidden="true"
                           data-col-spacer="left"
-                          sx={{
+                          style={{
                             width: columnWindow.leftSpacerWidth,
                             minWidth: columnWindow.leftSpacerWidth,
                             flexShrink: 0,
@@ -2450,10 +2452,10 @@ function DataGridProInner<R extends GridValidRowModel>(
                           : null,
                       )}
                       {columnWindow.rightSpacerWidth > 0 && (
-                        <Box
+                        <div
                           aria-hidden="true"
                           data-col-spacer="right"
-                          sx={{
+                          style={{
                             width: columnWindow.rightSpacerWidth,
                             minWidth: columnWindow.rightSpacerWidth,
                             flexShrink: 0,
@@ -2617,10 +2619,10 @@ function DataGridProInner<R extends GridValidRowModel>(
                 }}
               >
                 {virtualWindow.topSpacerHeight > 0 && (
-                  <Box
+                  <div
                     aria-hidden="true"
                     data-virtual-spacer="top"
-                    sx={{
+                    style={{
                       height: `${virtualWindow.topSpacerHeight}px`,
                       flexShrink: 0,
                     }}
@@ -2636,6 +2638,7 @@ function DataGridProInner<R extends GridValidRowModel>(
                         absIndex={entry.absIndex}
                         rowHeight={densityMetrics.rowHeight}
                         visualLeafColumns={visualLeafColumns}
+                        columnSizing={effectiveColumnSizing}
                       />
                     );
                   }
@@ -2795,10 +2798,10 @@ function DataGridProInner<R extends GridValidRowModel>(
                   );
                 })}
                 {virtualWindow.bottomSpacerHeight > 0 && (
-                  <Box
+                  <div
                     aria-hidden="true"
                     data-virtual-spacer="bottom"
-                    sx={{
+                    style={{
                       height: `${virtualWindow.bottomSpacerHeight}px`,
                       flexShrink: 0,
                     }}

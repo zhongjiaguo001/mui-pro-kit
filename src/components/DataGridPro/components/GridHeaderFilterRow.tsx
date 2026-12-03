@@ -152,26 +152,37 @@ export function GridHeaderFilterRow<R extends GridValidRowModel>({
               ? normalizeValueOptions(colDef?.valueOptions)
               : [];
 
+          const colSize = header.getSize();
           return (
             <Box
               key={`hdr-filter-${header.id}`}
               role="columnheader"
               className="MuiDataGrid-headerFilterCell"
+              style={
+                isPinned
+                  ? {
+                      width: colSize,
+                      minWidth: colSize,
+                      maxWidth: colSize,
+                      [pinnedInfo.side as 'left' | 'right']:
+                        `${pinnedInfo.offset}px`,
+                    }
+                  : {
+                      width: colSize,
+                      minWidth: colSize,
+                      maxWidth: colSize,
+                    }
+              }
               sx={{
                 ...(isPinned
                   ? {
                       position: 'sticky',
-                      [pinnedInfo.side as 'left' | 'right']:
-                        `${pinnedInfo.offset}px`,
                       zIndex: 4,
                     }
                   : {
                       position: 'relative',
                       zIndex: 2,
                     }),
-                width: header.getSize(),
-                minWidth: header.getSize(),
-                maxWidth: header.getSize(),
                 height: '100%',
                 display: 'flex',
                 alignItems: 'center',
@@ -539,9 +550,9 @@ export function GridHeaderFilterRow<R extends GridValidRowModel>({
       >
         {isColVirtualized && leftHeaders.map((h) => renderHeaderFilterCell(h))}
         {isColVirtualized && columnWindow && columnWindow.leftSpacerWidth > 0 && (
-          <Box
+          <div
             aria-hidden="true"
-            sx={{
+            style={{
               width: columnWindow.leftSpacerWidth,
               minWidth: columnWindow.leftSpacerWidth,
               flexShrink: 0,
@@ -550,9 +561,9 @@ export function GridHeaderFilterRow<R extends GridValidRowModel>({
         )}
         {centerHeaders.map((h) => renderHeaderFilterCell(h))}
         {isColVirtualized && columnWindow && columnWindow.rightSpacerWidth > 0 && (
-          <Box
+          <div
             aria-hidden="true"
-            sx={{
+            style={{
               width: columnWindow.rightSpacerWidth,
               minWidth: columnWindow.rightSpacerWidth,
               flexShrink: 0,

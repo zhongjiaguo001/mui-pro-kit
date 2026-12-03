@@ -672,20 +672,38 @@ export function useDataGridPro<R extends GridValidRowModel>(
         | ((old: ColumnSizingState) => ColumnSizingState),
     ) => {
       const prev = columnSizingRef.current;
-      const next = typeof updater === 'function' ? updater(prev) : updater;
-      if (Object.is(next, prev)) return;
+      const rawNext = typeof updater === 'function' ? updater(prev) : updater;
+      if (Object.is(rawNext, prev)) return;
+
+      const latestCols = columnsRef.current;
+      const next: ColumnSizingState = {};
+      let changed = Object.keys(rawNext).length !== Object.keys(prev).length;
+      const changedCols: Array<{ colDef: GridColDef<R>; width: number }> = [];
+
+      for (const [field, rawWidth] of Object.entries(rawNext)) {
+        if (typeof rawWidth !== 'number' || !Number.isFinite(rawWidth)) {
+          continue;
+        }
+        const colDef = latestCols.find((c) => c.field === field);
+        const minW = colDef?.minWidth ?? DEFAULT_MIN_COLUMN_WIDTH;
+        const maxW = colDef?.maxWidth ?? DEFAULT_MAX_COLUMN_WIDTH;
+        const clamped = Math.min(maxW, Math.max(minW, rawWidth));
+        next[field] = clamped;
+        if (prev[field] !== clamped) {
+          changed = true;
+          if (colDef) {
+            changedCols.push({ colDef, width: clamped });
+          }
+        }
+      }
+
+      if (!changed) return;
       columnSizingRef.current = next;
       setColumnSizingState(next);
       const cb = onColumnWidthChangeRef.current;
       if (cb) {
-        const latestCols = columnsRef.current;
-        for (const [field, width] of Object.entries(next)) {
-          if (prev[field] !== width && typeof width === 'number') {
-            const colDef = latestCols.find((c) => c.field === field);
-            if (colDef) {
-              cb({ colDef, width });
-            }
-          }
+        for (const item of changedCols) {
+          cb(item);
         }
       }
     },
@@ -1288,6 +1306,7 @@ export function useDataGridPro<R extends GridValidRowModel>(
     );
   }, [
     visibleLeafColumns,
+    effectiveColumnSizing,
     effectiveColumnPinning.start,
     effectiveColumnPinning.end,
   ]);
@@ -1303,7 +1322,12 @@ export function useDataGridPro<R extends GridValidRowModel>(
       columnGroupingModel,
       pinnedLayout,
     );
-  }, [visibleLeafColumns, columnGroupingModel, pinnedLayout]);
+  }, [
+    visibleLeafColumns,
+    effectiveColumnSizing,
+    columnGroupingModel,
+    pinnedLayout,
+  ]);
 
   // Unified Tree Data & Row Grouping expansion + flattened hierarchy rows
   const rowGroupingKey = rowGroupingModel.join('|');
@@ -2025,8 +2049,7 @@ export function useDataGridPro<R extends GridValidRowModel>(
 
   const setColumnWidth = useCallback(
     (field: string, width: number) => {
-      const clamped = Math.max(48, Math.round(width));
-      setColumnSizing((prev) => ({ ...prev, [field]: clamped }));
+      setColumnSizing((prev) => ({ ...prev, [field]: Math.round(width) }));
     },
     [setColumnSizing],
   );
@@ -2056,6 +2079,7 @@ export function useDataGridPro<R extends GridValidRowModel>(
     isSortedOrFiltered,
     pinnedLayout,
     columnGroupHeaderRows,
+    columnSizing: effectiveColumnSizing,
     columnVisibility,
     selectedIds,
     setRowSelectionModel,

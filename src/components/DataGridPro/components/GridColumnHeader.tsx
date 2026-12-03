@@ -159,10 +159,23 @@ export function GridColumnHeader<R extends GridValidRowModel>({
   const hasLeftSectionBorder = isLeftBoundary && showPinnedBorder;
   const hasRightSectionBorder = isRightBoundary && showPinnedBorder;
 
+  const headerWidth = header.getSize();
+  const stickyPositionStyle: React.CSSProperties = isPinned
+    ? {
+        width: headerWidth,
+        minWidth: headerWidth,
+        maxWidth: headerWidth,
+        [pinnedInfo.side as 'left' | 'right']: `${pinnedInfo.offset}px`,
+      }
+    : {
+        width: headerWidth,
+        minWidth: headerWidth,
+        maxWidth: headerWidth,
+      };
+
   const stickyStyles: Record<string, unknown> = isPinned
     ? {
         position: 'sticky',
-        [pinnedInfo.side as 'left' | 'right']: `${pinnedInfo.offset}px`,
         zIndex: 4,
       }
     : {
@@ -222,7 +235,13 @@ export function GridColumnHeader<R extends GridValidRowModel>({
       data-field={column.id}
       draggable={canReorder && !isResizing}
       onDragStart={(e) => {
-        if (!canReorder || isResizing) {
+        if (
+          !canReorder ||
+          isResizing ||
+          (e.target as HTMLElement | null)?.closest?.(
+            '.MuiDataGrid-columnSeparator',
+          )
+        ) {
           e.preventDefault();
           return;
         }
@@ -250,11 +269,9 @@ export function GridColumnHeader<R extends GridValidRowModel>({
       onDragEnd={() => {
         onColumnDragEnd?.();
       }}
+      style={stickyPositionStyle}
       sx={{
         ...stickyStyles,
-        width: header.getSize(),
-        minWidth: header.getSize(),
-        maxWidth: header.getSize(),
         height: densityMetrics.headerHeight,
         display: 'flex',
         alignItems: 'center',
@@ -542,12 +559,16 @@ export function GridColumnHeader<R extends GridValidRowModel>({
           className="MuiDataGrid-columnSeparator"
           draggable={false}
           onMouseDown={(e) => {
+            e.preventDefault();
             e.stopPropagation();
             header.getResizeHandler()(e);
           }}
           onTouchStart={(e) => {
             e.stopPropagation();
             header.getResizeHandler()(e);
+          }}
+          onClick={(e) => {
+            e.stopPropagation();
           }}
           onDoubleClick={(e) => {
             e.stopPropagation();
@@ -574,16 +595,17 @@ export function GridColumnHeader<R extends GridValidRowModel>({
         >
           <Box
             className="MuiDataGrid-separatorIcon"
+            data-resizing={isResizing ? 'true' : undefined}
             sx={{
               width: '2px',
-              height: isResizing ? '28px' : '18px',
+              height: '18px',
               borderRadius: '1px',
-              bgcolor: isResizing
-                ? palette.primary
-                : hasLeftSectionBorder
-                  ? 'transparent'
-                  : palette.border,
+              bgcolor: hasLeftSectionBorder ? 'transparent' : palette.border,
               transition: 'background-color 140ms ease, height 140ms ease',
+              '&[data-resizing="true"]': {
+                height: '28px',
+                bgcolor: palette.primary,
+              },
             }}
           />
         </Box>

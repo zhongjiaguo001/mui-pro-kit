@@ -77,21 +77,30 @@ export function GridColumnGroupHeaderRow({
             ]
               .filter(Boolean)
               .join(' ')}
+            style={
+              isPinned
+                ? {
+                    width: cell.width,
+                    minWidth: cell.width,
+                    maxWidth: cell.width,
+                    [cell.pinnedSide as 'left' | 'right']: `${cell.pinnedOffset}px`,
+                  }
+                : {
+                    width: cell.width,
+                    minWidth: cell.width,
+                    maxWidth: cell.width,
+                  }
+            }
             sx={{
               ...(isPinned
                 ? {
                     position: 'sticky',
-                    [cell.pinnedSide as 'left' | 'right']:
-                      `${cell.pinnedOffset}px`,
                     zIndex: 4,
                   }
                 : {
                     position: 'relative',
                     zIndex: 2,
                   }),
-              width: cell.width,
-              minWidth: cell.width,
-              maxWidth: cell.width,
               height: '100%',
               display: 'flex',
               alignItems: 'center',

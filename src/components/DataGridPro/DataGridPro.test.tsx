@@ -647,4 +647,344 @@ describe('DataGridPro — Phases 1-4: Functional, Interaction, A11y & Performanc
     });
     expect(screen.getByTestId('datagrid-pro-root').getAttribute('data-density')).toBe('compact');
   });
+
+  it('Phase 6: live column resize updates header, memoized body rows, pinned offsets, column groups, header filters, and aggregation footer immediately with zero <style> injections', () => {
+    const origRaf = window.requestAnimationFrame;
+    const origCancelRaf = window.cancelAnimationFrame;
+    // Queue rAF callbacks cleanly so callers that store the returned id before cb executes work like a real browser
+    let nextRafId = 1;
+    const rafQueue = new Map<number, FrameRequestCallback>();
+    window.requestAnimationFrame = (cb: FrameRequestCallback) => {
+      const id = nextRafId++;
+      rafQueue.set(id, cb);
+      return id;
+    };
+    window.cancelAnimationFrame = (id: number) => {
+      rafQueue.delete(id);
+    };
+    const flushRaf = () => {
+      const batch = Array.from(rafQueue.entries());
+      rafQueue.clear();
+      for (const [, cb] of batch) {
+        cb(performance.now());
+      }
+    };
+
+    try {
+      const onColumnWidthChange = vi.fn();
+      const statusRenderSpy = vi.fn(({ value }: { value: unknown }) => (
+        <span>{String(value)}</span>
+      ));
+      let apiRefHandle!: ReturnType<typeof useGridApiRef<SampleRow>>;
+
+      const cols: GridColDef<SampleRow>[] = [
+        {
+          field: 'name',
+          headerName: '订单名称',
+          width: 180,
+          minWidth: 100,
+          maxWidth: 320,
+        },
+        { field: 'amount', headerName: '金额', type: 'number', width: 120 },
+        {
+          field: 'status',
+          headerName: '状态',
+          width: 140,
+          renderCell: (p) => statusRenderSpy(p),
+        },
+      ];
+
+      const Harness: React.FC = () => {
+        const apiRef = useGridApiRef<SampleRow>();
+        apiRefHandle = apiRef;
+        return (
+          <DataGridPro
+            apiRef={apiRef}
+            rows={SAMPLE_ROWS}
+            columns={cols}
+            headerFilters
+            pinnedColumns={{ left: ['name', 'amount'] }}
+            columnGroupingModel={[
+              {
+                groupId: 'core-info',
+                headerName: '核心信息',
+                children: [{ field: 'name' }, { field: 'amount' }],
+              },
+            ]}
+            aggregationModel={{ amount: 'sum' }}
+            onColumnWidthChange={onColumnWidthChange}
+          />
+        );
+      };
+
+      renderGrid(<Harness />);
+
+      const nameHeader = document.querySelector<HTMLElement>(
+        '[role="columnheader"][data-field="name"]',
+      )!;
+      const amountHeader = document.querySelector<HTMLElement>(
+        '[role="columnheader"][data-field="amount"]',
+      )!;
+      const groupHeader = document.querySelector<HTMLElement>(
+        '[data-group-id="core-info"]',
+      )!;
+      const separator = nameHeader.querySelector<HTMLElement>(
+        '.MuiDataGrid-columnSeparator',
+      )!;
+
+      const getBodyCells = (field: string) =>
+        Array.from(
+          document.querySelectorAll<HTMLElement>(
+            `.MuiDataGrid-virtualScrollerRenderZone [role="gridcell"][data-field="${field}"]`,
+          ),
+        );
+      const getAggCell = (field: string) =>
+        document.querySelector<HTMLElement>(
+          `[data-testid="aggregation-footer-row"] [role="gridcell"][data-field="${field}"]`,
+        )!;
+
+      expect(nameHeader.style.width).toBe('180px');
+      expect(amountHeader.style.left).toBe('180px');
+      expect(groupHeader.style.width).toBe('300px');
+      expect(getBodyCells('name').every((el) => el.style.width === '180px')).toBe(true);
+      expect(getBodyCells('amount').every((el) => el.style.left === '180px')).toBe(true);
+      expect(getAggCell('name').style.width).toBe('180px');
+
+      // Warm up & capture baseline counts
+      const styleCountBeforeDrag = document.head.querySelectorAll('style').length;
+      const statusRendersBeforeDrag = statusRenderSpy.mock.calls.length;
+
+      // Start dragging separator (must preventDefault to avoid parent draggable hijack)
+      const mouseDownEvent = new MouseEvent('mousedown', {
+        bubbles: true,
+        cancelable: true,
+        clientX: 180,
+      });
+      act(() => {
+        separator.dispatchEvent(mouseDownEvent);
+      });
+      expect(mouseDownEvent.defaultPrevented).toBe(true);
+
+      // Drag incrementally across 5 frames (+20px each -> +100px total = 280px)
+      for (const nextX of [200, 220, 240, 260, 280]) {
+        act(() => {
+          fireEvent.mouseMove(document, { clientX: nextX });
+          flushRaf();
+        });
+      }
+
+      // BEFORE mouseup (no external re-render!), EVERY surface must already match 280px
+      expect(nameHeader.style.width).toBe('280px');
+      expect(amountHeader.style.left).toBe('280px');
+      expect(groupHeader.style.width).toBe('400px');
+      expect(getBodyCells('name').every((el) => el.style.width === '280px')).toBe(true);
+      expect(getBodyCells('amount').every((el) => el.style.left === '280px')).toBe(true);
+      expect(getAggCell('name').style.width).toBe('280px');
+
+      const filterCells = document.querySelectorAll<HTMLElement>(
+        '.MuiDataGrid-headerFilterCell',
+      );
+      expect(filterCells[0].style.width).toBe('280px');
+
+      // Drag past maxWidth (320) -> must clamp cleanly to 320px
+      act(() => {
+        fireEvent.mouseMove(document, { clientX: 600 });
+        flushRaf();
+      });
+      expect(nameHeader.style.width).toBe('320px');
+      expect(getBodyCells('name').every((el) => el.style.width === '320px')).toBe(true);
+      expect(onColumnWidthChange).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          colDef: expect.objectContaining({ field: 'name' }),
+          width: 320,
+        }),
+      );
+
+      // Release mouse & fire click on separator -> must NOT accidentally trigger header sorting
+      act(() => {
+        fireEvent.mouseUp(document, { clientX: 600 });
+        fireEvent.click(separator);
+      });
+      expect(nameHeader.getAttribute('aria-sort')).toBe('none');
+
+      // Zero Emotion <style> tag injections during entire drag sequence
+      expect(document.head.querySelectorAll('style').length).toBe(
+        styleCountBeforeDrag,
+      );
+      // Unchanged non-pinned column (`status`) cells stay memo-isolated
+      expect(statusRenderSpy.mock.calls.length).toBe(statusRendersBeforeDrag);
+
+      // Double-click separator resets back to 180px on header AND body rows immediately
+      act(() => {
+        fireEvent.doubleClick(separator);
+      });
+      expect(nameHeader.style.width).toBe('180px');
+      expect(getBodyCells('name').every((el) => el.style.width === '180px')).toBe(true);
+
+      // Imperative apiRef.setColumnWidth updates header AND body rows immediately (and clamps minWidth)
+      act(() => {
+        apiRefHandle.current?.setColumnWidth('name', 50);
+      });
+      expect(nameHeader.style.width).toBe('100px');
+      expect(getBodyCells('name').every((el) => el.style.width === '100px')).toBe(true);
+    } finally {
+      window.requestAnimationFrame = origRaf;
+      window.cancelAnimationFrame = origCancelRaf;
+    }
+  });
+
+  it('Phase 6: supports combined multi-feature session (header filter + sort + selection + column resize + inline edit + state restore)', async () => {
+    let apiRefHandle!: ReturnType<typeof useGridApiRef<SampleRow>>;
+
+    const MultiFeatureHarness: React.FC = () => {
+      const apiRef = useGridApiRef<SampleRow>();
+      apiRefHandle = apiRef;
+      const [rows, setRows] = React.useState<SampleRow[]>(SAMPLE_ROWS);
+      return (
+        <DataGridPro
+          apiRef={apiRef}
+          rows={rows}
+          columns={SAMPLE_COLUMNS}
+          checkboxSelection
+          headerFilters
+          processRowUpdate={(nextRow) => {
+            setRows((prev) =>
+              prev.map((r) => (r.id === nextRow.id ? nextRow : r)),
+            );
+            return nextRow;
+          }}
+        />
+      );
+    };
+
+    renderGrid(<MultiFeatureHarness />);
+
+    // 1. Filter via header filter input for "Alpha"
+    const nameFilterInput = screen.getByLabelText('列头筛选 订单名称');
+    fireEvent.change(nameFilterInput, { target: { value: 'Alpha' } });
+    expect(screen.getByText('Alpha Order')).toBeTruthy();
+    expect(screen.queryByText('Beta Order')).toBeNull();
+
+    // 2. Resize column while filtered & verify visible body cell matches
+    act(() => {
+      apiRefHandle.current?.setColumnWidth('name', 260);
+    });
+    const visibleNameCell = document.querySelector<HTMLElement>(
+      '.MuiDataGrid-virtualScrollerRenderZone [role="gridcell"][data-field="name"]',
+    )!;
+    expect(visibleNameCell.style.width).toBe('260px');
+
+    // 3. Select the filtered row
+    fireEvent.click(screen.getByLabelText('选择行 1'));
+    expect(apiRefHandle.current?.getSelectedRows().map((r) => r.id)).toEqual([1]);
+
+    // 4. Inline edit the cell while selected & resized
+    fireEvent.doubleClick(visibleNameCell);
+    const editor = visibleNameCell.querySelector<HTMLInputElement>('input')!;
+    fireEvent.change(editor, { target: { value: 'Alpha Resized' } });
+    fireEvent.keyDown(editor, { key: 'Enter' });
+
+    await waitFor(() => {
+      expect(screen.getByText('Alpha Resized')).toBeTruthy();
+    });
+
+    // 5. Export state, reset widths, clear filter, then restore state and verify width + filter come back
+    const snapshot = apiRefHandle.current!.exportState();
+    expect(snapshot.columnSizing?.name).toBe(260);
+
+    fireEvent.change(nameFilterInput, { target: { value: '' } });
+    act(() => {
+      apiRefHandle.current?.setColumnWidth('name', 150);
+    });
+    expect(
+      document.querySelector<HTMLElement>(
+        '.MuiDataGrid-virtualScrollerRenderZone [role="gridcell"][data-field="name"]',
+      )!.style.width,
+    ).toBe('150px');
+
+    act(() => {
+      apiRefHandle.current?.restoreState(snapshot);
+    });
+    expect(
+      document.querySelector<HTMLElement>(
+        '.MuiDataGrid-virtualScrollerRenderZone [role="gridcell"][data-field="name"]',
+      )!.style.width,
+    ).toBe('260px');
+  });
+
+  it('Phase 6: virtualizes 500 rows with bounded DOM count and zero new <style> injections across rapid vertical scroll frames', () => {
+    const origRaf = window.requestAnimationFrame;
+    const origCancelRaf = window.cancelAnimationFrame;
+    let nextRafId = 1;
+    const rafQueue = new Map<number, FrameRequestCallback>();
+    window.requestAnimationFrame = (cb: FrameRequestCallback) => {
+      const id = nextRafId++;
+      rafQueue.set(id, cb);
+      return id;
+    };
+    window.cancelAnimationFrame = (id: number) => {
+      rafQueue.delete(id);
+    };
+    const flushRaf = () => {
+      const batch = Array.from(rafQueue.entries());
+      rafQueue.clear();
+      for (const [, cb] of batch) {
+        cb(performance.now());
+      }
+    };
+
+    try {
+      const bigRows: SampleRow[] = Array.from({ length: 500 }, (_, i) => ({
+        id: i + 1,
+        name: `Row ${i + 1}`,
+        amount: (i + 1) * 10,
+        status: i % 2 === 0 ? '已完成' : '待审核',
+      }));
+
+      renderGrid(
+        <DataGridPro
+          rows={bigRows}
+          columns={SAMPLE_COLUMNS}
+          height={320}
+          pagination={false}
+        />,
+      );
+
+      const scroller = document.querySelector<HTMLElement>(
+        '.datagrid-scroller',
+      )!;
+      // Trigger one initial scroll so spacers mount & Emotion caches static rules
+      act(() => {
+        scroller.scrollTop = 260;
+        fireEvent.scroll(scroller);
+        flushRaf();
+      });
+
+      const styleCountAfterWarmup = document.head.querySelectorAll('style').length;
+
+      // Rapidly scroll across 10 different viewport positions
+      for (let step = 2; step <= 11; step += 1) {
+        act(() => {
+          scroller.scrollTop = step * 520;
+          fireEvent.scroll(scroller);
+          flushRaf();
+        });
+      }
+
+      const renderedRows = document.querySelectorAll(
+        '.MuiDataGrid-virtualScrollerRenderZone [role="row"]',
+      ).length;
+      expect(renderedRows).toBeGreaterThan(0);
+      expect(renderedRows).toBeLessThan(45);
+      // Verify scroll actually shifted virtual window past Row 1
+      expect(screen.queryByText('Row 1')).toBeNull();
+      // Virtual top/bottom spacers use inline styles -> zero new <style> tags injected during scroll
+      expect(document.head.querySelectorAll('style').length).toBe(
+        styleCountAfterWarmup,
+      );
+    } finally {
+      window.requestAnimationFrame = origRaf;
+      window.cancelAnimationFrame = origCancelRaf;
+    }
+  });
 });

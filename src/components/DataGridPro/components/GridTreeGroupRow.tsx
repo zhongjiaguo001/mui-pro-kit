@@ -309,12 +309,25 @@ function GridTreeGroupRowInner<R extends GridValidRowModel>({
                 onToggle(node.id);
               }
             }}
+            style={
+              isPinned
+                ? {
+                    width: col.getSize(),
+                    minWidth: col.getSize(),
+                    maxWidth: col.getSize(),
+                    [pinnedInfo.side as 'left' | 'right']:
+                      `${pinnedInfo.offset}px`,
+                  }
+                : {
+                    width: col.getSize(),
+                    minWidth: col.getSize(),
+                    maxWidth: col.getSize(),
+                  }
+            }
             sx={{
               ...(isPinned
                 ? {
                     position: 'sticky',
-                    [pinnedInfo.side as 'left' | 'right']:
-                      `${pinnedInfo.offset}px`,
                     zIndex: 2,
                     bgcolor: rowBg,
                   }
@@ -322,9 +335,6 @@ function GridTreeGroupRowInner<R extends GridValidRowModel>({
                     position: 'relative',
                     zIndex: 1,
                   }),
-              width: col.getSize(),
-              minWidth: col.getSize(),
-              maxWidth: col.getSize(),
               height: '100%',
               display: 'flex',
               alignItems: 'center',
