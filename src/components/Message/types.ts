@@ -1,5 +1,5 @@
 import type React from 'react';
-import type { Theme } from '@mui/material/styles';
+import type { SxProps, Theme } from '@mui/material/styles';
 
 export type NoticeType = 'info' | 'success' | 'error' | 'warning' | 'loading';
 
@@ -20,6 +20,8 @@ export interface ArgsProps {
   className?: string;
   /** Custom inline style applied to the notice card */
   style?: React.CSSProperties;
+  /** MUI system `sx` prop applied to the notice card */
+  sx?: SxProps<Theme>;
   /** Callback fired once when the message closes */
   onClose?: () => void;
   /** Click handler on the notice card */
@@ -86,6 +88,7 @@ export interface MessageRecord {
   icon?: React.ReactNode;
   className?: string;
   style?: React.CSSProperties;
+  sx?: SxProps<Theme>;
   onClose?: () => void;
   onClick?: (e: React.MouseEvent<HTMLDivElement>) => void;
   closable?: boolean;

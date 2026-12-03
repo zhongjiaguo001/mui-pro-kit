@@ -1,4 +1,5 @@
 import type { CSSProperties, KeyboardEvent, MouseEvent, ReactNode } from 'react';
+import type { SxProps, Theme } from '@mui/material/styles';
 
 export type NavMenuMode = 'vertical' | 'horizontal' | 'inline';
 export type NavMenuTheme = 'light' | 'dark';
@@ -116,10 +117,19 @@ export interface NavMenuProps {
   overflowedIndicator?: ReactNode;
   /** Accessible label for the root menu */
   ariaLabel?: string;
+  'aria-label'?: string;
+  'aria-labelledby'?: string;
+  'aria-describedby'?: string;
+  /** Optional root HTML id attribute */
+  id?: string;
+  /** Optional test identifier applied to the root menu container */
+  'data-testid'?: string;
   /** Optional root class name */
   className?: string;
   /** Optional root inline styles */
   style?: CSSProperties;
+  /** MUI system `sx` prop applied to the root menu container */
+  sx?: SxProps<Theme>;
   /** Fired when any leaf menu item is clicked */
   onClick?: (info: NavMenuInfo) => void;
   /** Fired when an item is selected */

@@ -9,12 +9,12 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
-import { styled } from '@mui/material/styles';
+import { styled, useThemeProps } from '@mui/material/styles';
 import FolderOpenOutlinedIcon from '@mui/icons-material/FolderOpenOutlined';
 import FolderOutlinedIcon from '@mui/icons-material/FolderOutlined';
 import InsertDriveFileOutlinedIcon from '@mui/icons-material/InsertDriveFileOutlined';
+import { treeClasses } from './treeClasses';
 import {
   buildTreeIndex,
   calcDropPosition,
@@ -67,7 +67,16 @@ function renderDirectoryDefaultIcon<T extends TreeDataNode>(
   return props.expanded ? DIR_FOLDER_OPEN_ICON : DIR_FOLDER_CLOSED_ICON;
 }
 
-const TreeRootContainer = styled(Box)(({ theme }) => ({
+const TreeRootContainer = styled('div', {
+  name: 'MuiProTree',
+  slot: 'Root',
+  overridesResolver: (_props, styles) =>
+    [
+      styles.empty && { [`& .${treeClasses.empty}`]: styles.empty },
+      styles.node && { [`& .${treeClasses.node}`]: styles.node },
+      styles.root,
+    ].filter(Boolean),
+})(({ theme }) => ({
   position: 'relative',
   outline: 'none',
   fontFamily: theme.typography.fontFamily,
@@ -132,13 +141,14 @@ function createEventNode<T extends TreeDataNode>(
 }
 
 function TreeInner<T extends TreeDataNode = TreeDataNode>(
-  props: TreeProps<T> & {
+  inProps: TreeProps<T> & {
     /** Internal DirectoryTree hook for click/double-click folder expansion + range selection */
     _directoryExpandAction?: false | 'click' | 'doubleClick';
     _isDirectoryTree?: boolean;
   },
   ref: React.ForwardedRef<TreeRef>,
 ) {
+  const props = useThemeProps({ props: inProps, name: 'MuiProTree' });
   const {
     treeData = EMPTY_TREE_DATA as T[],
     fieldNames,
@@ -174,6 +184,9 @@ function TreeInner<T extends TreeDataNode = TreeDataNode>(
     emptyText = 'No data',
     'aria-label': ariaLabel,
     'aria-labelledby': ariaLabelledBy,
+    'aria-describedby': ariaDescribedBy,
+    id,
+    'data-testid': dataTestId,
     className,
     style,
     sx,
@@ -1328,15 +1341,18 @@ function TreeInner<T extends TreeDataNode = TreeDataNode>(
   return (
     <TreeRootContainer
       ref={rootRef}
+      id={id}
+      data-testid={dataTestId}
       role="tree"
       tabIndex={disabled ? -1 : 0}
       aria-label={ariaLabel}
       aria-labelledby={ariaLabelledBy}
+      aria-describedby={ariaDescribedBy}
       aria-multiselectable={multiple || undefined}
       aria-disabled={disabled || undefined}
       aria-activedescendant={activeDescendantId}
       data-virtual={isVirtualized ? 'true' : 'false'}
-      className={className}
+      className={[treeClasses.root, className].filter(Boolean).join(' ')}
       style={{
         ...(height !== undefined ? { height, overflowY: 'auto' } : {}),
         ...style,
@@ -1350,7 +1366,7 @@ function TreeInner<T extends TreeDataNode = TreeDataNode>(
       onScroll={isVirtualized ? handleScroll : undefined}
     >
       {flattenedNodes.length === 0 ? (
-        <TreeEmptyState>
+        <TreeEmptyState className={treeClasses.empty}>
           {typeof emptyText === 'string' ? (
             <Typography variant="body2" color="text.secondary">
               {emptyText}

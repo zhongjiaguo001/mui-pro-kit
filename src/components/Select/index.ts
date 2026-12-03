@@ -1,6 +1,8 @@
 export { Select, default } from './Select';
 export type { SelectCompoundComponent } from './Select';
 export { SelectOption, SelectOptGroup } from './SelectOptions';
+export { selectClasses } from './selectClasses';
+export type { SelectClasses, SelectClassKey } from './selectClasses';
 export {
   buildFlattenedOptions,
   computeVirtualRange,

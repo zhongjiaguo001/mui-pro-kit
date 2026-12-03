@@ -1,4 +1,5 @@
 import React, {
+  forwardRef,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -15,8 +16,10 @@ import ListItemIcon from '@mui/material/ListItemIcon';
 import ListItemText from '@mui/material/ListItemText';
 import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
+import { styled, useTheme, useThemeProps } from '@mui/material/styles';
 import KeyboardArrowDownIcon from '@mui/icons-material/KeyboardArrowDown';
 import MoreHorizIcon from '@mui/icons-material/MoreHoriz';
+import { navMenuClasses } from './navMenuClasses';
 import {
   buildMenuTreeIndex,
   computeHorizontalOverflow,
@@ -33,13 +36,14 @@ import {
   NavMenuPopupSubMenu,
   type PopupMenuSharedContext,
 } from './NavMenuPopupSubMenu';
-import { NAV_MENU_PALETTES } from './themeTokens';
+import { resolveNavMenuPalette } from './themeTokens';
 import type {
   NavMenuExpandIconProps,
   NavMenuItem,
   NavMenuItemLeaf,
   NavMenuProps,
   NavMenuSubMenuItem,
+  NavMenuTheme,
 } from './types';
 
 const useIsomorphicLayoutEffect =
@@ -47,6 +51,48 @@ const useIsomorphicLayoutEffect =
 
 const EMPTY_KEYS: string[] = [];
 const MORE_HORIZ_ICON = <MoreHorizIcon sx={{ fontSize: 20 }} />;
+
+interface NavMenuRootOwnerState {
+  mode: NonNullable<NavMenuProps['mode']>;
+  isCollapsedRail: boolean;
+  bg: string;
+  borderColor: string;
+}
+
+const NavMenuRoot = styled('div', {
+  name: 'MuiProNavMenu',
+  slot: 'Root',
+  overridesResolver: (props, styles) => {
+    const { ownerState } = props as { ownerState: NavMenuRootOwnerState };
+    return [
+      styles.list && { [`& .${navMenuClasses.list}`]: styles.list },
+      styles.item && { [`& .${navMenuClasses.item}`]: styles.item },
+      ownerState.mode === 'horizontal' && styles.horizontal,
+      ownerState.mode === 'vertical' && styles.vertical,
+      ownerState.mode === 'inline' && styles.inline,
+      ownerState.isCollapsedRail && styles.collapsed,
+      styles.root,
+    ].filter(Boolean);
+  },
+})<{ ownerState: NavMenuRootOwnerState }>(({ ownerState }) =>
+  ownerState.mode === 'horizontal'
+    ? {
+        position: 'relative',
+        width: '100%',
+        overflow: 'hidden',
+        backgroundColor: ownerState.bg,
+        borderBottom: `1px solid ${ownerState.borderColor}`,
+      }
+    : {
+        width: ownerState.isCollapsedRail ? 68 : '100%',
+        backgroundColor: ownerState.bg,
+        borderRight: `1px solid ${ownerState.borderColor}`,
+        paddingTop: 8,
+        paddingBottom: 8,
+        transition: 'width 200ms cubic-bezier(0.16, 1, 0.3, 1)',
+        overflowX: 'hidden',
+      },
+);
 
 function useShallowStableArray<T>(value: T[]): T[] {
   const ref = useRef<T[]>(value);
@@ -109,42 +155,74 @@ function renderInlineExpandIcon(
  * ResizeObserver responsive `···` overflow), `light` / `dark` themes, `multiple`
  * selection, `group` / `divider`, `danger` / `disabled` / `extra`, and WAI-ARIA keyboard nav.
  */
-export const NavMenu: React.FC<NavMenuProps> = ({
-  items: rawItems,
-  mode = 'inline',
-  theme = 'light',
-  selectedKeys: rawControlledSelectedKeys,
-  defaultSelectedKeys = EMPTY_KEYS,
-  openKeys: rawControlledOpenKeys,
-  defaultOpenKeys = EMPTY_KEYS,
-  inlineCollapsed = false,
-  inlineIndent = 24,
-  accordion = false,
-  multiple = false,
-  selectable = true,
-  triggerSubMenuAction = 'hover',
-  subMenuOpenDelay = 0.08,
-  subMenuCloseDelay = 0.14,
-  expandIcon,
-  overflowedIndicator,
-  ariaLabel = '导航菜单',
-  className,
-  style,
-  onClick,
-  onSelect,
-  onDeselect,
-  onOpenChange,
-}) => {
-  const items = useShallowStableArray(rawItems);
-  const controlledSelectedKeys = useShallowStableOptionalArray(
-    rawControlledSelectedKeys,
-  );
-  const controlledOpenKeys = useShallowStableOptionalArray(
-    rawControlledOpenKeys,
-  );
-  const palette = NAV_MENU_PALETTES[theme];
+export const NavMenu = forwardRef<HTMLDivElement, NavMenuProps>(
+  function NavMenu(inProps, forwardedRef) {
+    const props = useThemeProps({ props: inProps, name: 'MuiProNavMenu' });
+    const {
+      items: rawItems,
+      mode = 'inline',
+      theme: themeProp,
+      selectedKeys: rawControlledSelectedKeys,
+      defaultSelectedKeys = EMPTY_KEYS,
+      openKeys: rawControlledOpenKeys,
+      defaultOpenKeys = EMPTY_KEYS,
+      inlineCollapsed = false,
+      inlineIndent = 24,
+      accordion = false,
+      multiple = false,
+      selectable = true,
+      triggerSubMenuAction = 'hover',
+      subMenuOpenDelay = 0.08,
+      subMenuCloseDelay = 0.14,
+      expandIcon,
+      overflowedIndicator,
+      ariaLabel = '导航菜单',
+      'aria-label': ariaLabelProp,
+      'aria-labelledby': ariaLabelledBy,
+      'aria-describedby': ariaDescribedBy,
+      id,
+      'data-testid': dataTestId,
+      className,
+      style,
+      sx,
+      onClick,
+      onSelect,
+      onDeselect,
+      onOpenChange,
+    } = props;
+    const muiTheme = useTheme();
+    const theme: NavMenuTheme = themeProp ?? muiTheme.palette.mode;
+    const items = useShallowStableArray(rawItems);
+    const controlledSelectedKeys = useShallowStableOptionalArray(
+      rawControlledSelectedKeys,
+    );
+    const controlledOpenKeys = useShallowStableOptionalArray(
+      rawControlledOpenKeys,
+    );
+    const palette = resolveNavMenuPalette(muiTheme, theme);
   const isCollapsedRail = mode === 'inline' && inlineCollapsed;
   const effectiveMode = isCollapsedRail ? 'vertical' : mode;
+  const rootOwnerState = useMemo<NavMenuRootOwnerState>(
+    () => ({
+      mode,
+      isCollapsedRail,
+      bg: palette.bg,
+      borderColor: palette.borderColor,
+    }),
+    [mode, isCollapsedRail, palette.bg, palette.borderColor],
+  );
+  const rootClassName = [
+    navMenuClasses.root,
+    mode === 'horizontal'
+      ? navMenuClasses.horizontal
+      : mode === 'vertical'
+        ? navMenuClasses.vertical
+        : navMenuClasses.inline,
+    isCollapsedRail ? navMenuClasses.collapsed : '',
+    className,
+  ]
+    .filter(Boolean)
+    .join(' ');
 
   // Build O(1) tree index once per items change
   const treeIndex = useMemo(() => buildMenuTreeIndex(items), [items]);
@@ -344,6 +422,17 @@ export const NavMenu: React.FC<NavMenuProps> = ({
 
   // Horizontal responsive overflow measurement (`ResizeObserver` + cached mirror widths, rAF-coalesced)
   const horizontalContainerRef = useRef<HTMLDivElement | null>(null);
+  const handleHorizontalRootRef = useCallback(
+    (node: HTMLDivElement | null) => {
+      horizontalContainerRef.current = node;
+      if (typeof forwardedRef === 'function') {
+        forwardedRef(node);
+      } else if (forwardedRef) {
+        forwardedRef.current = node;
+      }
+    },
+    [forwardedRef],
+  );
   const measureMirrorRef = useRef<HTMLDivElement | null>(null);
   const cachedItemWidthsRef = useRef<number[] | null>(null);
   const lastMeasuredContainerWidthRef = useRef<number>(-1);
@@ -547,7 +636,7 @@ export const NavMenu: React.FC<NavMenuProps> = ({
           role={measureIdx === undefined ? 'menuitem' : undefined}
           data-menu-key={measureIdx === undefined ? item.key : undefined}
           data-measure-index={measureIdx}
-          className={item.className}
+          className={[navMenuClasses.item, item.className].filter(Boolean).join(' ')}
           style={item.style}
           disabled={isDisabled}
           selected={isSelected}
@@ -683,19 +772,16 @@ export const NavMenu: React.FC<NavMenuProps> = ({
     };
 
     return (
-      <Box
-        ref={horizontalContainerRef}
-        className={className}
+      <NavMenuRoot
+        ref={handleHorizontalRootRef}
+        id={id}
+        data-testid={dataTestId}
+        className={rootClassName}
         style={style}
         data-menu-mode="horizontal"
         data-menu-theme={theme}
-        sx={{
-          position: 'relative',
-          width: '100%',
-          overflow: 'hidden',
-          bgcolor: palette.bg,
-          borderBottom: `1px solid ${palette.borderColor}`,
-        }}
+        ownerState={rootOwnerState}
+        sx={sx}
       >
         {/* Offscreen measurement mirror for exact ResizeObserver overflow calculation */}
         <Box
@@ -773,7 +859,10 @@ export const NavMenu: React.FC<NavMenuProps> = ({
           ref={rootListRef}
           component="ul"
           role="menubar"
-          aria-label={ariaLabel}
+          aria-label={ariaLabelProp ?? ariaLabel}
+          aria-labelledby={ariaLabelledBy}
+          aria-describedby={ariaDescribedBy}
+          className={navMenuClasses.list}
           disablePadding
           onKeyDown={handleRootKeyDown}
           sx={{
@@ -846,7 +935,7 @@ export const NavMenu: React.FC<NavMenuProps> = ({
             />
           )}
         </List>
-      </Box>
+      </NavMenuRoot>
     );
   }
 
@@ -944,7 +1033,7 @@ export const NavMenu: React.FC<NavMenuProps> = ({
               role="menuitem"
               data-menu-key={item.key}
               data-submenu-trigger="true"
-              className={item.className}
+              className={[navMenuClasses.item, item.className].filter(Boolean).join(' ')}
               style={item.style}
               disabled={item.disabled}
               aria-expanded={isOpen}
@@ -1058,7 +1147,7 @@ export const NavMenu: React.FC<NavMenuProps> = ({
         <ListItemButton
           role="menuitem"
           data-menu-key={item.key}
-          className={item.className}
+          className={[navMenuClasses.item, item.className].filter(Boolean).join(' ')}
           style={item.style}
           disabled={isDisabled}
           selected={isSelected}
@@ -1197,31 +1286,33 @@ export const NavMenu: React.FC<NavMenuProps> = ({
     });
 
   return (
-    <Box
-      className={className}
+    <NavMenuRoot
+      ref={forwardedRef}
+      id={id}
+      data-testid={dataTestId}
+      className={rootClassName}
       style={style}
       data-menu-mode={mode}
       data-menu-collapsed={isCollapsedRail ? 'true' : 'false'}
       data-menu-theme={theme}
-      sx={{
-        width: isCollapsedRail ? 68 : '100%',
-        bgcolor: palette.bg,
-        borderRight: `1px solid ${palette.borderColor}`,
-        py: 1,
-        transition: 'width 200ms cubic-bezier(0.16, 1, 0.3, 1)',
-        overflowX: 'hidden',
-      }}
+      ownerState={rootOwnerState}
+      sx={sx}
     >
       <List
         ref={rootListRef}
         component="ul"
         role="menu"
-        aria-label={ariaLabel}
+        aria-label={ariaLabelProp ?? ariaLabel}
+        aria-labelledby={ariaLabelledBy}
+        aria-describedby={ariaDescribedBy}
+        className={navMenuClasses.list}
         disablePadding
         onKeyDown={handleRootKeyDown}
       >
         {renderVerticalOrInlineNodes(items, 1)}
       </List>
-    </Box>
+    </NavMenuRoot>
   );
-};
+});
+
+NavMenu.displayName = 'NavMenu';

@@ -7,7 +7,8 @@ import React, {
   useState,
 } from 'react';
 import Box from '@mui/material/Box';
-import { styled, useTheme } from '@mui/material/styles';
+import { styled, useTheme, useThemeProps } from '@mui/material/styles';
+import { splitterClasses } from './splitterClasses';
 import type {
   NormalizedPanelMeta,
   SplitterLayout,
@@ -64,7 +65,20 @@ function collectPanelElements(
 const useIsomorphicLayoutEffect =
   typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 
-const SplitterRoot = styled(Box)({
+const SplitterRoot = styled('div', {
+  name: 'MuiProSplitter',
+  slot: 'Root',
+  overridesResolver: (props, styles) => {
+    const { ownerState } = props as { ownerState?: { layout: SplitterLayout } };
+    return [
+      styles.panel && { [`& .${splitterClasses.panel}`]: styles.panel },
+      styles.bar && { [`& .${splitterClasses.bar}`]: styles.bar },
+      ownerState?.layout === 'horizontal' && styles.horizontal,
+      ownerState?.layout === 'vertical' && styles.vertical,
+      styles.root,
+    ].filter(Boolean);
+  },
+})<{ ownerState: { layout: SplitterLayout } }>({
   display: 'flex',
   alignItems: 'stretch',
   width: '100%',
@@ -96,36 +110,57 @@ const SplitterPanelSlot = styled(Box)({
   },
 });
 
-interface SplitterComponent extends React.FC<SplitterProps> {
+interface SplitterComponent
+  extends React.ForwardRefExoticComponent<
+    SplitterProps & React.RefAttributes<HTMLDivElement>
+  > {
   Panel: typeof SplitterPanel;
 }
 
-const SplitterInner: React.FC<SplitterProps> = ({
-  layout = 'horizontal',
-  orientation,
-  lazy = false,
-  draggerIcon,
-  collapsibleIcon,
-  onResizeStart,
-  onResize,
-  onResizeEnd,
-  onCollapse,
-  classNames,
-  styles,
-  dir,
-  ariaLabel,
-  children,
-  className,
-  style,
-  sx,
-  'data-testid': dataTestId,
-}) => {
-  const theme = useTheme();
-  const resolvedLayout: SplitterLayout = orientation ?? layout;
-  const isHorizontal = resolvedLayout === 'horizontal';
-  const isRtl = (dir ?? theme.direction) === 'rtl';
+const SplitterInner = React.forwardRef<HTMLDivElement, SplitterProps>(
+  function Splitter(inProps, forwardedRef) {
+    const props = useThemeProps({ props: inProps, name: 'MuiProSplitter' });
+    const {
+      layout = 'horizontal',
+      orientation,
+      lazy = false,
+      draggerIcon,
+      collapsibleIcon,
+      onResizeStart,
+      onResize,
+      onResizeEnd,
+      onCollapse,
+      classNames,
+      styles,
+      dir,
+      ariaLabel,
+      'aria-label': ariaLabelProp,
+      'aria-labelledby': ariaLabelledBy,
+      'aria-describedby': ariaDescribedBy,
+      children,
+      id,
+      className,
+      style,
+      sx,
+      'data-testid': dataTestId,
+    } = props;
+    const theme = useTheme();
+    const resolvedLayout: SplitterLayout = orientation ?? layout;
+    const isHorizontal = resolvedLayout === 'horizontal';
+    const isRtl = (dir ?? theme.direction) === 'rtl';
 
-  const containerRef = useRef<HTMLDivElement | null>(null);
+    const containerRef = useRef<HTMLDivElement | null>(null);
+    const handleContainerRef = useCallback(
+      (node: HTMLDivElement | null) => {
+        containerRef.current = node;
+        if (typeof forwardedRef === 'function') {
+          forwardedRef(node);
+        } else if (forwardedRef) {
+          forwardedRef.current = node;
+        }
+      },
+      [forwardedRef],
+    );
   const [containerSize, setContainerSize] = useState<number>(0);
 
   // Extract panel elements, normalized metadata, and structural signatures in a single pass
@@ -409,16 +444,27 @@ const SplitterInner: React.FC<SplitterProps> = ({
 
   const rootStyle =
     styles?.root || style ? { ...styles?.root, ...style } : undefined;
+  const rootOwnerState = useMemo(
+    () => ({ layout: resolvedLayout }),
+    [resolvedLayout],
+  );
 
   return (
     <SplitterRoot
-      ref={containerRef}
+      ref={handleContainerRef}
+      id={id}
       dir={dir}
       role="group"
-      aria-label={ariaLabel}
+      aria-label={ariaLabelProp ?? ariaLabel}
+      aria-labelledby={ariaLabelledBy}
+      aria-describedby={ariaDescribedBy}
       data-testid={dataTestId}
       data-splitter-layout={resolvedLayout}
       className={[
+        splitterClasses.root,
+        resolvedLayout === 'horizontal'
+          ? splitterClasses.horizontal
+          : splitterClasses.vertical,
         'MuiSplitter-root',
         `MuiSplitter-${resolvedLayout}`,
         className,
@@ -427,6 +473,7 @@ const SplitterInner: React.FC<SplitterProps> = ({
         .filter(Boolean)
         .join(' ')}
       style={rootStyle}
+      ownerState={rootOwnerState}
       sx={sx}
     >
       {panels.map((panel, index) => {
@@ -478,6 +525,7 @@ const SplitterInner: React.FC<SplitterProps> = ({
               data-dragging={isAnyDragging ? 'true' : 'false'}
               data-testid={ownTestId}
               className={[
+                splitterClasses.panel,
                 'MuiSplitter-panel',
                 collapsed ? 'MuiSplitter-panel-hidden' : '',
                 classNames?.panel,
@@ -548,7 +596,8 @@ const SplitterInner: React.FC<SplitterProps> = ({
       })}
     </SplitterRoot>
   );
-};
+  },
+);
 
 SplitterInner.displayName = 'Splitter';
 

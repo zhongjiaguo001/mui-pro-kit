@@ -166,7 +166,10 @@ export const message: StaticMessageApi = {
 };
 
 export { useMessage, MessageContainer };
+export type { MessageContainerProps } from './MessageContainer';
 export { MessageNotice } from './MessageNotice';
+export { messageClasses } from './messageClasses';
+export type { MessageClasses, MessageClassKey } from './messageClasses';
 export { MessageStore, normalizeTypeOpenArgs } from './core/messageStore';
 export type {
   ArgsProps,

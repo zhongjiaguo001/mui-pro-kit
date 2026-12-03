@@ -229,6 +229,12 @@ export interface TreeProps<T extends TreeDataNode = TreeDataNode> {
   'aria-label'?: string;
   /** Accessible labelledby ID for the tree widget */
   'aria-labelledby'?: string;
+  /** Accessible describedby ID for the tree widget */
+  'aria-describedby'?: string;
+  /** Optional HTML id attribute */
+  id?: string;
+  /** Optional data-testid attribute */
+  'data-testid'?: string;
   /** Optional class name */
   className?: string;
   /** Optional inline style */

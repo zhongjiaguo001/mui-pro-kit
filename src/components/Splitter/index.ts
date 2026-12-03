@@ -1,5 +1,7 @@
 export { Splitter } from './Splitter';
 export { SplitterPanel } from './SplitterPanel';
+export { splitterClasses } from './splitterClasses';
+export type { SplitterClasses, SplitterClassKey } from './splitterClasses';
 export {
   parseSizeValue,
   normalizeCollapsible,

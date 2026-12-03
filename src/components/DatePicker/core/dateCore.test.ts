@@ -239,3 +239,59 @@ test('msUntilNextMidnight accurately computes delay across normal days and year 
     60 * 1000,
   );
 });
+
+test('DatePicker, RangePicker, and CalendarPanel render cleanly via SSR renderToStaticMarkup', async () => {
+  const React = await import('react');
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const { ThemeProvider, createTheme } = await import('@mui/material/styles');
+  const { DatePicker } = await import('../DatePicker');
+  const { RangePicker } = await import('../RangePicker');
+  const { CalendarPanel } = await import('../CalendarPanel');
+
+  const theme = createTheme();
+  const sampleDate = new Date(2026, 4, 15);
+  const sampleEnd = new Date(2026, 4, 20);
+
+  const pickerHtml = renderToStaticMarkup(
+    React.createElement(
+      ThemeProvider,
+      { theme },
+      React.createElement(DatePicker, {
+        id: 'ssr-date',
+        defaultValue: sampleDate,
+        'aria-label': 'SSR DatePicker',
+      }),
+    ),
+  );
+  assert.ok(pickerHtml.includes('MuiProDatePicker-root'));
+  assert.ok(pickerHtml.includes('2026-05-15'));
+
+  const rangeHtml = renderToStaticMarkup(
+    React.createElement(
+      ThemeProvider,
+      { theme },
+      React.createElement(RangePicker, {
+        id: 'ssr-range',
+        defaultValue: [sampleDate, sampleEnd],
+        'aria-label': 'SSR RangePicker',
+      }),
+    ),
+  );
+  assert.ok(rangeHtml.includes('MuiProRangePicker-root'));
+  assert.ok(rangeHtml.includes('2026-05-15'));
+  assert.ok(rangeHtml.includes('2026-05-20'));
+
+  const calHtml = renderToStaticMarkup(
+    React.createElement(
+      ThemeProvider,
+      { theme },
+      React.createElement(CalendarPanel, {
+        id: 'ssr-calendar',
+        defaultValue: sampleDate,
+        'aria-label': 'SSR Calendar',
+      }),
+    ),
+  );
+  assert.ok(calHtml.includes('MuiProCalendarPanel-root'));
+  assert.ok(calHtml.includes('2026年'));
+});

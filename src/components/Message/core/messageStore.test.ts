@@ -333,3 +333,27 @@ test('MessageStore closeInternal preserves re-entrant same-key open, isolates on
   await Promise.resolve();
   assert.equal(settledAfterDispose, false);
 });
+
+test('MessageGlobalHost and useMessage render cleanly via SSR renderToStaticMarkup', async () => {
+  const React = await import('react');
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const { ThemeProvider, createTheme } = await import('@mui/material/styles');
+  const { MessageGlobalHost, useMessage } = await import('../index');
+
+  const theme = createTheme();
+  const DemoHost: React.FC = () => {
+    const [, contextHolder] = useMessage();
+    return React.createElement(
+      React.Fragment,
+      null,
+      React.createElement(MessageGlobalHost),
+      contextHolder,
+      React.createElement('div', { 'data-ssr-ok': 'true' }, 'SSR Ready'),
+    );
+  };
+
+  const html = renderToStaticMarkup(
+    React.createElement(ThemeProvider, { theme }, React.createElement(DemoHost)),
+  );
+  assert.ok(html.includes('SSR Ready'));
+});

@@ -799,4 +799,17 @@ describe('Splitter — Phase 3: Performance & Smoothness', () => {
     // Memoized panel children must NOT re-render while Splitter updates flexBasis!
     expect(unaffectedRenders).toBe(initialRenders);
   });
+
+  it('forwards root ref and id cleanly', () => {
+    const ref = React.createRef<HTMLDivElement>();
+    renderWithTheme(
+      <Splitter ref={ref} id="main-splitter" data-testid="ref-splitter">
+        <Splitter.Panel defaultSize="50%">Left</Splitter.Panel>
+        <Splitter.Panel>Right</Splitter.Panel>
+      </Splitter>,
+    );
+    const el = screen.getByTestId('ref-splitter');
+    expect(ref.current).toBe(el);
+    expect(el.id).toBe('main-splitter');
+  });
 });

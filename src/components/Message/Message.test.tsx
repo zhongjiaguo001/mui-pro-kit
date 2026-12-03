@@ -197,4 +197,52 @@ describe('Message — Phases 1-3: Functional, Interaction & Performance Testing'
     consoleWarn.mockRestore();
     message.config({ maxCount: undefined });
   });
+
+  it('Phase 4: applies sx, className, and style on notice cards and updates sx in place by key', () => {
+    let apiRef!: ReturnType<typeof useMessage>[0];
+
+    const Harness: React.FC = () => {
+      const [api, holder] = useMessage();
+      apiRef = api;
+      return <>{holder}</>;
+    };
+
+    render(
+      <ThemeProvider theme={createTheme()}>
+        <Harness />
+      </ThemeProvider>,
+    );
+
+    act(() => {
+      apiRef.open({
+        key: 'styled-msg',
+        type: 'info',
+        content: 'Initial styled message',
+        duration: 0,
+        className: 'custom-toast',
+        style: { letterSpacing: '1px' },
+        sx: { borderRadius: '18px' },
+      });
+    });
+
+    const card = screen.getByRole('status');
+    expect(card.classList.contains('custom-toast')).toBe(true);
+    expect(card.style.letterSpacing).toBe('1px');
+    expect(card.getAttribute('sx')).toBeNull();
+    expect(window.getComputedStyle(card).borderRadius).toBe('18px');
+
+    act(() => {
+      apiRef.open({
+        key: 'styled-msg',
+        type: 'success',
+        content: 'Updated styled message',
+        duration: 0,
+        sx: { borderRadius: '24px' },
+      });
+    });
+
+    const updatedCard = screen.getByRole('status');
+    expect(updatedCard.textContent).toContain('Updated styled message');
+    expect(window.getComputedStyle(updatedCard).borderRadius).toBe('24px');
+  });
 });

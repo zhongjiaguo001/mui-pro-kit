@@ -13,9 +13,10 @@ import Chip from '@mui/material/Chip';
 import CircularProgress from '@mui/material/CircularProgress';
 import IconButton from '@mui/material/IconButton';
 import Tooltip from '@mui/material/Tooltip';
-import { alpha, styled, type Theme } from '@mui/material/styles';
+import { alpha, styled, useThemeProps, type Theme } from '@mui/material/styles';
 import ArrowDropDownIcon from '@mui/icons-material/ArrowDropDown';
 import CloseIcon from '@mui/icons-material/Close';
+import { selectClasses } from './selectClasses';
 import {
   buildFlattenedOptions,
   extractSearchableText,
@@ -73,6 +74,10 @@ const SELECT_TRANSIENT_PROPS = new Set([
   'isOpen',
   'isMultiple',
   'atLimit',
+  'ownerState',
+  'theme',
+  'sx',
+  'as',
 ]);
 
 const shouldForwardProp = (prop: PropertyKey) =>
@@ -96,17 +101,42 @@ function resolveActiveAccentColor(theme: Theme, status: SelectStatus): string {
   return theme.palette.primary.main;
 }
 
+interface SelectRootOwnerState {
+  variant: SelectVariant;
+  status: SelectStatus;
+  size: SelectSize;
+  focused: boolean;
+  disabled: boolean;
+  open: boolean;
+  multiple: boolean;
+}
+
 /**
  * Authentic Material UI Input / Select trigger root supporting MUI's
  * Outlined, Filled (top-rounded + animated underline), Standard (underlined),
  * and Borderless surface styles.
  */
-const SelectRoot = styled(Box, { shouldForwardProp })<{
+const SelectRoot = styled(Box, {
+  name: 'MuiProSelect',
+  slot: 'Root',
+  shouldForwardProp,
+  overridesResolver: (props, styles) => {
+    const { ownerState } = props as { ownerState?: SelectRootOwnerState };
+    return [
+      styles.root,
+      ownerState?.focused && styles.focused,
+      ownerState?.disabled && styles.disabled,
+      ownerState?.open && styles.open,
+      ownerState?.multiple && styles.multiple,
+    ].filter(Boolean);
+  },
+})<{
   selectVariant: SelectVariant;
   selectStatus: SelectStatus;
   selectSize: SelectSize;
   isFocused: boolean;
   isDisabled: boolean;
+  ownerState: SelectRootOwnerState;
 }>(({ theme, selectVariant, selectStatus, selectSize, isFocused, isDisabled }) => {
   const isDark = theme.palette.mode === 'dark';
   const minHeight = resolveSelectMinHeight(selectSize);
@@ -493,9 +523,10 @@ function SelectInner<
   ValueType = SelectValue,
   OptionType extends SelectOptionData = SelectOptionData,
 >(
-  props: SelectProps<ValueType, OptionType>,
+  inProps: SelectProps<ValueType, OptionType>,
   ref: React.ForwardedRef<SelectRef>,
 ) {
+  const props = useThemeProps({ props: inProps, name: 'MuiProSelect' });
   const {
     value: controlledValue,
     defaultValue,
@@ -553,6 +584,9 @@ function SelectInner<
     onBlur,
     autoFocus = false,
     ariaLabel,
+    'aria-label': ariaLabelProp,
+    'aria-labelledby': ariaLabelledBy,
+    'aria-describedby': ariaDescribedBy,
     id,
     className,
     popupClassName,
@@ -563,6 +597,7 @@ function SelectInner<
 
   const generatedId = useId();
   const listboxId = `${id ?? generatedId}-listbox`;
+  const resolvedAriaLabel = ariaLabelProp ?? ariaLabel;
 
   const isMultiple = mode === 'multiple' || mode === 'tags';
   const isTags = mode === 'tags';
@@ -1372,7 +1407,7 @@ function SelectInner<
             value={mergedSearch}
             disabled={disabled}
             autoComplete="off"
-            aria-label={ariaLabel}
+            aria-label={resolvedAriaLabel}
             aria-autocomplete="list"
             aria-controls={mergedOpen ? listboxId : undefined}
             aria-activedescendant={
@@ -1503,7 +1538,7 @@ function SelectInner<
                   ? placeholder
                   : undefined
               }
-              aria-label={ariaLabel}
+              aria-label={resolvedAriaLabel}
               aria-autocomplete="list"
               aria-controls={mergedOpen ? listboxId : undefined}
               aria-activedescendant={
@@ -1522,6 +1557,19 @@ function SelectInner<
     );
   };
 
+  const rootOwnerState = useMemo<SelectRootOwnerState>(
+    () => ({
+      variant,
+      status,
+      size,
+      focused: isFocused || mergedOpen,
+      disabled,
+      open: mergedOpen,
+      multiple: isMultiple,
+    }),
+    [variant, status, size, isFocused, mergedOpen, disabled, isMultiple],
+  );
+
   return (
     <>
       <SelectRoot
@@ -1533,7 +1581,9 @@ function SelectInner<
         aria-haspopup="listbox"
         aria-controls={mergedOpen ? listboxId : undefined}
         aria-disabled={disabled || undefined}
-        aria-label={ariaLabel}
+        aria-label={resolvedAriaLabel}
+        aria-labelledby={ariaLabelledBy}
+        aria-describedby={ariaDescribedBy}
         aria-activedescendant={
           !showSearch && mergedOpen && activeRowIndex >= 0
             ? `${listboxId}-opt-${activeRowIndex}`
@@ -1544,6 +1594,9 @@ function SelectInner<
         data-select-mode={mode ?? 'single'}
         data-select-variant={variant}
         className={[
+          selectClasses.root,
+          mergedOpen ? selectClasses.open : '',
+          isMultiple ? selectClasses.multiple : '',
           'MuiInputBase-root',
           variant === 'filled'
             ? 'MuiFilledInput-root'
@@ -1561,6 +1614,7 @@ function SelectInner<
           .join(' ')}
         style={style}
         sx={sx}
+        ownerState={rootOwnerState}
         selectVariant={variant}
         selectStatus={status}
         selectSize={size}

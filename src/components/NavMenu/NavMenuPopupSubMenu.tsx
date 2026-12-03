@@ -17,9 +17,10 @@ import ListItemText from '@mui/material/ListItemText';
 import Paper from '@mui/material/Paper';
 import Popper from '@mui/material/Popper';
 import Typography from '@mui/material/Typography';
+import { useTheme } from '@mui/material/styles';
 import KeyboardArrowDownIcon from '@mui/icons-material/KeyboardArrowDown';
 import KeyboardArrowRightIcon from '@mui/icons-material/KeyboardArrowRight';
-import { NAV_MENU_PALETTES } from './themeTokens';
+import { resolveNavMenuPalette } from './themeTokens';
 import {
   getNextFocusableKey,
   isDividerItem,
@@ -137,9 +138,10 @@ export const NavMenuPopupSubMenu: React.FC<NavMenuPopupSubMenuProps> = React.mem
   closeParentPopup,
   customTriggerContent,
 }) => {
+  const muiTheme = useTheme();
   const effectiveTheme = item.theme ?? shared.theme;
-  const palette = NAV_MENU_PALETTES[effectiveTheme];
-  const triggerPalette = NAV_MENU_PALETTES[shared.theme];
+  const palette = resolveNavMenuPalette(muiTheme, effectiveTheme);
+  const triggerPalette = resolveNavMenuPalette(muiTheme, shared.theme);
 
   const isControlledPopup =
     shared.isPopupControlled && !isOverflowTrigger && !isCollapsedRail;

@@ -171,4 +171,61 @@ describe('DatePicker, RangePicker & CalendarPanel — Phases 1-4 Testing', () =>
     fireEvent.click(document.querySelector('[data-cal-month="7"]')!);
     expect(onSelect).toHaveBeenLastCalledWith(expect.any(Date), { source: 'month' });
   });
+
+  it('Phase 4: DatePicker, RangePicker, and CalendarPanel apply sx, className, style, id, and forwardRef cleanly', () => {
+    const dpRef = React.createRef<HTMLDivElement>();
+    const rpRef = React.createRef<HTMLDivElement>();
+    const calRef = React.createRef<HTMLDivElement>();
+
+    renderWithTheme(
+      <>
+        <DatePicker
+          ref={dpRef}
+          id="dp-id"
+          data-testid="dp-styled"
+          className="dp-custom"
+          style={{ marginTop: '6px' }}
+          sx={{ maxWidth: '320px' }}
+        />
+        <RangePicker
+          ref={rpRef}
+          id="rp-id"
+          data-testid="rp-styled"
+          className="rp-custom"
+          style={{ marginTop: '8px' }}
+          sx={{ maxWidth: '460px' }}
+        />
+        <CalendarPanel
+          ref={calRef}
+          id="cal-id"
+          data-testid="cal-styled"
+          className="cal-custom"
+          style={{ maxWidth: '500px' }}
+          sx={{ borderRadius: '16px' }}
+        />
+      </>,
+    );
+
+    const dp = screen.getByTestId('dp-styled');
+    expect(dpRef.current).toBe(dp);
+    expect(dp.id).toBe('dp-id');
+    expect(dp.classList.contains('dp-custom')).toBe(true);
+    expect(dp.style.marginTop).toBe('6px');
+    expect(window.getComputedStyle(dp).maxWidth).toBe('320px');
+
+    const rp = screen.getByTestId('rp-styled');
+    expect(rpRef.current).toBe(rp);
+    expect(rp.id).toBe('rp-id');
+    expect(rp.classList.contains('rp-custom')).toBe(true);
+    expect(rp.style.marginTop).toBe('8px');
+    expect(window.getComputedStyle(rp).maxWidth).toBe('460px');
+
+    const cal = screen.getByTestId('cal-styled');
+    expect(calRef.current).toBe(cal);
+    expect(cal.id).toBe('cal-id');
+    expect(cal.classList.contains('cal-custom')).toBe(true);
+    expect(cal.style.maxWidth).toBe('500px');
+    expect(cal.style.getPropertyValue('--cal-primary')).not.toBe('');
+    expect(window.getComputedStyle(cal).borderRadius).toBe('16px');
+  });
 });

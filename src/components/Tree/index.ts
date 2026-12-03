@@ -1,5 +1,7 @@
 export { Tree, DirectoryTree } from './Tree';
 export type { TreeComponent } from './Tree';
+export { treeClasses } from './treeClasses';
+export type { TreeClasses, TreeClassKey } from './treeClasses';
 export {
   applyTreeDrop,
   buildTreeIndex,

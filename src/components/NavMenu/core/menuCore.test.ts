@@ -302,3 +302,52 @@ test('edge cases: 4-level deep accordion and deselecting last multi-select item'
   assert.deepEqual(clearLast, { nextSelectedKeys: [], action: 'deselect' });
 });
 
+test('NavMenu renders inline and horizontal modes cleanly via SSR renderToStaticMarkup', async () => {
+  const React = await import('react');
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const { ThemeProvider, createTheme } = await import('@mui/material/styles');
+  const { NavMenu } = await import('../NavMenu');
+
+  const theme = createTheme();
+  const ssrItems: NavMenuItem[] = [
+    { key: 'dashboard', label: '控制台' },
+    {
+      key: 'settings',
+      label: '系统设置',
+      children: [{ key: 'users', label: '用户管理' }],
+    },
+  ];
+
+  const inlineHtml = renderToStaticMarkup(
+    React.createElement(
+      ThemeProvider,
+      { theme },
+      React.createElement(NavMenu, {
+        id: 'ssr-nav-inline',
+        mode: 'inline',
+        items: ssrItems,
+        defaultSelectedKeys: ['dashboard'],
+        'aria-label': 'SSR Inline Menu',
+      }),
+    ),
+  );
+  assert.ok(inlineHtml.includes('MuiProNavMenu-root'));
+  assert.ok(inlineHtml.includes('控制台'));
+  assert.ok(inlineHtml.includes('SSR Inline Menu'));
+
+  const horizontalHtml = renderToStaticMarkup(
+    React.createElement(
+      ThemeProvider,
+      { theme },
+      React.createElement(NavMenu, {
+        id: 'ssr-nav-horizontal',
+        mode: 'horizontal',
+        items: ssrItems,
+        'aria-label': 'SSR Top Menu',
+      }),
+    ),
+  );
+  assert.ok(horizontalHtml.includes('MuiProNavMenu-horizontal'));
+  assert.ok(horizontalHtml.includes('role="menubar"'));
+});
+

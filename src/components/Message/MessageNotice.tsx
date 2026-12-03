@@ -8,6 +8,7 @@ import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import WarningIcon from '@mui/icons-material/Warning';
 import CancelIcon from '@mui/icons-material/Cancel';
 import CloseIcon from '@mui/icons-material/Close';
+import { messageClasses } from './messageClasses';
 import type { MessageRecord, NoticeType } from './types';
 
 export interface MessageNoticeProps {
@@ -64,7 +65,11 @@ const NoticeWrapper = styled('div', {
 }));
 
 const NoticeCard = styled(Paper, {
-  shouldForwardProp: (prop) => prop !== 'clickable',
+  shouldForwardProp: (prop) =>
+    prop !== 'clickable' &&
+    prop !== 'sx' &&
+    prop !== 'theme' &&
+    prop !== 'ownerState',
 })<{ clickable: boolean }>(({ theme, clickable }) => {
   const isDark = theme.palette.mode === 'dark';
   const baseRadius = theme.shape.borderRadius;
@@ -151,6 +156,7 @@ export const MessageNotice: React.FC<MessageNoticeProps> = memo(
           aria-live={record.type === 'error' ? 'assertive' : 'polite'}
           dir={rtl ? 'rtl' : 'ltr'}
           className={[
+            messageClasses.notice,
             `${prefixCls}-notice-content`,
             `${prefixCls}-${record.type}`,
             record.className,
@@ -158,6 +164,7 @@ export const MessageNotice: React.FC<MessageNoticeProps> = memo(
             .filter(Boolean)
             .join(' ')}
           style={record.style}
+          sx={record.sx}
           onClick={record.onClick}
           onMouseEnter={() => onPause(record.key)}
           onMouseLeave={() => onResume(record.key)}
@@ -171,13 +178,15 @@ export const MessageNotice: React.FC<MessageNoticeProps> = memo(
           {iconNode !== null ? (
             <NoticeIconSlot
               noticeType={record.type}
-              className={`${prefixCls}-icon`}
+              className={`${messageClasses.icon} ${prefixCls}-icon`}
             >
               {iconNode}
             </NoticeIconSlot>
           ) : null}
 
-          <NoticeContentSlot className={`${prefixCls}-content`}>
+          <NoticeContentSlot
+            className={`${messageClasses.content} ${prefixCls}-content`}
+          >
             {record.content}
           </NoticeContentSlot>
 
@@ -185,6 +194,7 @@ export const MessageNotice: React.FC<MessageNoticeProps> = memo(
             <NoticeCloseButton
               size="small"
               rtl={rtl}
+              className={messageClasses.closeButton}
               aria-label="关闭提示"
               onClick={(e) => {
                 e.stopPropagation();

@@ -95,7 +95,11 @@ export interface SplitterProps {
   dir?: 'ltr' | 'rtl';
   /** Accessible label for the splitter container. */
   ariaLabel?: string;
+  'aria-label'?: string;
+  'aria-labelledby'?: string;
+  'aria-describedby'?: string;
   children?: React.ReactNode;
+  id?: string;
   className?: string;
   style?: React.CSSProperties;
   sx?: SxProps<Theme>;

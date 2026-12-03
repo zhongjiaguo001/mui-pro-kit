@@ -167,4 +167,90 @@ describe('NavMenu — Phases 1-4: Functional, Interaction, A11y & Performance Te
     );
     expect(screen.getByText('订单管理')).toBeTruthy();
   });
+
+  it('Phase 4: applies sx, className, and style across both inline and horizontal modes', () => {
+    const { rerender } = renderMenu(
+      <NavMenu
+        mode="inline"
+        items={SAMPLE_ITEMS}
+        className="nav-inline-custom"
+        style={{ minHeight: '240px' }}
+        sx={{ borderRadius: '12px' }}
+      />,
+    );
+    const inlineRoot = document.querySelector<HTMLElement>('[data-menu-mode="inline"]')!;
+    expect(inlineRoot.classList.contains('nav-inline-custom')).toBe(true);
+    expect(inlineRoot.style.minHeight).toBe('240px');
+    expect(window.getComputedStyle(inlineRoot).borderRadius).toBe('12px');
+
+    rerender(
+      <ThemeProvider theme={createTheme()}>
+        <NavMenu
+          mode="horizontal"
+          items={SAMPLE_ITEMS}
+          className="nav-horiz-custom"
+          style={{ maxWidth: '720px' }}
+          sx={{ borderRadius: '8px' }}
+        />
+      </ThemeProvider>,
+    );
+    const horizRoot = document.querySelector<HTMLElement>('[data-menu-mode="horizontal"]')!;
+    expect(horizRoot.classList.contains('nav-horiz-custom')).toBe(true);
+    expect(horizRoot.style.maxWidth).toBe('720px');
+    expect(window.getComputedStyle(horizRoot).borderRadius).toBe('8px');
+  });
+
+  it('Phase 4: syncs NavMenu palette with host MUI ThemeProvider (brand primary + dark mode) and forwards ref/id', () => {
+    const ref = React.createRef<HTMLDivElement>();
+    const tealDarkTheme = createTheme({
+      palette: {
+        mode: 'dark',
+        primary: { main: '#0F766E' },
+        background: { paper: '#1A1F26', default: '#12151A' },
+      },
+    });
+
+    const { rerender } = render(
+      <ThemeProvider theme={tealDarkTheme}>
+        <NavMenu
+          ref={ref}
+          id="nav-themed"
+          data-testid="nav-themed-root"
+          mode="inline"
+          items={SAMPLE_ITEMS}
+          defaultSelectedKeys={['home']}
+        />
+      </ThemeProvider>,
+    );
+
+    const root = screen.getByTestId('nav-themed-root');
+    expect(ref.current).toBe(root);
+    expect(root.id).toBe('nav-themed');
+    // Unspecified `theme` prop automatically inherits host dark mode
+    expect(root.getAttribute('data-menu-theme')).toBe('dark');
+    expect(window.getComputedStyle(root).backgroundColor).toBe('rgb(26, 31, 38)');
+
+    const selectedItem = root.querySelector<HTMLElement>('[data-menu-key="home"]')!;
+    expect(window.getComputedStyle(selectedItem).backgroundColor).toBe('rgb(15, 118, 110)');
+
+    // Explicit `theme="dark"` inside a light host keeps classic dark sidebar bg while syncing primary accent
+    const lightTealTheme = createTheme({
+      palette: { mode: 'light', primary: { main: '#0F766E' } },
+    });
+    rerender(
+      <ThemeProvider theme={lightTealTheme}>
+        <NavMenu
+          ref={ref}
+          data-testid="nav-themed-root"
+          mode="horizontal"
+          theme="dark"
+          items={SAMPLE_ITEMS}
+          defaultSelectedKeys={['home']}
+        />
+      </ThemeProvider>,
+    );
+    const horizRoot = screen.getByTestId('nav-themed-root');
+    expect(ref.current).toBe(horizRoot);
+    expect(window.getComputedStyle(horizRoot).backgroundColor).toBe('rgb(0, 21, 41)');
+  });
 });

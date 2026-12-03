@@ -4,10 +4,11 @@ import Button from '@mui/material/Button';
 import Divider from '@mui/material/Divider';
 import InputBase from '@mui/material/InputBase';
 import Typography from '@mui/material/Typography';
-import { alpha, useTheme } from '@mui/material/styles';
+import { alpha, styled, useTheme, useThemeProps } from '@mui/material/styles';
 import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
 import { DatePanel, TimeColumnPanel } from './DatePanel';
-import { DATE_PICKER_TABULAR_STYLES } from './tabularStyles';
+import { DATE_PICKER_TABULAR_SX } from './tabularStyles';
+import { rangePickerClasses } from './datePickerClasses';
 import {
   buildPickerTriggerSx,
   DEFAULT_ALLOW_EMPTY,
@@ -39,6 +40,21 @@ import type {
 
 const DEFAULT_SEPARATOR_ICON = <ArrowForwardIcon sx={{ fontSize: 14 }} />;
 
+const RangePickerRoot = styled('div', {
+  name: 'MuiProRangePicker',
+  slot: 'Root',
+  overridesResolver: (_props, styles) =>
+    [
+      styles.trigger && { [`& .${rangePickerClasses.trigger}`]: styles.trigger },
+      styles.root,
+    ].filter(Boolean),
+})<{ ownerState: { showTime: boolean } }>(({ ownerState }) => ({
+  display: 'inline-flex',
+  width: '100%',
+  maxWidth: ownerState.showTime ? 420 : 340,
+  ...DATE_PICKER_TABULAR_SX,
+}));
+
 function getDefaultPlaceholders(picker: PickerMode): [string, string] {
   switch (picker) {
     case 'week':
@@ -54,48 +70,64 @@ function getDefaultPlaceholders(picker: PickerMode): [string, string] {
   }
 }
 
-export const RangePicker: React.FC<AntMuiRangePickerProps> = ({
-  value: controlledValue,
-  defaultValue = null,
-  picker = 'date',
-  showTime = false,
-  needConfirm,
-  format,
-  placeholder,
-  presets,
-  disabled = false,
-  disabledDate,
-  disabledTime,
-  minDate,
-  maxDate,
-  allowClear = true,
-  allowEmpty = DEFAULT_ALLOW_EMPTY,
-  size = 'middle',
-  variant = 'outlined',
-  status = '',
-  separator,
-  cellRender,
-  renderExtraFooter,
-  open: controlledOpen,
-  onOpenChange,
-  onChange,
-  onCalendarChange,
-  onOk,
-  ariaLabel = '日期范围选择',
-  'data-testid': dataTestId,
-  className,
-  style,
-}) => {
-  const theme = useTheme();
-  const isDark = theme.palette.mode === 'dark';
+export const RangePicker = React.forwardRef<HTMLDivElement, AntMuiRangePickerProps>(
+  function RangePicker(inProps, forwardedRef) {
+    const props = useThemeProps({ props: inProps, name: 'MuiProRangePicker' });
+    const {
+      value: controlledValue,
+      defaultValue = null,
+      picker = 'date',
+      showTime = false,
+      needConfirm,
+      format,
+      placeholder,
+      presets,
+      disabled = false,
+      disabledDate,
+      disabledTime,
+      minDate,
+      maxDate,
+      allowClear = true,
+      allowEmpty = DEFAULT_ALLOW_EMPTY,
+      size = 'middle',
+      variant = 'outlined',
+      status = '',
+      separator,
+      cellRender,
+      renderExtraFooter,
+      open: controlledOpen,
+      onOpenChange,
+      onChange,
+      onCalendarChange,
+      onOk,
+      ariaLabel = '日期范围选择',
+      'aria-label': ariaLabelProp,
+      'aria-labelledby': ariaLabelledBy,
+      'aria-describedby': ariaDescribedBy,
+      id,
+      'data-testid': dataTestId,
+      className,
+      style,
+      sx,
+    } = props;
+    const theme = useTheme();
+    const isDark = theme.palette.mode === 'dark';
 
-  const today = useToday();
-  const anchorRef = useRef<HTMLDivElement | null>(null);
-  const [anchorEl, setAnchorEl] = useState<HTMLDivElement | null>(null);
-  const handleAnchorRef = useCallback((node: HTMLDivElement | null) => {
-    anchorRef.current = node;
-    setAnchorEl(node);
-  }, []);
+    const today = useToday();
+    const anchorRef = useRef<HTMLDivElement | null>(null);
+    const [anchorEl, setAnchorEl] = useState<HTMLDivElement | null>(null);
+    const handleAnchorRef = useCallback(
+      (node: HTMLDivElement | null) => {
+        anchorRef.current = node;
+        setAnchorEl(node);
+        if (typeof forwardedRef === 'function') {
+          forwardedRef(node);
+        } else if (forwardedRef) {
+          forwardedRef.current = node;
+        }
+      },
+      [forwardedRef],
+    );
   const startInputRef = useRef<HTMLInputElement | null>(null);
   const endInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -443,23 +475,28 @@ export const RangePicker: React.FC<AntMuiRangePickerProps> = ({
     [activeIndex, handleRangeTimeChange],
   );
 
+  const rootOwnerState = useMemo(
+    () => ({ showTime: Boolean(showTime) }),
+    [showTime],
+  );
+
   return (
-    <Box
+    <RangePickerRoot
       ref={handleAnchorRef}
+      id={id}
       data-testid={dataTestId}
-      className={className}
+      className={[rangePickerClasses.root, className].filter(Boolean).join(' ')}
       style={style}
-      sx={{
-        display: 'inline-flex',
-        width: '100%',
-        maxWidth: showTime ? 420 : 340,
-      }}
+      ownerState={rootOwnerState}
+      sx={sx}
     >
-      {DATE_PICKER_TABULAR_STYLES}
       {/* Dual Input Trigger Bar with Animated Active Indicator */}
       <Box
         role="group"
-        aria-label={ariaLabel}
+        aria-label={ariaLabelProp ?? ariaLabel}
+        aria-labelledby={ariaLabelledBy}
+        aria-describedby={ariaDescribedBy}
+        className={rangePickerClasses.trigger}
         sx={{
           position: 'relative',
           width: '100%',
@@ -864,6 +901,9 @@ export const RangePicker: React.FC<AntMuiRangePickerProps> = ({
                     </Box>
                   </Box>
       </PickerPopperShell>
-    </Box>
+    </RangePickerRoot>
   );
-};
+  },
+);
+
+RangePicker.displayName = 'RangePicker';

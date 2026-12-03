@@ -231,6 +231,9 @@ export interface SelectProps<
   autoFocus?: boolean;
   /** Accessible label for the combobox trigger. */
   ariaLabel?: string;
+  'aria-label'?: string;
+  'aria-labelledby'?: string;
+  'aria-describedby'?: string;
   id?: string;
   className?: string;
   popupClassName?: string;

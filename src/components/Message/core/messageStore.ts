@@ -329,6 +329,7 @@ export class MessageStore {
         icon: args.icon,
         className: args.className,
         style: args.style,
+        sx: args.sx,
         onClose:
           args.onClose !== undefined
             ? args.onClose
@@ -368,6 +369,7 @@ export class MessageStore {
         icon: args.icon,
         className: args.className,
         style: args.style,
+        sx: args.sx,
         onClose: args.onClose,
         onClick: args.onClick,
         closable: args.closable,

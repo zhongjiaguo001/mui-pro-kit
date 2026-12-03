@@ -12,6 +12,7 @@ import type {
   SplitterSemanticStyles,
 } from './types';
 import { computeKeyboardStepDelta } from './core/splitterCore';
+import { splitterClasses } from './splitterClasses';
 
 export interface SplitBarProps {
   index: number;
@@ -648,7 +649,7 @@ const SplitBarInner: React.FC<SplitBarProps> = ({
       isDragging={isDragging}
       isHovered={isHovered}
       isFocused={isFocused}
-      className="MuiSplitter-bar"
+      className={`${splitterClasses.bar} MuiSplitter-bar`}
       data-splitter-bar={index}
       data-dragging={isDragging ? 'true' : 'false'}
       onMouseEnter={() => setIsHovered(true)}

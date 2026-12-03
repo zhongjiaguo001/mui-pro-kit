@@ -1,15 +1,37 @@
 import React, { useCallback, useSyncExternalStore } from 'react';
 import Portal from '@mui/material/Portal';
-import { styled } from '@mui/material/styles';
+import { styled, useThemeProps, type SxProps, type Theme } from '@mui/material/styles';
 import type { MessageStore } from './core/messageStore';
+import { messageClasses } from './messageClasses';
 import { MessageNotice } from './MessageNotice';
 
 export interface MessageContainerProps {
   store: MessageStore;
+  top?: number | string;
+  className?: string;
+  style?: React.CSSProperties;
+  sx?: SxProps<Theme>;
 }
 
 const MessageStackRoot = styled('div', {
-  shouldForwardProp: (prop) => prop !== 'isScoped',
+  name: 'MuiProMessage',
+  slot: 'Root',
+  shouldForwardProp: (prop) =>
+    prop !== 'isScoped' &&
+    prop !== 'ownerState' &&
+    prop !== 'theme' &&
+    prop !== 'sx' &&
+    prop !== 'as',
+  overridesResolver: (_props, styles) =>
+    [
+      styles.notice && { [`& .${messageClasses.notice}`]: styles.notice },
+      styles.icon && { [`& .${messageClasses.icon}`]: styles.icon },
+      styles.content && { [`& .${messageClasses.content}`]: styles.content },
+      styles.closeButton && {
+        [`& .${messageClasses.closeButton}`]: styles.closeButton,
+      },
+      styles.root,
+    ].filter(Boolean),
 })<{ isScoped: boolean }>(({ theme, isScoped }) => ({
   position: isScoped ? 'absolute' : 'fixed',
   left: 0,
@@ -28,7 +50,11 @@ const MessageStackRoot = styled('div', {
  * Portal-mounted floating stack container for MUI Message notices.
  * Renders nothing when the queue is empty to keep DOM overhead at zero.
  */
-export const MessageContainer: React.FC<MessageContainerProps> = ({ store }) => {
+export const MessageContainer: React.FC<MessageContainerProps> = (inProps) => {
+  const { store, top, className, style, sx } = useThemeProps({
+    props: inProps,
+    name: 'MuiProMessage',
+  });
   const subscribe = useCallback(
     (onStoreChange: () => void) => store.subscribe(onStoreChange),
     [store],
@@ -52,7 +78,9 @@ export const MessageContainer: React.FC<MessageContainerProps> = ({ store }) => 
       typeof document !== 'undefined' &&
       customContainer !== document.body,
   );
-  const topCss = typeof config.top === 'number' ? `${config.top}px` : config.top;
+  const resolvedTop = top ?? config.top;
+  const topCss =
+    typeof resolvedTop === 'number' ? `${resolvedTop}px` : resolvedTop;
 
   return (
     <Portal container={customContainer}>
@@ -61,12 +89,15 @@ export const MessageContainer: React.FC<MessageContainerProps> = ({ store }) => 
         data-testid={`${config.prefixCls}-container`}
         data-message-scoped={isScoped ? 'true' : 'false'}
         className={[
+          messageClasses.root,
           config.prefixCls,
           config.rtl ? `${config.prefixCls}-rtl` : '',
+          className,
         ]
           .filter(Boolean)
           .join(' ')}
-        style={{ top: topCss }}
+        style={{ top: topCss, ...style }}
+        sx={sx}
       >
         {records.map((record) => (
           <MessageNotice

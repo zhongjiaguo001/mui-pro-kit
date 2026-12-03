@@ -5,10 +5,11 @@ import Divider from '@mui/material/Divider';
 import IconButton from '@mui/material/IconButton';
 import InputBase from '@mui/material/InputBase';
 import Typography from '@mui/material/Typography';
-import { alpha, useTheme } from '@mui/material/styles';
+import { alpha, styled, useTheme, useThemeProps } from '@mui/material/styles';
 import CloseIcon from '@mui/icons-material/Close';
 import { DatePanel, TimeColumnPanel } from './DatePanel';
-import { DATE_PICKER_TABULAR_STYLES } from './tabularStyles';
+import { DATE_PICKER_TABULAR_SX } from './tabularStyles';
+import { datePickerClasses } from './datePickerClasses';
 import {
   buildPickerTriggerSx,
   formatBorderRadiusOffset,
@@ -33,6 +34,21 @@ import type { AntMuiDatePickerProps, PickerMode } from './types';
 
 const CLOSE_TAG_ICON = <CloseIcon sx={{ fontSize: 12 }} />;
 
+const DatePickerRoot = styled('div', {
+  name: 'MuiProDatePicker',
+  slot: 'Root',
+  overridesResolver: (_props, styles) =>
+    [
+      styles.trigger && { [`& .${datePickerClasses.trigger}`]: styles.trigger },
+      styles.root,
+    ].filter(Boolean),
+})<{ ownerState: { multiple: boolean } }>(({ ownerState }) => ({
+  display: 'inline-flex',
+  width: '100%',
+  maxWidth: ownerState.multiple ? 360 : 260,
+  ...DATE_PICKER_TABULAR_SX,
+}));
+
 function getDefaultPlaceholder(picker: PickerMode, multiple: boolean): string {
   if (multiple) return '请选择多个日期';
   switch (picker) {
@@ -49,49 +65,65 @@ function getDefaultPlaceholder(picker: PickerMode, multiple: boolean): string {
   }
 }
 
-export const DatePicker: React.FC<AntMuiDatePickerProps> = ({
-  value: controlledValue,
-  defaultValue = null,
-  picker = 'date',
-  multiple = false,
-  showTime = false,
-  showToday = true,
-  showNow = true,
-  needConfirm,
-  format,
-  placeholder,
-  presets,
-  disabled = false,
-  disabledDate,
-  disabledTime,
-  minDate,
-  maxDate,
-  allowClear = true,
-  size = 'middle',
-  variant = 'outlined',
-  status = '',
-  cellRender,
-  renderExtraFooter,
-  open: controlledOpen,
-  onOpenChange,
-  onChange,
-  onOk,
-  onPanelChange,
-  ariaLabel,
-  'data-testid': dataTestId,
-  className,
-  style,
-}) => {
-  const theme = useTheme();
-  const isDark = theme.palette.mode === 'dark';
+export const DatePicker = React.forwardRef<HTMLDivElement, AntMuiDatePickerProps>(
+  function DatePicker(inProps, forwardedRef) {
+    const props = useThemeProps({ props: inProps, name: 'MuiProDatePicker' });
+    const {
+      value: controlledValue,
+      defaultValue = null,
+      picker = 'date',
+      multiple = false,
+      showTime = false,
+      showToday = true,
+      showNow = true,
+      needConfirm,
+      format,
+      placeholder,
+      presets,
+      disabled = false,
+      disabledDate,
+      disabledTime,
+      minDate,
+      maxDate,
+      allowClear = true,
+      size = 'middle',
+      variant = 'outlined',
+      status = '',
+      cellRender,
+      renderExtraFooter,
+      open: controlledOpen,
+      onOpenChange,
+      onChange,
+      onOk,
+      onPanelChange,
+      ariaLabel,
+      'aria-label': ariaLabelProp,
+      'aria-labelledby': ariaLabelledBy,
+      'aria-describedby': ariaDescribedBy,
+      id,
+      'data-testid': dataTestId,
+      className,
+      style,
+      sx,
+    } = props;
+    const theme = useTheme();
+    const isDark = theme.palette.mode === 'dark';
 
-  const today = useToday();
-  const anchorRef = useRef<HTMLDivElement | null>(null);
-  const [anchorEl, setAnchorEl] = useState<HTMLDivElement | null>(null);
-  const handleAnchorRef = useCallback((node: HTMLDivElement | null) => {
-    anchorRef.current = node;
-    setAnchorEl(node);
-  }, []);
+    const today = useToday();
+    const anchorRef = useRef<HTMLDivElement | null>(null);
+    const [anchorEl, setAnchorEl] = useState<HTMLDivElement | null>(null);
+    const handleAnchorRef = useCallback(
+      (node: HTMLDivElement | null) => {
+        anchorRef.current = node;
+        setAnchorEl(node);
+        if (typeof forwardedRef === 'function') {
+          forwardedRef(node);
+        } else if (forwardedRef) {
+          forwardedRef.current = node;
+        }
+      },
+      [forwardedRef],
+    );
   const inputRef = useRef<HTMLInputElement | null>(null);
   const keyboardNavActiveRef = useRef(false);
 
@@ -411,25 +443,31 @@ export const DatePicker: React.FC<AntMuiDatePickerProps> = ({
   );
 
   return (
-    <Box
+    <DatePickerRoot
       ref={handleAnchorRef}
+      ownerState={{ multiple }}
+      id={id}
       data-testid={dataTestId}
-      className={className}
+      className={
+        className ? `${datePickerClasses.root} ${className}` : datePickerClasses.root
+      }
       style={style}
-      sx={{ display: 'inline-flex', width: '100%', maxWidth: multiple ? 360 : 260 }}
+      sx={sx}
     >
-      {DATE_PICKER_TABULAR_STYLES}
       {/* Input Trigger Shell */}
       <Box
+        className={datePickerClasses.trigger}
         role={multiple ? 'combobox' : undefined}
         aria-expanded={multiple ? isOpen : undefined}
         aria-haspopup={multiple ? 'dialog' : undefined}
         aria-disabled={multiple && disabled ? true : undefined}
         aria-label={
           multiple
-            ? (ariaLabel ?? placeholder ?? getDefaultPlaceholder(picker, true))
+            ? (ariaLabelProp ?? ariaLabel ?? placeholder ?? getDefaultPlaceholder(picker, true))
             : undefined
         }
+        aria-labelledby={multiple ? ariaLabelledBy : undefined}
+        aria-describedby={multiple ? ariaDescribedBy : undefined}
         tabIndex={multiple ? (disabled ? -1 : 0) : undefined}
         onClick={() => {
           if (!disabled) {
@@ -543,7 +581,9 @@ export const DatePicker: React.FC<AntMuiDatePickerProps> = ({
             onKeyDown={handleInputKeyDown}
             inputProps={{
               'aria-label':
-                ariaLabel ?? placeholder ?? getDefaultPlaceholder(picker, false),
+                ariaLabelProp ?? ariaLabel ?? placeholder ?? getDefaultPlaceholder(picker, false),
+              'aria-labelledby': ariaLabelledBy,
+              'aria-describedby': ariaDescribedBy,
               className: 'font-mono-tabular',
             }}
             sx={{
@@ -821,6 +861,9 @@ export const DatePicker: React.FC<AntMuiDatePickerProps> = ({
                     </Box>
                   </Box>
       </PickerPopperShell>
-    </Box>
+    </DatePickerRoot>
   );
-};
+  },
+);
+
+DatePicker.displayName = 'DatePicker';

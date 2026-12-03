@@ -1,5 +1,14 @@
 export { NavMenu } from './NavMenu';
-export { NAV_MENU_PALETTES, type NavMenuPalette } from './themeTokens';
+export {
+  navMenuClasses,
+  type NavMenuClasses,
+  type NavMenuClassKey,
+} from './navMenuClasses';
+export {
+  NAV_MENU_PALETTES,
+  resolveNavMenuPalette,
+  type NavMenuPalette,
+} from './themeTokens';
 export {
   buildMenuTreeIndex,
   getKeyPath,

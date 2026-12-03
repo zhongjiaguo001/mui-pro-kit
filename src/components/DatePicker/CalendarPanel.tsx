@@ -4,14 +4,15 @@ import Button from '@mui/material/Button';
 import MenuItem from '@mui/material/MenuItem';
 import Select from '@mui/material/Select';
 import Typography from '@mui/material/Typography';
-import { alpha, useTheme } from '@mui/material/styles';
+import { alpha, styled, useTheme, useThemeProps } from '@mui/material/styles';
 import {
   buildMonthGrid,
   isDateDisabled,
   isSameDay,
 } from './core/dateCore';
 import type { AntMuiCalendarProps } from './types';
-import { DATE_PICKER_TABULAR_STYLES } from './tabularStyles';
+import { DATE_PICKER_TABULAR_SX } from './tabularStyles';
+import { calendarPanelClasses } from './datePickerClasses';
 import { formatBorderRadiusOffset, useToday } from './pickerShared';
 
 const WEEKDAY_HEADERS = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
@@ -30,24 +31,107 @@ const MONTH_NAMES = [
   '12月',
 ];
 
+const CalendarPanelRoot = styled('div', {
+  name: 'MuiProCalendarPanel',
+  slot: 'Root',
+  overridesResolver: (_props, styles) =>
+    [
+      styles.header && { [`& .${calendarPanelClasses.header}`]: styles.header },
+      styles.cell && { '& .cal-cell': styles.cell },
+      styles.root,
+    ].filter(Boolean),
+})<{ ownerState: { fullscreen: boolean } }>(({ theme, ownerState }) => ({
+  backgroundColor: theme.palette.background.paper,
+  color: 'var(--cal-text)',
+  border: '1px solid var(--cal-divider)',
+  borderRadius: formatBorderRadiusOffset(theme.shape.borderRadius, 2),
+  overflow: 'hidden',
+  display: 'flex',
+  flexDirection: 'column',
+  ...DATE_PICKER_TABULAR_SX,
+  '& .cal-cell': {
+    minHeight: ownerState.fullscreen ? 56 : 40,
+    padding: theme.spacing(0.65),
+    border: 'none',
+    borderTop: '2px solid var(--cal-divider)',
+    borderRadius: 'var(--cal-cell-radius)',
+    backgroundColor: 'transparent',
+    textAlign: 'left',
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'stretch',
+    justifyContent: 'flex-start',
+    gap: theme.spacing(0.35),
+    cursor: 'pointer',
+    fontFamily: 'inherit',
+    transition: 'background-color 120ms ease',
+    '&[data-today="true"]': {
+      borderTopColor: 'var(--cal-today-border)',
+    },
+    '&[data-selected="true"]': {
+      borderTopColor: 'var(--cal-primary)',
+      backgroundColor: 'var(--cal-selected-bg)',
+    },
+    '&:hover:not(:disabled)': {
+      backgroundColor: 'var(--cal-hover)',
+    },
+    '&:hover:not(:disabled)[data-selected="true"]': {
+      backgroundColor: 'var(--cal-selected-hover)',
+    },
+    '&:disabled': {
+      cursor: 'not-allowed',
+    },
+  },
+  '& .cal-cell-year': {
+    minHeight: ownerState.fullscreen ? 76 : 52,
+    padding: theme.spacing(1),
+    gap: theme.spacing(0.5),
+  },
+  '& .cal-day-num': {
+    textAlign: 'right',
+    fontSize: '0.76rem',
+    fontWeight: 500,
+    color: 'var(--cal-text)',
+    '&[data-out-month="true"]': { color: 'var(--cal-out-month)' },
+    '&[data-today="true"]': { fontWeight: 700 },
+    '&[data-selected="true"]': {
+      fontWeight: 700,
+      color: 'var(--cal-primary)',
+    },
+    '&[data-disabled="true"]': { color: 'var(--cal-text-disabled)' },
+  },
+}));
+
 /**
  * Ant Design `Calendar` parity component built with Material UI v7 Theme tokens.
  * Uses CSS custom properties derived from MUI Theme for O(1) theme switching
  * and zero per-cell Emotion style hashing.
  */
-export const CalendarPanel: React.FC<AntMuiCalendarProps> = memo(
-  ({
-    value: controlledValue,
-    defaultValue,
-    mode: controlledMode,
-    fullscreen = true,
-    disabledDate,
-    cellRender,
-    onSelect,
-    onChange,
-    onPanelChange,
-    'data-testid': dataTestId,
-  }) => {
+export const CalendarPanel = memo(
+  React.forwardRef<HTMLDivElement, AntMuiCalendarProps>(function CalendarPanel(
+    inProps,
+    forwardedRef,
+  ) {
+    const props = useThemeProps({ props: inProps, name: 'MuiProCalendarPanel' });
+    const {
+      value: controlledValue,
+      defaultValue,
+      mode: controlledMode,
+      fullscreen = true,
+      disabledDate,
+      cellRender,
+      onSelect,
+      onChange,
+      onPanelChange,
+      'aria-label': ariaLabel,
+      'aria-labelledby': ariaLabelledBy,
+      'aria-describedby': ariaDescribedBy,
+      id,
+      'data-testid': dataTestId,
+      className,
+      style,
+      sx,
+    } = props;
     const theme = useTheme();
     const isDark = theme.palette.mode === 'dark';
 
@@ -127,73 +211,25 @@ export const CalendarPanel: React.FC<AntMuiCalendarProps> = memo(
     };
 
     return (
-      <Box
+      <CalendarPanelRoot
+        ref={forwardedRef}
+        ownerState={{ fullscreen }}
+        id={id}
         data-testid={dataTestId}
-        style={cssVars}
-        sx={{
-          bgcolor: theme.palette.background.paper,
-          color: 'var(--cal-text)',
-          border: '1px solid var(--cal-divider)',
-          borderRadius: tokens.cardRadius,
-          overflow: 'hidden',
-          display: 'flex',
-          flexDirection: 'column',
-          '& .cal-cell': {
-            minHeight: fullscreen ? 56 : 40,
-            p: 0.65,
-            border: 'none',
-            borderTop: '2px solid var(--cal-divider)',
-            borderRadius: 'var(--cal-cell-radius)',
-            bgcolor: 'transparent',
-            textAlign: 'left',
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'stretch',
-            justifyContent: 'flex-start',
-            gap: 0.35,
-            cursor: 'pointer',
-            fontFamily: 'inherit',
-            transition: 'background-color 120ms ease',
-            '&[data-today="true"]': {
-              borderTopColor: 'var(--cal-today-border)',
-            },
-            '&[data-selected="true"]': {
-              borderTopColor: 'var(--cal-primary)',
-              bgcolor: 'var(--cal-selected-bg)',
-            },
-            '&:hover:not(:disabled)': {
-              bgcolor: 'var(--cal-hover)',
-            },
-            '&:hover:not(:disabled)[data-selected="true"]': {
-              bgcolor: 'var(--cal-selected-hover)',
-            },
-            '&:disabled': {
-              cursor: 'not-allowed',
-            },
-          },
-          '& .cal-cell-year': {
-            minHeight: fullscreen ? 76 : 52,
-            p: 1,
-            gap: 0.5,
-          },
-          '& .cal-day-num': {
-            textAlign: 'right',
-            fontSize: '0.76rem',
-            fontWeight: 500,
-            color: 'var(--cal-text)',
-            '&[data-out-month="true"]': { color: 'var(--cal-out-month)' },
-            '&[data-today="true"]': { fontWeight: 700 },
-            '&[data-selected="true"]': {
-              fontWeight: 700,
-              color: 'var(--cal-primary)',
-            },
-            '&[data-disabled="true"]': { color: 'var(--cal-text-disabled)' },
-          },
-        }}
+        aria-label={ariaLabel}
+        aria-labelledby={ariaLabelledBy}
+        aria-describedby={ariaDescribedBy}
+        className={
+          className
+            ? `${calendarPanelClasses.root} ${className}`
+            : calendarPanelClasses.root
+        }
+        style={style ? { ...cssVars, ...style } : cssVars}
+        sx={sx}
       >
-        {DATE_PICKER_TABULAR_STYLES}
         {/* Calendar Header Controls */}
         <Box
+          className={calendarPanelClasses.header}
           sx={{
             px: 2,
             py: 1.25,
@@ -512,9 +548,9 @@ export const CalendarPanel: React.FC<AntMuiCalendarProps> = memo(
             })}
           </Box>
         )}
-      </Box>
+      </CalendarPanelRoot>
     );
-  },
+  }),
 );
 
 CalendarPanel.displayName = 'CalendarPanel';

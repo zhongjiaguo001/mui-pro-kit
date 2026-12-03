@@ -1,4 +1,5 @@
 import type React from 'react';
+import type { SxProps, Theme } from '@mui/material/styles';
 
 export type PickerMode = 'date' | 'week' | 'month' | 'quarter' | 'year';
 
@@ -88,9 +89,14 @@ export interface AntMuiDatePickerProps {
   onOk?: (value: Date | Date[] | null) => void;
   onPanelChange?: (value: Date, mode: PickerMode) => void;
   ariaLabel?: string;
+  'aria-label'?: string;
+  'aria-labelledby'?: string;
+  'aria-describedby'?: string;
+  id?: string;
   'data-testid'?: string;
   className?: string;
   style?: React.CSSProperties;
+  sx?: SxProps<Theme>;
 }
 
 export interface AntMuiRangePickerProps {
@@ -131,9 +137,14 @@ export interface AntMuiRangePickerProps {
   ) => void;
   onOk?: (dates: DateRangeValue | null) => void;
   ariaLabel?: string;
+  'aria-label'?: string;
+  'aria-labelledby'?: string;
+  'aria-describedby'?: string;
+  id?: string;
   'data-testid'?: string;
   className?: string;
   style?: React.CSSProperties;
+  sx?: SxProps<Theme>;
 }
 
 export interface AntMuiCalendarProps {
@@ -149,5 +160,12 @@ export interface AntMuiCalendarProps {
   onSelect?: (date: Date, info: { source: 'date' | 'month' | 'year' | 'customize' }) => void;
   onChange?: (date: Date) => void;
   onPanelChange?: (date: Date, mode: 'month' | 'year') => void;
+  'aria-label'?: string;
+  'aria-labelledby'?: string;
+  'aria-describedby'?: string;
+  id?: string;
   'data-testid'?: string;
+  className?: string;
+  style?: React.CSSProperties;
+  sx?: SxProps<Theme>;
 }

@@ -6,6 +6,7 @@ import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined';
 import DragIndicatorIcon from '@mui/icons-material/DragIndicator';
 import KeyboardArrowRightIcon from '@mui/icons-material/KeyboardArrowRight';
 import { getNodeTitleRaw, type ResolvedTreeFieldNames } from './core/treeCore';
+import { treeClasses } from './treeClasses';
 import type {
   FlattenedTreeNode,
   TreeDataNode,
@@ -598,7 +599,7 @@ function TreeNodeRowInner<T extends TreeDataNode>({
       data-block-node={blockNode ? 'true' : 'false'}
       data-dragging={isDragging ? 'true' : 'false'}
       data-drop-position={dropPosition !== null ? String(dropPosition) : undefined}
-      className={node.className}
+      className={[treeClasses.node, node.className].filter(Boolean).join(' ')}
       style={
         node.style
           ? { height: itemHeight, ...node.style }

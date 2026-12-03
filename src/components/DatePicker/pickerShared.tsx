@@ -9,6 +9,7 @@ import { alpha, useTheme, type Theme } from '@mui/material/styles';
 import CalendarTodayOutlinedIcon from '@mui/icons-material/CalendarTodayOutlined';
 import CancelIcon from '@mui/icons-material/Cancel';
 import { msUntilNextMidnight, startOfDay, toDateKey } from './core/dateCore';
+import { DATE_PICKER_TABULAR_SX } from './tabularStyles';
 import type { PickerSize, PickerStatus, PickerVariant } from './types';
 
 const CANCEL_ICON_NODE = <CancelIcon sx={{ fontSize: 15 }} />;
@@ -411,6 +412,7 @@ export const PickerPopperShell: React.FC<PickerPopperShellProps> = ({
                   borderRadius: popupRadiusPx,
                   boxShadow: theme.shadows[8],
                   overflow: 'hidden',
+                  ...DATE_PICKER_TABULAR_SX,
                 }}
               >
                 {children}
