@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.3.0 - 2026-12-03
+
+### Features
+- Align `DataGridPro` with MUI X styling architecture: scoped `GridRootStyles` (`name: 'MuiDataGrid'`, `slot: 'Root'`, `overridesResolver`), `useThemeProps`, exported `gridClasses`, `mui-pro-kit/data-grid/themeAugmentation`, `sx`/`className`/`style`/`id`/`data-testid`/`forwardRef`, column `cellClassName`/`headerClassName`, non-blocking body row/cell styles, and MUI `createTheme({ cssVariables: true })` support via CSS `color-mix()`.
+- Standardize all remaining component families (`DatePicker`, `RangePicker`, `CalendarPanel`, `NavMenu`, `Select`, `Splitter`, `Tree`, `Message`) with MUI `useThemeProps`, `styled(..., { name: 'MuiPro*', slot: 'Root', overridesResolver })`, exported `*Classes`, `forwardRef`, `sx`/`id`/`data-testid` and native `aria-label`/`aria-labelledby`/`aria-describedby` forwarding, `NavMenu` dynamic `useTheme()` palette synchronization (`resolveNavMenuPalette`), and scoped `DatePicker` tabular styles (zero `<GlobalStyles />` leakage across the entire kit).
+- Export unified `mui-pro-kit/themeAugmentation` covering all 9 registered MUI theme keys (`MuiDataGrid`, `MuiProDatePicker`, `MuiProRangePicker`, `MuiProCalendarPanel`, `MuiProNavMenu`, `MuiProSelect`, `MuiProSplitter`, `MuiProTree`, `MuiProMessage`), plus full-kit Node SSR (`renderToStaticMarkup`) and theme override integration tests.
+
+### Refactor
+- Decompose `DataGridPro.tsx` by extracting 7 cohesive domain hooks (`useGridEditHistory`, `useGridExport`, `useGridClipboard`, `useGridDataSource`, `useGridEditing`, `useGridReorder`, `useGridImperativeApi`).
+
+### Documentation
+- Update `README.md`, `llms.txt`, `skills/mui-pro-kit/SKILL.md`, all 7 component reference docs (`docs/*.md`), and interactive docs pages for full-kit MUI theming, `cssVariables`, and SSR support.
+
 ## 0.2.3 - 2026-12-02
 
 ### Features
