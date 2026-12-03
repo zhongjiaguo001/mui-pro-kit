@@ -228,4 +228,118 @@ describe('DatePicker, RangePicker & CalendarPanel — Phases 1-4 Testing', () =>
     expect(cal.style.getPropertyValue('--cal-primary')).not.toBe('');
     expect(window.getComputedStyle(cal).borderRadius).toBe('16px');
   });
+
+  it('Phase 5: supports DatePicker showTime + disabledTime + presets + needConfirm and RangePicker reversed manual input normalization', () => {
+    const onChange = vi.fn();
+    const onOk = vi.fn();
+    const initial = new Date(2026, 4, 10, 9, 30, 0);
+
+    renderWithTheme(
+      <DatePicker
+        defaultValue={initial}
+        showTime
+        disabledTime={() => ({ disabledHours: () => [23] })}
+        presets={[{ label: '固定目标日', value: new Date(2026, 4, 15, 14, 0, 0) }]}
+        onChange={onChange}
+        onOk={onOk}
+      />,
+    );
+
+    const input = screen.getByPlaceholderText('请选择日期');
+    fireEvent.click(input);
+
+    // Click preset in needConfirm mode -> updates draft without committing yet
+    fireEvent.click(screen.getByText('固定目标日'));
+    expect(onChange).not.toHaveBeenCalled();
+
+    // Disabled hour (23) must be disabled
+    const disabledHourBtn = document.querySelector<HTMLButtonElement>(
+      '[data-time-col="时"][data-time-val="23"]',
+    )!;
+    expect(disabledHourBtn.disabled).toBe(true);
+
+    // Pick hour 16 and minute 45, then confirm
+    const hour16 = document.querySelector<HTMLButtonElement>(
+      '[data-time-col="时"][data-time-val="16"]',
+    )!;
+    const min45 = document.querySelector<HTMLButtonElement>(
+      '[data-time-col="分"][data-time-val="45"]',
+    )!;
+    fireEvent.click(hour16);
+    fireEvent.click(min45);
+    fireEvent.click(screen.getByRole('button', { name: '确定' }));
+
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onOk).toHaveBeenCalledTimes(1);
+    const committed: Date = onChange.mock.calls[0][0];
+    expect(committed.getFullYear()).toBe(2026);
+    expect(committed.getMonth()).toBe(4);
+    expect(committed.getDate()).toBe(15);
+    expect(committed.getHours()).toBe(16);
+    expect(committed.getMinutes()).toBe(45);
+
+    // RangePicker manual reversed input normalizes [end, start] -> [start, end]
+    const onRangeChange = vi.fn();
+    renderWithTheme(<RangePicker onChange={onRangeChange} />);
+    const startInput = screen.getByLabelText('开始日期');
+    const endInput = screen.getByLabelText('结束日期');
+
+    fireEvent.change(startInput, { target: { value: '2026-06-20' } });
+    fireEvent.keyDown(startInput, { key: 'Enter' });
+    fireEvent.change(endInput, { target: { value: '2026-06-05' } });
+    fireEvent.keyDown(endInput, { key: 'Enter' });
+
+    expect(onRangeChange).toHaveBeenCalled();
+    const lastRangeCall = onRangeChange.mock.calls[onRangeChange.mock.calls.length - 1];
+    expect(lastRangeCall[1]).toEqual(['2026-06-05', '2026-06-20']);
+  });
+
+  it('Phase 5: navigating months and hovering calendar cells across DatePicker and CalendarPanel injects zero new <style> tags', () => {
+    renderWithTheme(
+      <>
+        <DatePicker defaultValue={new Date(2026, 4, 12)} />
+        <CalendarPanel defaultValue={new Date(2026, 4, 12)} />
+      </>,
+    );
+
+    const input = screen.getByPlaceholderText('请选择日期');
+    fireEvent.click(input);
+
+    // Warm up popup & hover state
+    const nextMonthBtn = screen.getByLabelText('下一月');
+    fireEvent.click(nextMonthBtn);
+    const firstDayCells = Array.from(
+      document.querySelectorAll<HTMLButtonElement>('.dp-cell'),
+    );
+    if (firstDayCells[0]) {
+      fireEvent.mouseEnter(firstDayCells[0]);
+      fireEvent.mouseLeave(firstDayCells[0]);
+    }
+
+    const stylesAfterWarmup = document.head.querySelectorAll('style').length;
+
+    // Rapidly navigate 6 months & hover 15 day cells
+    for (let i = 0; i < 6; i += 1) {
+      fireEvent.click(nextMonthBtn);
+    }
+    const dayCells = Array.from(
+      document.querySelectorAll<HTMLButtonElement>('.dp-cell'),
+    ).slice(0, 15);
+    for (const cell of dayCells) {
+      fireEvent.mouseEnter(cell);
+      fireEvent.mouseLeave(cell);
+    }
+
+    // Also click multiple cells inside CalendarPanel
+    const calCells = Array.from(
+      document.querySelectorAll<HTMLButtonElement>('.cal-cell'),
+    ).slice(0, 8);
+    for (const cell of calCells) {
+      fireEvent.click(cell);
+    }
+
+    expect(document.head.querySelectorAll('style').length).toBe(
+      stylesAfterWarmup,
+    );
+  });
 });

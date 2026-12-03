@@ -375,8 +375,10 @@ export const RangePicker = React.forwardRef<HTMLDivElement, AntMuiRangePickerPro
       parsed &&
       !isDateDisabled(parsed, { disabledDate, minDate, maxDate, picker })
     ) {
+      const baseStart = draftRange[0] ?? actualValue[0];
+      const baseEnd = draftRange[1] ?? actualValue[1];
       const next: DateRangeValue =
-        idx === 0 ? [parsed, actualValue[1]] : [actualValue[0], parsed];
+        idx === 0 ? [parsed, baseEnd] : [baseStart, parsed];
       if (next[0] && next[1]) {
         commitRange(next, false);
       } else if (allowEmpty[idx === 0 ? 1 : 0]) {
