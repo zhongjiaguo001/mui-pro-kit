@@ -3,6 +3,7 @@ import { defineConfig } from '@rslib/core';
 
 const libraryEntries = [
   './src/index.ts',
+  './src/themeAugmentation.ts',
   './src/components/DataGridPro/**/*.{ts,tsx}',
   './src/components/DatePicker/**/*.{ts,tsx}',
   './src/components/Message/**/*.{ts,tsx}',

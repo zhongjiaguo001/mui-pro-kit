@@ -52,6 +52,16 @@
         "default": "./dist/cjs/index.cjs"
       }
     },
+    "./themeAugmentation": {
+      "import": {
+        "types": "./dist/esm/themeAugmentation.d.ts",
+        "default": "./dist/esm/themeAugmentation.js"
+      },
+      "require": {
+        "types": "./dist/cjs/themeAugmentation.d.cts",
+        "default": "./dist/cjs/themeAugmentation.cjs"
+      }
+    },
     "./data-grid": {
       "import": {
         "types": "./dist/esm/components/DataGridPro/index.d.ts",
@@ -60,6 +70,16 @@
       "require": {
         "types": "./dist/cjs/components/DataGridPro/index.d.cts",
         "default": "./dist/cjs/components/DataGridPro/index.cjs"
+      }
+    },
+    "./data-grid/themeAugmentation": {
+      "import": {
+        "types": "./dist/esm/components/DataGridPro/themeAugmentation.d.ts",
+        "default": "./dist/esm/components/DataGridPro/themeAugmentation.js"
+      },
+      "require": {
+        "types": "./dist/cjs/components/DataGridPro/themeAugmentation.d.cts",
+        "default": "./dist/cjs/components/DataGridPro/themeAugmentation.cjs"
       }
     },
     "./date-picker": {

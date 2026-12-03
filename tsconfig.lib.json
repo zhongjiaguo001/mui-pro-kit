@@ -10,6 +10,7 @@
   },
   "include": [
     "src/index.ts",
+    "src/themeAugmentation.ts",
     "src/components/DataGridPro/**/*",
     "src/components/DatePicker/**/*",
     "src/components/Message/**/*",
