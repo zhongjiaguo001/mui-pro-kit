@@ -1,10 +1,12 @@
 import type {
   ComponentType,
+  CSSProperties,
   MouseEvent as ReactMouseEvent,
   ReactElement,
   ReactNode,
   RefObject,
 } from 'react';
+import type { SxProps, Theme } from '@mui/material/styles';
 import type {
   GridLocaleText,
   GridLocaleTextInput,
@@ -531,6 +533,10 @@ export interface GridColDef<
   renderCell?: (params: GridRenderCellParams<R, V>) => ReactNode;
   renderEditCell?: (params: GridRenderEditCellParams<R, V>) => ReactNode;
   renderHeader?: (params: GridRenderHeaderParams<R>) => ReactNode;
+  /** Custom CSS class name(s) applied to cells in this column (string or per-cell callback). */
+  cellClassName?: string | ((params: GridCellParams<R, V>) => string);
+  /** Custom CSS class name(s) applied to this column's header (string or callback). */
+  headerClassName?: string | ((params: GridColumnHeaderParams<R>) => string);
 }
 
 export interface GridDetailPanelParams<
@@ -549,6 +555,8 @@ export interface GridColumnGroup {
   headerName?: string;
   description?: string;
   headerAlign?: GridAlignment;
+  /** Custom CSS class name(s) applied to this column group header cell. */
+  headerClassName?: string;
   children: Array<GridColumnGroupLeaf | GridColumnGroup>;
 }
 
@@ -928,4 +936,17 @@ export interface DataGridProProps<R extends GridValidRowModel = GridValidRowMode
     onClick: () => void;
   };
   ariaLabel?: string;
+  'aria-label'?: string;
+  'aria-labelledby'?: string;
+  'aria-describedby'?: string;
+  /** Optional HTML `id` attribute applied to `.MuiDataGrid-root`. */
+  id?: string;
+  /** Optional `data-testid` applied to `.MuiDataGrid-root` (defaults to `'datagrid-pro-root'`). */
+  'data-testid'?: string;
+  /** Additional CSS class name(s) applied to the `.MuiDataGrid-root` container. */
+  className?: string;
+  /** Inline CSS styles applied to the `.MuiDataGrid-root` container. */
+  style?: CSSProperties;
+  /** MUI system `sx` prop applied to the `.MuiDataGrid-root` container. */
+  sx?: SxProps<Theme>;
 }

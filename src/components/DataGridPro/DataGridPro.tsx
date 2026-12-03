@@ -10,9 +10,8 @@ import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import CircularProgress from '@mui/material/CircularProgress';
 import LinearProgress from '@mui/material/LinearProgress';
-import Paper from '@mui/material/Paper';
 import Typography from '@mui/material/Typography';
-import { useTheme } from '@mui/material/styles';
+import { useTheme, useThemeProps } from '@mui/material/styles';
 import {
   useLatest,
   useStableArray,
@@ -26,81 +25,55 @@ import {
   areSortModelsEqual,
 } from './core/stateEquality';
 import type { Row } from '@tanstack/react-table';
-import {
-  GridCellModes,
-  GridRowModes,
-  type DataGridProProps,
-  type GridCellModesModel,
-  type GridCellRange,
-  type GridChartModel,
-  type GridColDef,
-  type GridEditHistoryChange,
-  type GridExportOptions,
-  type GridPivotModel,
-  type GridRowId,
-  type GridRowModesModel,
-  type GridSidebarPanel,
-  type GridToolbarRenderProps,
-  type GridValidRowModel,
+import type {
+  DataGridProProps,
+  GridChartModel,
+  GridColDef,
+  GridPivotModel,
+  GridRowId,
+  GridSidebarPanel,
+  GridToolbarRenderProps,
+  GridValidRowModel,
 } from './types';
 import {
   GRID_CHECKBOX_SELECTION_FIELD,
   GRID_DETAIL_PANEL_TOGGLE_FIELD,
   GRID_REORDER_COL_FIELD,
-  applyClipboardPasteMatrix,
-  applyValueSetter,
-  buildCellRangeClearUpdates,
-  computeAutoFillUpdates,
-  computeCellRangeStats,
   computeVirtualRowWindow,
-  createEditHistoryState,
-  evaluateEditCellValidation,
   createRowFilterPredicate,
   getDensityMetrics,
   isHierarchyColId,
-  normalizeCellRange,
-  parseTsvClipboardMatrix,
-  pushEditHistoryEntry,
-  redoEditHistory,
   resolveCellValue,
   resolveRowId,
   serializeCellRangeToTsv,
-  serializeCellsToTsv,
-  serializeRowsToCsv,
-  undoEditHistory,
   upsertExactValueFilter,
-  validateAndMergeRowEdits,
-  type EditHistoryState,
   type TreeFlatRow,
 } from './core/gridCore';
 import { buildPivotTable } from './core/pivotEngine';
 import { getChartEligibleFields } from './core/chartEngine';
 import { computeColSpanRow, computeRowSpanMatrix } from './core/spanEngine';
-import { createDataSourceCache } from './core/serverDataEngine';
-import {
-  buildServerTreeVisibleRows,
-  type ServerTreeDisplayRow,
-} from './core/serverTreeEngine';
 import { resolveLocaleText } from './core/localeText';
 import {
-  applyRowUpdates,
   createGridEventBus,
-  normalizeExportOptions,
   renderGridSlot,
   resolvePanelOpenTarget,
   resolveToolbarVisibility,
 } from './core/gridApiHelpers';
+import { useGridEditHistory } from './core/useGridEditHistory';
+import { useGridExport } from './core/useGridExport';
+import { useGridClipboard } from './core/useGridClipboard';
+import {
+  useGridDataSourceEffects,
+  useGridDataSourceState,
+  useGridViewportLazyEffect,
+} from './core/useGridDataSource';
+import { useGridEditing } from './core/useGridEditing';
+import { useGridReorder } from './core/useGridReorder';
+import { useGridImperativeApi } from './core/useGridImperativeApi';
 import {
   computeAutoPageSize,
   computeVirtualColumnWindow,
 } from './core/columnVirtualizer';
-import {
-  buildLazyHydratedSnapshot,
-  collectCompletedChunkIds,
-  computeMissingChunkRanges,
-  isChunkSpanOutsideViewport,
-  mergeLazyRowsIntoMap,
-} from './core/lazyViewportEngine';
 import {
   useDataGridPro,
   type ColumnMetaExt,
@@ -124,34 +97,20 @@ import {
   GridCellContextMenu,
   type CellContextMenuState,
 } from './components/GridCellContextMenu';
-import type { EditCommitNavigation } from './components/GridEditCell';
 import { GridPinnedRowsSection } from './components/GridPinnedRowsSection';
 import { GridAggregationFooterRow } from './components/GridAggregationFooterRow';
 import { GridTreeGroupRow } from './components/GridTreeGroupRow';
 import { GridFooter } from './components/GridFooter';
 import { GridEmptyOverlay, GridLoadingOverlay } from './components/GridOverlays';
+import { gridClasses } from './gridClasses';
 import {
-  DATA_GRID_STATIC_STYLES,
+  GridRootStyles,
   buildDataGridPalette,
-  buildDataGridThemeVars,
   type DataGridPaletteTokens,
+  type GridRootOwnerState,
 } from './gridStaticStyles';
 
 const DEFAULT_PAGE_SIZE_OPTIONS: number[] = [10, 25, 50, 100];
-const EMPTY_ROWS: never[] = [];
-
-function isAbortLikeError(err: unknown, signal?: AbortSignal): boolean {
-  if (signal?.aborted) return true;
-  if (err instanceof Error && err.name === 'AbortError') return true;
-  if (
-    typeof err === 'object' &&
-    err !== null &&
-    (err as { name?: unknown }).name === 'AbortError'
-  ) {
-    return true;
-  }
-  return false;
-}
 
 const LazyGridSidebar = React.lazy(() =>
   import('./components/GridSidebar').then((m) => ({
@@ -220,12 +179,13 @@ function attachRowDragGhost(
   });
 }
 
-export function DataGridPro<R extends GridValidRowModel>(
-  props: DataGridProProps<R>,
+function DataGridProInner<R extends GridValidRowModel>(
+  inProps: DataGridProProps<R>,
+  forwardedRef: React.ForwardedRef<HTMLDivElement>,
 ) {
+  const props = useThemeProps({ props: inProps, name: 'MuiDataGrid' });
   const theme = useTheme();
   const gridPalette = useMemo(() => buildDataGridPalette(theme), [theme]);
-  const gridThemeVars = useMemo(() => buildDataGridThemeVars(theme), [theme]);
   const {
     apiRef,
     rows: rawRows,
@@ -330,6 +290,14 @@ export function DataGridPro<R extends GridValidRowModel>(
     disableToolbar = false,
     emptyStateAction,
     ariaLabel = '企业级数据表格',
+    'aria-label': ariaLabelProp,
+    'aria-labelledby': ariaLabelledBy,
+    'aria-describedby': ariaDescribedBy,
+    id,
+    'data-testid': dataTestId,
+    className,
+    style,
+    sx,
   } = props;
 
   // Stabilize parent inline arrays & dataSource wrapper objects so unchanged inputs avoid full recomputes/refetches
@@ -479,134 +447,37 @@ export function DataGridPro<R extends GridValidRowModel>(
 
   const [viewportWidth, setViewportWidth] = useState<number>(0);
 
-  // Built-in official MUI X DataSource async state & cache
-  const defaultDataSourceCacheInitRef = useRef<ReturnType<
-    typeof createDataSourceCache<R>
-  > | null>(null);
-  if (defaultDataSourceCacheInitRef.current === null && dataSourceCache === undefined) {
-    defaultDataSourceCacheInitRef.current = createDataSourceCache<R>();
-  }
-  const activeDataSourceCache =
-    dataSourceCache === null
-      ? null
-      : (dataSourceCache ?? defaultDataSourceCacheInitRef.current);
-  const [dsRows, setDsRows] = useState<R[]>([]);
-  const [dsRowCount, setDsRowCount] = useState<number>(0);
-  const [dsLoading, setDsLoading] = useState<boolean>(false);
-  const [dsError, setDsError] = useState<string | null>(null);
-  const [dsRetryTick, setDsRetryTick] = useState<number>(0);
-  const dsRequestSeqRef = useRef<number>(0);
-
-  // Official MUI X Pro Server-Side Tree Data & Viewport Chunked Lazy Loading state
-  const hasDataSource = Boolean(dataSource && !pivotMode);
-  const isServerTreeMode = Boolean(
-    hasDataSource &&
-      props.treeData &&
-      !lazyLoading &&
-      dataSource?.getGroupKey &&
-      dataSource?.getChildrenCount,
-  );
-  const isViewportLazy = Boolean(
-    lazyLoading && hasDataSource && !pivotMode && !isServerTreeMode,
-  );
-  const [lazyRowMap, setLazyRowMap] = useState<Map<number, R>>(() => new Map());
-  const [lazyTotalCount, setLazyTotalCount] = useState<number>(0);
-  const [lazyInitialLoading, setLazyInitialLoading] = useState<boolean>(false);
-  const lazyInFlightChunksInitRef = useRef<Set<number> | null>(null);
-  if (lazyInFlightChunksInitRef.current === null) {
-    lazyInFlightChunksInitRef.current = new Set<number>();
-  }
-  const lazyInFlightChunksRef =
-    lazyInFlightChunksInitRef as React.MutableRefObject<Set<number>>;
-  const lazyLoadedChunksInitRef = useRef<Set<number> | null>(null);
-  if (lazyLoadedChunksInitRef.current === null) {
-    lazyLoadedChunksInitRef.current = new Set<number>();
-  }
-  const lazyLoadedChunksRef =
-    lazyLoadedChunksInitRef as React.MutableRefObject<Set<number>>;
-  const lazyChunkControllersInitRef = useRef<
-    Map<
-      string,
-      {
-        controller: AbortController;
-        chunkStart: number;
-        chunkEnd: number;
-        chunkIds: number[];
-      }
-    > | null
-  >(null);
-  if (lazyChunkControllersInitRef.current === null) {
-    lazyChunkControllersInitRef.current = new Map();
-  }
-  const lazyChunkControllersRef =
-    lazyChunkControllersInitRef as React.MutableRefObject<
-      Map<
-        string,
-        {
-          controller: AbortController;
-          chunkStart: number;
-          chunkEnd: number;
-          chunkIds: number[];
-        }
-      >
-    >;
-  const lazyQueryEpochRef = useRef<number>(0);
-  const lazyHydratedSnapshot = useMemo(
-    () => (isViewportLazy ? buildLazyHydratedSnapshot(lazyRowMap) : null),
-    [isViewportLazy, lazyRowMap],
-  );
-  const lazyHydratedRows = (lazyHydratedSnapshot?.rows ?? EMPTY_ROWS) as R[];
-  const lazyHydratedIndices = lazyHydratedSnapshot?.absIndices;
-  const lazyAbsIndexByRow = lazyHydratedSnapshot?.absIndexByRow;
-
-  // Server-Side Tree Data lazy branch cache & expand/loading maps
-  const [serverTreeChildrenMap, setServerTreeChildrenMap] = useState<
-    Record<string, R[]>
-  >({});
-  const [serverTreeExpandedMap, setServerTreeExpandedMap] = useState<
-    Record<string, boolean>
-  >({});
-  const [serverTreeLoadingMap, setServerTreeLoadingMap] = useState<
-    Record<string, boolean>
-  >({});
-
-  const dataSourceGetGroupKey = dataSource?.getGroupKey;
-  const dataSourceGetChildrenCount = dataSource?.getChildrenCount;
-  const serverTreeVisibleRows = useMemo<ServerTreeDisplayRow<R>[]>(() => {
-    if (
-      !isServerTreeMode ||
-      !dataSourceGetGroupKey ||
-      !dataSourceGetChildrenCount
-    ) {
-      return [];
-    }
-    return buildServerTreeVisibleRows({
-      rootRows: dsRows,
-      childrenByPathKey: serverTreeChildrenMap,
-      expandedPathKeys: serverTreeExpandedMap,
-      loadingPathKeys: serverTreeLoadingMap,
-      getGroupKey: dataSourceGetGroupKey,
-      getChildrenCount: dataSourceGetChildrenCount,
-      getRowId: effectiveGetRowId,
-    });
-  }, [
-    dataSourceGetChildrenCount,
-    dataSourceGetGroupKey,
-    dsRows,
+  // Built-in official MUI X DataSource, Server-Side Tree & Viewport Lazy state
+  const dataSourceState = useGridDataSourceState<R>({
+    dataSource,
+    dataSourceCache,
+    lazyLoading,
+    pivotMode,
+    treeData: props.treeData,
     effectiveGetRowId,
+  });
+  const {
+    activeDataSourceCache,
+    hasDataSource,
     isServerTreeMode,
-    serverTreeChildrenMap,
-    serverTreeExpandedMap,
-    serverTreeLoadingMap,
-  ]);
-
-  const serverTreeMetaById = useMemo(() => {
-    const map = new Map<string, ServerTreeDisplayRow<R>>();
-    for (const item of serverTreeVisibleRows) {
-      map.set(String(item.id), item);
-    }
-    return map;
-  }, [serverTreeVisibleRows]);
+    isViewportLazy,
+    dsRows,
+    setDsRows,
+    dsRowCount,
+    dsLoading,
+    dsError,
+    setDsRetryTick,
+    lazyRowMap,
+    setLazyRowMap,
+    lazyTotalCount,
+    lazyInitialLoading,
+    lazyHydratedRows,
+    lazyHydratedIndices,
+    lazyAbsIndexByRow,
+    setServerTreeChildrenMap,
+    serverTreeVisibleRows,
+    serverTreeMetaById,
+  } = dataSourceState;
 
   const effectivePaginationMode =
     paginationMode ?? (hasDataSource ? 'server' : 'client');
@@ -1012,320 +883,22 @@ export function DataGridPro<R extends GridValidRowModel>(
     formatCellValue,
   } = useDataGridPro(effectiveHookProps, pivotInternalOptions);
 
-  // Structural stability without JSON.stringify allocations
-  const stableSortModel = useStableValue(sortModel, areSortModelsEqual);
-  const stableFilterModel = useStableValue(filterModel, areFilterModelsEqual);
-  const dataSourceGetRows = dataSource?.getRows;
-  const dataSourceGetRowsRef = useLatest(dataSourceGetRows);
-  const serverTreeEpochRef = useRef(0);
-  const serverTreeInFlightRef = useRef<Set<string> | null>(null);
-  if (serverTreeInFlightRef.current === null) {
-    serverTreeInFlightRef.current = new Set<string>();
-  }
-  const serverTreeControllersInitRef = useRef<Map<string, AbortController> | null>(
-    null,
-  );
-  if (serverTreeControllersInitRef.current === null) {
-    serverTreeControllersInitRef.current = new Map<string, AbortController>();
-  }
-  const serverTreeControllersRef =
-    serverTreeControllersInitRef as React.MutableRefObject<
-      Map<string, AbortController>
-    >;
-
-  const abortAllServerTreeRequests = useCallback(() => {
-    for (const controller of serverTreeControllersRef.current.values()) {
-      controller.abort();
-    }
-    serverTreeControllersRef.current.clear();
-  }, [serverTreeControllersRef]);
-
-  const abortAllLazyChunkRequests = useCallback(() => {
-    for (const entry of lazyChunkControllersRef.current.values()) {
-      entry.controller.abort();
-    }
-    lazyChunkControllersRef.current.clear();
-  }, [lazyChunkControllersRef]);
-
-  // Trigger DataSource fetch whenever server pagination, sorting, filter model, or server-tree mode changes
-  useEffect(() => {
-    if (!hasDataSource || !dataSourceGetRows || isViewportLazy) {
-      if (!isViewportLazy) {
-        setDsError(null);
-      }
-      return;
-    }
-    if (isServerTreeMode) {
-      serverTreeEpochRef.current += 1;
-      abortAllServerTreeRequests();
-      serverTreeInFlightRef.current?.clear();
-      setServerTreeChildrenMap({});
-      setServerTreeExpandedMap({});
-      setServerTreeLoadingMap({});
-    }
-    const baseQueryParams = {
-      paginationModel:
-        effectivePagination && !isServerTreeMode
-          ? {
-              page: paginationModel.page,
-              pageSize: paginationModel.pageSize,
-            }
-          : undefined,
-      sortModel: stableSortModel,
-      filterModel: stableFilterModel,
-      groupKeys: isServerTreeMode ? [] : undefined,
-    };
-
-    const cached = activeDataSourceCache?.get(baseQueryParams);
-    if (cached) {
-      setDsRows(cached.rows);
-      setDsRowCount(cached.rowCount ?? cached.rows.length);
-      setDsError(null);
-      setDsLoading(false);
-      return;
-    }
-
-    const controller =
-      typeof AbortController !== 'undefined' ? new AbortController() : null;
-    const reqId = ++dsRequestSeqRef.current;
-    setDsLoading(true);
-    setDsError(null);
-
-    Promise.resolve(
-      dataSourceGetRows({
-        ...baseQueryParams,
-        signal: controller?.signal,
-      }),
-    )
-      .then((res) => {
-        if (dsRequestSeqRef.current !== reqId || controller?.signal.aborted) {
-          return;
-        }
-        const resolvedRows = res.rows ?? [];
-        const resolvedCount =
-          typeof res.rowCount === 'number' ? res.rowCount : resolvedRows.length;
-        activeDataSourceCache?.set(baseQueryParams, {
-          rows: resolvedRows,
-          rowCount: resolvedCount,
-        });
-        setDsRows(resolvedRows);
-        setDsRowCount(resolvedCount);
-        setDsLoading(false);
-      })
-      .catch((err) => {
-        if (
-          dsRequestSeqRef.current !== reqId ||
-          isAbortLikeError(err, controller?.signal)
-        ) {
-          return;
-        }
-        setDsError(err instanceof Error ? err.message : '服务端数据加载失败');
-        setDsLoading(false);
-        onDataSourceErrorRef.current?.(err);
-      });
-
-    return () => {
-      dsRequestSeqRef.current += 1;
-      controller?.abort();
-      if (isServerTreeMode) {
-        serverTreeEpochRef.current += 1;
-        abortAllServerTreeRequests();
-        serverTreeInFlightRef.current?.clear();
-      }
-    };
-  }, [
-    abortAllServerTreeRequests,
-    activeDataSourceCache,
-    dataSourceGetRows,
-    dsRetryTick,
-    effectivePagination,
-    hasDataSource,
-    isServerTreeMode,
-    isViewportLazy,
-    onDataSourceErrorRef,
-    paginationModel.page,
-    paginationModel.pageSize,
-    stableFilterModel,
+  // Drive DataSource server queries, LRU cache, server-tree lazy expansion & initial lazy chunk
+  const {
     stableSortModel,
-  ]);
-
-  // Lazy-fetch children when user expands a Server-Side Tree Data branch node
-  const handleToggleServerTreeNode = useCallback(
-    async (node: ServerTreeDisplayRow<R>) => {
-      if (!isServerTreeMode || !dataSourceGetRows || !node.hasChildren) return;
-      const { pathKey, groupKeys } = node;
-      const inFlight = serverTreeInFlightRef.current!;
-      if (serverTreeExpandedMap[pathKey]) {
-        const activeController = serverTreeControllersRef.current.get(pathKey);
-        if (activeController) {
-          activeController.abort();
-          serverTreeControllersRef.current.delete(pathKey);
-          inFlight.delete(pathKey);
-          setServerTreeLoadingMap((prev) => ({ ...prev, [pathKey]: false }));
-        }
-        setServerTreeExpandedMap((prev) => ({ ...prev, [pathKey]: false }));
-        return;
-      }
-
-      setServerTreeExpandedMap((prev) => ({ ...prev, [pathKey]: true }));
-      if (serverTreeChildrenMap[pathKey]) {
-        return;
-      }
-
-      if (inFlight.has(pathKey)) {
-        return;
-      }
-
-      const baseQueryParams = {
-        groupKeys,
-        sortModel: stableSortModel,
-        filterModel: stableFilterModel,
-      };
-      const cached = activeDataSourceCache?.get(baseQueryParams);
-      if (cached) {
-        setServerTreeChildrenMap((prev) => ({
-          ...prev,
-          [pathKey]: cached.rows ?? [],
-        }));
-        return;
-      }
-
-      const epoch = serverTreeEpochRef.current;
-      const controller =
-        typeof AbortController !== 'undefined' ? new AbortController() : null;
-      if (controller) {
-        serverTreeControllersRef.current.set(pathKey, controller);
-      }
-      inFlight.add(pathKey);
-      setServerTreeLoadingMap((prev) => ({ ...prev, [pathKey]: true }));
-      try {
-        const res = await dataSourceGetRows({
-          ...baseQueryParams,
-          signal: controller?.signal,
-        });
-        if (serverTreeEpochRef.current !== epoch || controller?.signal.aborted) {
-          return;
-        }
-        const childRows = res.rows ?? [];
-        activeDataSourceCache?.set(baseQueryParams, {
-          rows: childRows,
-          rowCount: res.rowCount ?? childRows.length,
-        });
-        setServerTreeChildrenMap((prev) => ({
-          ...prev,
-          [pathKey]: childRows,
-        }));
-      } catch (err) {
-        if (
-          serverTreeEpochRef.current !== epoch ||
-          isAbortLikeError(err, controller?.signal)
-        ) {
-          return;
-        }
-        setServerTreeExpandedMap((prev) => ({ ...prev, [pathKey]: false }));
-        onDataSourceErrorRef.current?.(err);
-      } finally {
-        if (serverTreeControllersRef.current.get(pathKey) === controller) {
-          serverTreeControllersRef.current.delete(pathKey);
-        }
-        if (serverTreeEpochRef.current === epoch) {
-          inFlight.delete(pathKey);
-          setServerTreeLoadingMap((prev) => ({ ...prev, [pathKey]: false }));
-        }
-      }
-    },
-    [
-      activeDataSourceCache,
-      dataSourceGetRows,
-      isServerTreeMode,
-      onDataSourceErrorRef,
-      serverTreeChildrenMap,
-      serverTreeControllersRef,
-      serverTreeExpandedMap,
-      stableFilterModel,
-      stableSortModel,
-    ],
-  );
-
-  // Official MUI X Pro Viewport Chunked Lazy Loading: reset & fetch initial chunk on query change
-  useEffect(() => {
-    if (!isViewportLazy || !dataSourceGetRows) {
-      return;
-    }
-    const epoch = ++lazyQueryEpochRef.current;
-    abortAllLazyChunkRequests();
-    lazyInFlightChunksRef.current.clear();
-    lazyLoadedChunksRef.current.clear();
-    setLazyRowMap(new Map());
-    setLazyInitialLoading(true);
-    setDsError(null);
-
-    const endIdx = Math.max(0, lazyLoadingChunkSize - 1);
-    const controller =
-      typeof AbortController !== 'undefined' ? new AbortController() : null;
-    lazyInFlightChunksRef.current.add(0);
-
-    Promise.resolve(
-      dataSourceGetRows({
-        start: 0,
-        end: endIdx,
-        sortModel: stableSortModel,
-        filterModel: stableFilterModel,
-        signal: controller?.signal,
-      }),
-    )
-      .then((res) => {
-        if (lazyQueryEpochRef.current !== epoch || controller?.signal.aborted) {
-          return;
-        }
-        lazyInFlightChunksRef.current.delete(0);
-        const fetched = res.rows ?? [];
-        const total =
-          typeof res.rowCount === 'number' ? res.rowCount : fetched.length;
-        for (const cid of collectCompletedChunkIds({
-          rangeStart: 0,
-          fetchedLength: fetched.length,
-          chunkSize: lazyLoadingChunkSize,
-          totalRowCount: total,
-        })) {
-          lazyLoadedChunksRef.current.add(cid);
-        }
-        setLazyTotalCount(total);
-        setLazyRowMap((prev) => mergeLazyRowsIntoMap(prev, 0, fetched));
-        setLazyInitialLoading(false);
-      })
-      .catch((err) => {
-        if (
-          lazyQueryEpochRef.current !== epoch ||
-          isAbortLikeError(err, controller?.signal)
-        ) {
-          return;
-        }
-        lazyInFlightChunksRef.current.delete(0);
-        setDsError(err instanceof Error ? err.message : '分片懒加载失败');
-        setLazyInitialLoading(false);
-        onDataSourceErrorRef.current?.(err);
-      });
-
-    return () => {
-      lazyQueryEpochRef.current += 1;
-      controller?.abort();
-      abortAllLazyChunkRequests();
-      lazyInFlightChunksRef.current.clear();
-      lazyLoadedChunksRef.current.clear();
-    };
-  }, [
-    abortAllLazyChunkRequests,
-    dataSourceGetRows,
-    dsRetryTick,
-    isViewportLazy,
-    lazyInFlightChunksRef,
-    lazyLoadedChunksRef,
+    stableFilterModel,
+    dataSourceGetRowsRef,
+    handleToggleServerTreeNode,
+  } = useGridDataSourceEffects<R>({
+    state: dataSourceState,
+    dataSource,
+    effectivePagination,
+    paginationModel,
+    sortModel,
+    filterModel,
     lazyLoadingChunkSize,
     onDataSourceErrorRef,
-    stableFilterModel,
-    stableSortModel,
-  ]);
+  });
 
   const hasHierarchy = hasTreeData || hasRowGrouping;
   const effectiveListView = Boolean(
@@ -1371,72 +944,19 @@ export function DataGridPro<R extends GridValidRowModel>(
     useState<CellContextMenuState | null>(null);
 
   // Edit History Undo / Redo state (tracks cell edit, row edit, paste, and autofill)
-  const [editHistory, setEditHistory] = useState<EditHistoryState<R>>(() =>
-    createEditHistoryState<R>(50),
-  );
-  const editHistoryRef = useRef(editHistory);
-  editHistoryRef.current = editHistory;
-  const isApplyingHistoryRef = useRef(false);
-
-  const recordEditBatch = useCallback(
-    (label: string, changes: GridEditHistoryChange<R>[]) => {
-      if (isApplyingHistoryRef.current || changes.length === 0) return;
-      const next = pushEditHistoryEntry(editHistoryRef.current, {
-        label,
-        changes,
-      });
-      editHistoryRef.current = next;
-      setEditHistory(next);
-    },
-    [],
-  );
-
-  const handleUndo = useCallback(async () => {
-    if (!processRowUpdate || pivotMode || isApplyingHistoryRef.current) return;
-    const { state: nextState, batch } = undoEditHistory(editHistoryRef.current);
-    if (!batch) return;
-    isApplyingHistoryRef.current = true;
-    try {
-      for (let i = batch.changes.length - 1; i >= 0; i -= 1) {
-        const change = batch.changes[i];
-        await processRowUpdate(change.oldRow, change.newRow);
-      }
-      editHistoryRef.current = nextState;
-      setEditHistory(nextState);
-      onUndoRedo?.({
-        action: 'undo',
-        rowCount: batch.changes.length,
-        label: batch.label,
-      });
-    } catch (err) {
-      onProcessRowUpdateError?.(err);
-    } finally {
-      isApplyingHistoryRef.current = false;
-    }
-  }, [onProcessRowUpdateError, onUndoRedo, pivotMode, processRowUpdate]);
-
-  const handleRedo = useCallback(async () => {
-    if (!processRowUpdate || pivotMode || isApplyingHistoryRef.current) return;
-    const { state: nextState, batch } = redoEditHistory(editHistoryRef.current);
-    if (!batch) return;
-    isApplyingHistoryRef.current = true;
-    try {
-      for (const change of batch.changes) {
-        await processRowUpdate(change.newRow, change.oldRow);
-      }
-      editHistoryRef.current = nextState;
-      setEditHistory(nextState);
-      onUndoRedo?.({
-        action: 'redo',
-        rowCount: batch.changes.length,
-        label: batch.label,
-      });
-    } catch (err) {
-      onProcessRowUpdateError?.(err);
-    } finally {
-      isApplyingHistoryRef.current = false;
-    }
-  }, [onProcessRowUpdateError, onUndoRedo, pivotMode, processRowUpdate]);
+  const {
+    editHistory,
+    editHistoryRef,
+    recordEditBatch,
+    handleUndo,
+    handleRedo,
+    getEditHistoryState,
+  } = useGridEditHistory<R>({
+    processRowUpdate,
+    onProcessRowUpdateError,
+    onUndoRedo,
+    pivotMode,
+  });
 
   const [quickInput, setQuickInput] = useState(() =>
     (filterModel.quickFilterValues ?? []).join(' '),
@@ -1462,102 +982,32 @@ export function DataGridPro<R extends GridValidRowModel>(
     }
   }, [effectiveShowToolbar]);
 
-  // Official MUI X live column drag-reorder state + swap cooldown to prevent width-mismatch jitter
-  const [draggedField, setDraggedField] = useState<string | null>(null);
-  const lastSwapRef = useRef<{ target: string; ts: number }>({
-    target: '',
-    ts: 0,
+  // Official MUI X live column drag-reorder + row drag-reorder state & handlers
+  const {
+    draggedField,
+    draggedRowId,
+    setDraggedRowId,
+    draggedRowIdRef,
+    rowDropTarget,
+    setRowDropTarget,
+    handleRowReorderDrop,
+    handleColumnDragStart,
+    handleLiveColumnDragEnter,
+    handleColumnDragEnd,
+  } = useGridReorder<R>({
+    rows,
+    getRowId,
+    isSortedOrFiltered,
+    onRowOrderChange,
+    swapColumns,
   });
-
-  // Official MUI X Pro row drag-reorder state (+ synchronous ref for fast drags)
-  const [draggedRowId, setDraggedRowId] = useState<GridRowId | null>(null);
-  const draggedRowIdRef = useRef<GridRowId | null>(null);
-  const [rowDropTarget, setRowDropTarget] = useState<{
-    rowId: GridRowId;
-    position: 'before' | 'after';
-  } | null>(null);
-
-  // Inline cell editing state (editMode="cell")
-  const [editingCell, setEditingCell] = useState<{
-    rowId: GridRowId;
-    field: string;
-    initialTypedValue?: string;
-  } | null>(null);
-
-  // Full row editing state (editMode="row")
-  const [editingRow, setEditingRow] = useState<{
-    rowId: GridRowId;
-    focusField: string;
-    initialTypedValue?: string;
-    drafts: Record<string, unknown>;
-  } | null>(null);
-
-  useEffect(() => {
-    setEditingCell(null);
-    setEditingRow(null);
-  }, [editMode]);
-
-  // Official MUI X Excel-style cell range selection + Fill Handle state
-  const [cellRange, setCellRange] = useState<GridCellRange | null>(null);
-  const [fillPreviewRange, setFillPreviewRange] = useState<GridCellRange | null>(
-    null,
-  );
-  const isDraggingSelectionRef = useRef(false);
-  const isFillDraggingRef = useRef(false);
-  const fillSourceRangeRef = useRef<GridCellRange | null>(null);
-  const fillPreviewRangeRef = useRef<GridCellRange | null>(null);
-  const commitAutoFillRef = useRef<
-    (source: GridCellRange, target: GridCellRange) => Promise<void>
-  >(async () => {});
 
   // Official MUI X Shift+Click checkbox range selection anchor
   const lastCheckedRowIdRef = useRef<string | null>(null);
   const shiftClickHandledRef = useRef(false);
 
-  useEffect(() => {
-    if (!effectiveCellSelection) {
-      setCellRange(null);
-      setFillPreviewRange(null);
-      isDraggingSelectionRef.current = false;
-      isFillDraggingRef.current = false;
-      fillSourceRangeRef.current = null;
-      fillPreviewRangeRef.current = null;
-      return;
-    }
-    const handleGlobalMouseUp = () => {
-      isDraggingSelectionRef.current = false;
-      if (isFillDraggingRef.current) {
-        isFillDraggingRef.current = false;
-        const src = fillSourceRangeRef.current;
-        const target = fillPreviewRangeRef.current;
-        fillSourceRangeRef.current = null;
-        fillPreviewRangeRef.current = null;
-        setFillPreviewRange(null);
-        if (src && target) {
-          void commitAutoFillRef.current(src, target);
-        }
-      }
-    };
-    window.addEventListener('mouseup', handleGlobalMouseUp);
-    return () => {
-      window.removeEventListener('mouseup', handleGlobalMouseUp);
-    };
-  }, [effectiveCellSelection]);
-
-  // Clear cell selection when view geometry changes
   const paginationPageIndex = table.state.pagination.pageIndex;
   const paginationPageSize = table.state.pagination.pageSize;
-  useEffect(() => {
-    setCellRange(null);
-    setFillPreviewRange(null);
-  }, [
-    hasHierarchy,
-    rowGroupingModel,
-    rowGroupingColumnMode,
-    paginationPageIndex,
-    paginationPageSize,
-    filteredRows.length,
-  ]);
 
   // Scroll edge, viewport metrics & row virtualization window state
   const scrollerRef = useRef<HTMLDivElement | null>(null);
@@ -1748,100 +1198,17 @@ export function DataGridPro<R extends GridValidRowModel>(
     clearAllFilters();
   }, [clearAllFilters]);
 
-  const handleExportCsv = useCallback(
-    (options?: boolean | GridExportOptions) => {
-      const { selectedOnly = false, fileName } = normalizeExportOptions(options);
-      const exportRows = selectedOnly
-        ? table.getSelectedRowModel().rows.map((r) => r.original)
-        : table.getPrePaginatedRowModel().rows.map((r) => r.original);
-      const visibleCols = getVisibleDataColDefs();
-      const csvContent = serializeRowsToCsv(exportRows, visibleCols);
-      const blob = new Blob([csvContent], {
-        type: 'text/csv;charset=utf-8;',
-      });
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement('a');
-      anchor.href = url;
-      anchor.download = `${fileName ?? slotProps?.toolbar?.csvFileName ?? 'datagrid-export'}.csv`;
-      document.body.appendChild(anchor);
-      anchor.click();
-      document.body.removeChild(anchor);
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-      onExport?.({ format: 'csv', rowCount: exportRows.length, selectedOnly });
-    },
-    [getVisibleDataColDefs, onExport, slotProps?.toolbar?.csvFileName, table],
-  );
-
-  const handleExportXlsx = useCallback(
-    async (options?: boolean | GridExportOptions) => {
-      const {
-        selectedOnly = false,
-        fileName,
-        sheetName = '订单台账',
-      } = normalizeExportOptions(options);
-      const exportRows = selectedOnly
-        ? table.getSelectedRowModel().rows.map((r) => r.original)
-        : table.getPrePaginatedRowModel().rows.map((r) => r.original);
-      const visibleCols = getVisibleDataColDefs();
-      const { serializeRowsToXlsxBytes } = await import('./core/xlsxExport');
-      const bytes = serializeRowsToXlsxBytes(exportRows, visibleCols, sheetName, {
-        columnGroupingModel: effectiveHookProps.columnGroupingModel,
-        rowSpanning: props.rowSpanning && !pivotMode,
-      });
-      const blob = new Blob([bytes.buffer as ArrayBuffer], {
-        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      });
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement('a');
-      anchor.href = url;
-      const baseName =
-        fileName ??
-        slotProps?.toolbar?.excelFileName ??
-        slotProps?.toolbar?.csvFileName ??
-        'datagrid-export';
-      anchor.download = `${baseName}.xlsx`;
-      document.body.appendChild(anchor);
-      anchor.click();
-      document.body.removeChild(anchor);
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-      onExport?.({ format: 'xlsx', rowCount: exportRows.length, selectedOnly });
-    },
-    [
-      effectiveHookProps.columnGroupingModel,
-      getVisibleDataColDefs,
-      onExport,
-      pivotMode,
-      props.rowSpanning,
-      slotProps?.toolbar?.csvFileName,
-      slotProps?.toolbar?.excelFileName,
+  const { handleExportCsv, handleExportXlsx, handleExportJson } =
+    useGridExport<R>({
       table,
-    ],
-  );
-
-  const handleExportJson = useCallback(
-    async (options?: boolean | GridExportOptions) => {
-      const { selectedOnly = false, fileName } = normalizeExportOptions(options);
-      const exportRows = selectedOnly
-        ? table.getSelectedRowModel().rows.map((r) => r.original)
-        : table.getPrePaginatedRowModel().rows.map((r) => r.original);
-      const visibleCols = getVisibleDataColDefs();
-      const { serializeRowsToJson } = await import('./core/xlsxExport');
-      const jsonContent = serializeRowsToJson(exportRows, visibleCols);
-      const blob = new Blob([jsonContent], {
-        type: 'application/json;charset=utf-8;',
-      });
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement('a');
-      anchor.href = url;
-      anchor.download = `${fileName ?? slotProps?.toolbar?.csvFileName ?? 'datagrid-export'}.json`;
-      document.body.appendChild(anchor);
-      anchor.click();
-      document.body.removeChild(anchor);
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-      onExport?.({ format: 'json', rowCount: exportRows.length, selectedOnly });
-    },
-    [getVisibleDataColDefs, onExport, slotProps?.toolbar?.csvFileName, table],
-  );
+      getVisibleDataColDefs,
+      columnGroupingModel: effectiveHookProps.columnGroupingModel,
+      rowSpanning: props.rowSpanning,
+      pivotMode,
+      csvFileName: slotProps?.toolbar?.csvFileName,
+      excelFileName: slotProps?.toolbar?.excelFileName,
+      onExport,
+    });
 
   const handleOpenColumnMenu = useCallback(
     (event: React.MouseEvent<HTMLButtonElement>, field: string) => {
@@ -2104,80 +1471,85 @@ export function DataGridPro<R extends GridValidRowModel>(
     [isCellEditable, isServerTreeMode, resolveCanonicalRowId],
   );
 
-  const commitAutoFill = useCallback(
-    async (sourceRange: GridCellRange, targetRange: GridCellRange) => {
-      if (!processRowUpdate || pivotMode) return;
-      const { updates, updatedCells } = computeAutoFillUpdates(
-        renderRowsForMatrix,
-        visibleColDefsForMatrix,
-        sourceRange,
-        targetRange,
-        canEditRowCell,
-        resolveCanonicalRowId,
-      );
-      if (updates.length === 0 || updatedCells === 0) return;
+  const totalRenderedRows = isViewportLazy
+    ? lazyTotalCount
+    : allRenderEntries.length;
 
-      const appliedChanges: GridEditHistoryChange<R>[] = [];
-      for (const item of updates) {
-        try {
-          const confirmed = await processRowUpdate(item.nextRow, item.oldRow);
-          appliedChanges.push({
-            oldRow: item.oldRow,
-            newRow: confirmed ?? item.nextRow,
-          });
-        } catch (err) {
-          onProcessRowUpdateError?.(err);
-        }
-      }
-      if (appliedChanges.length > 0) {
-        recordEditBatch(`智能填充 ${appliedChanges.length} 行`, appliedChanges);
-        setCellRange(targetRange);
-        onCellAutoFill?.({ updatedRows: appliedChanges.length, updatedCells });
-      }
-    },
-    [
-      canEditRowCell,
-      onCellAutoFill,
-      onProcessRowUpdateError,
-      pivotMode,
-      processRowUpdate,
-      recordEditBatch,
-      renderRowsForMatrix,
-      resolveCanonicalRowId,
-      visibleColDefsForMatrix,
-    ],
-  );
-  commitAutoFillRef.current = commitAutoFill;
+  const {
+    editingCell,
+    setEditingCell,
+    editingRow,
+    setEditingRow,
+    handleCommitCellEdit,
+    startRowEdit,
+    commitRowEdit,
+    startRowEditRef,
+    commitRowEditRef,
+  } = useGridEditing<R>({
+    editMode,
+    cellModesModel,
+    onCellModesModelChange,
+    rowModesModel,
+    onRowModesModelChange,
+    effectiveColumns,
+    displayRows,
+    idLookup,
+    canEditRowCell,
+    resolveCanonicalRowId,
+    processRowUpdate,
+    onProcessRowUpdateError,
+    recordEditBatch,
+    focusCellAt,
+    totalRenderedRows,
+    eventBusRef,
+  });
 
-  const normalizedCellRange = useMemo(
-    () => (cellRange ? normalizeCellRange(cellRange) : null),
-    [cellRange],
-  );
-  const normalizedFillPreviewRange = useMemo(
-    () => (fillPreviewRange ? normalizeCellRange(fillPreviewRange) : null),
-    [fillPreviewRange],
-  );
-
-  const isMultiCellRange = Boolean(
-    effectiveCellSelection &&
-      cellRange &&
-      (cellRange.start.rowIndex !== cellRange.end.rowIndex ||
-        cellRange.start.colIndex !== cellRange.end.colIndex),
-  );
-
-  const cellRangeStats = useMemo(() => {
-    if (!effectiveCellSelection || !cellRange) return null;
-    return computeCellRangeStats(
-      renderRowsForMatrix,
-      visibleColDefsForMatrix,
-      cellRange,
-    );
-  }, [
+  const {
     cellRange,
+    setCellRange,
+    fillPreviewRange,
+    setFillPreviewRange,
+    isDraggingSelectionRef,
+    isFillDraggingRef,
+    fillSourceRangeRef,
+    fillPreviewRangeRef,
+    normalizedCellRange,
+    normalizedFillPreviewRange,
+    isMultiCellRange,
+    cellRangeStats,
+    commitAutoFill,
+    handleGridClipboardCopy,
+    handleGridClipboardPaste,
+  } = useGridClipboard<R>({
     effectiveCellSelection,
+    pivotMode,
+    hasHierarchy,
+    rowGroupingModel,
+    rowGroupingColumnMode,
+    paginationPageIndex,
+    paginationPageSize,
+    filteredRowsLength: filteredRows.length,
     renderRowsForMatrix,
     visibleColDefsForMatrix,
-  ]);
+    selectedIdsCount: selectedIds.length,
+    table,
+    getVisibleDataColDefs,
+    canEditRowCell,
+    resolveCanonicalRowId,
+    processRowUpdate,
+    onProcessRowUpdateError,
+    splitClipboardPastedText,
+    processCellPaste,
+    onClipboardCopy,
+    onClipboardPaste,
+    onClipboardClear,
+    onCellAutoFill,
+    recordEditBatch,
+    editHistoryRef,
+    handleUndo,
+    handleRedo,
+    isEditingAny: Boolean(editingCell || editingRow),
+  });
 
   const hasDynamicRowHeight = Boolean(getRowHeight) && !pivotMode;
   const effectiveRowSpanning =
@@ -2187,9 +1559,6 @@ export function DataGridPro<R extends GridValidRowModel>(
     editMode !== 'row' &&
     !hasDynamicRowHeight;
 
-  const totalRenderedRows = isViewportLazy
-    ? lazyTotalCount
-    : allRenderEntries.length;
   const shouldVirtualize = isViewportLazy
     ? !disableVirtualization && !autoHeight && lazyTotalCount > 0
     : !disableVirtualization &&
@@ -2253,134 +1622,16 @@ export function DataGridPro<R extends GridValidRowModel>(
       };
 
   // Trigger chunked DataSource fetches for any uncached rows in the active virtual viewport
-  useEffect(() => {
-    const getRowsFn = dataSourceGetRowsRef.current;
-    if (!isViewportLazy || !getRowsFn || lazyTotalCount <= 0) return;
-
-    const visibleEnd = Math.max(
-      virtualWindow.startIndex,
-      virtualWindow.endIndex - 1,
-    );
-
-    // Abort in-flight lazy chunk requests that have scrolled completely out of the active viewport + buffer
-    for (const [reqKey, entry] of lazyChunkControllersRef.current.entries()) {
-      if (
-        isChunkSpanOutsideViewport({
-          chunkStart: entry.chunkStart,
-          chunkEnd: entry.chunkEnd,
-          viewportStartIndex: virtualWindow.startIndex,
-          viewportEndIndex: visibleEnd,
-          chunkSize: lazyLoadingChunkSize,
-          bufferChunks: 1,
-        })
-      ) {
-        entry.controller.abort();
-        lazyChunkControllersRef.current.delete(reqKey);
-        for (const cid of entry.chunkIds) {
-          lazyInFlightChunksRef.current.delete(cid);
-        }
-      }
-    }
-
-    const { ranges, chunkIds } = computeMissingChunkRanges({
-      startIndex: virtualWindow.startIndex,
-      endIndex: visibleEnd,
-      totalRowCount: lazyTotalCount,
-      chunkSize: lazyLoadingChunkSize,
-      loadedIndices: lazyRowMap,
-      inFlightChunkIds: lazyInFlightChunksRef.current,
-      loadedChunkIds: lazyLoadedChunksRef.current,
-    });
-    if (ranges.length === 0) return;
-
-    const epoch = lazyQueryEpochRef.current;
-    for (const cid of chunkIds) {
-      lazyInFlightChunksRef.current.add(cid);
-    }
-
-    for (const range of ranges) {
-      const rangeChunkStart = Math.floor(range.start / lazyLoadingChunkSize);
-      const rangeChunkEnd = Math.floor(range.end / lazyLoadingChunkSize);
-      const rangeChunkIds: number[] = [];
-      for (let c = rangeChunkStart; c <= rangeChunkEnd; c += 1) {
-        rangeChunkIds.push(c);
-      }
-      const reqKey = `${epoch}:${range.start}-${range.end}`;
-      const controller =
-        typeof AbortController !== 'undefined' ? new AbortController() : null;
-      if (controller) {
-        lazyChunkControllersRef.current.set(reqKey, {
-          controller,
-          chunkStart: rangeChunkStart,
-          chunkEnd: rangeChunkEnd,
-          chunkIds: rangeChunkIds,
-        });
-      }
-
-      Promise.resolve(
-        getRowsFn({
-          start: range.start,
-          end: range.end,
-          sortModel: stableSortModel,
-          filterModel: stableFilterModel,
-          signal: controller?.signal,
-        }),
-      )
-        .then((res) => {
-          lazyChunkControllersRef.current.delete(reqKey);
-          if (lazyQueryEpochRef.current !== epoch || controller?.signal.aborted) {
-            return;
-          }
-          for (let c = rangeChunkStart; c <= rangeChunkEnd; c += 1) {
-            lazyInFlightChunksRef.current.delete(c);
-          }
-          const fetched = res.rows ?? [];
-          const nextTotal =
-            typeof res.rowCount === 'number' ? res.rowCount : lazyTotalCount;
-          if (typeof res.rowCount === 'number' && res.rowCount !== lazyTotalCount) {
-            setLazyTotalCount(res.rowCount);
-          }
-          for (const cid of collectCompletedChunkIds({
-            rangeStart: range.start,
-            fetchedLength: fetched.length,
-            chunkSize: lazyLoadingChunkSize,
-            totalRowCount: nextTotal,
-          })) {
-            lazyLoadedChunksRef.current.add(cid);
-          }
-          setLazyRowMap((prev) =>
-            mergeLazyRowsIntoMap(prev, range.start, fetched),
-          );
-        })
-        .catch((err) => {
-          lazyChunkControllersRef.current.delete(reqKey);
-          if (
-            lazyQueryEpochRef.current !== epoch ||
-            isAbortLikeError(err, controller?.signal)
-          ) {
-            return;
-          }
-          for (let c = rangeChunkStart; c <= rangeChunkEnd; c += 1) {
-            lazyInFlightChunksRef.current.delete(c);
-          }
-          onDataSourceErrorRef.current?.(err);
-        });
-    }
-  }, [
+  useGridViewportLazyEffect<R>({
+    state: dataSourceState,
     dataSourceGetRowsRef,
-    isViewportLazy,
-    lazyChunkControllersRef,
-    lazyInFlightChunksRef,
-    lazyLoadedChunksRef,
     lazyLoadingChunkSize,
-    lazyRowMap,
-    lazyTotalCount,
-    onDataSourceErrorRef,
-    stableFilterModel,
     stableSortModel,
-    virtualWindow.endIndex,
-    virtualWindow.startIndex,
-  ]);
+    stableFilterModel,
+    virtualWindowStartIndex: virtualWindow.startIndex,
+    virtualWindowEndIndex: virtualWindow.endIndex,
+    onDataSourceErrorRef,
+  });
 
   const visibleRenderEntries = useMemo<RenderEntry[]>(() => {
     if (isViewportLazy) {
@@ -2697,957 +1948,76 @@ export function DataGridPro<R extends GridValidRowModel>(
   }, [setActiveSidebarPanel, setChartsPanelOpen]);
 
   // Official MUI X imperative apiRef population
-  useEffect(() => {
-    if (!apiRef) return;
-    apiRef.current = {
-      // State persistence
-      exportState,
-      restoreState,
-
-      // Rows (O(1) cached lookup via getOrBuildRowByIdMap)
-      getRow: (id) => getOrBuildRowByIdMap().get(String(id)) ?? null,
-      getAllRowIds: () =>
-        effectiveSourceRows.map((row, idx) =>
-          resolveRowId(
-            row,
-            lazyHydratedIndices && idx < lazyHydratedIndices.length
-              ? lazyHydratedIndices[idx]
-              : idx,
-            effectiveGetRowId,
-          ),
-        ),
-      getRowsCount: () =>
-        typeof effectiveRowCount === 'number'
-          ? effectiveRowCount
-          : effectiveSourceRows.length,
-      getSelectedRows: () =>
-        table.getSelectedRowModel().rows.map((r) => r.original),
-      setRowSelectionModel,
-      selectRow,
-      updateRows: (updates) => {
-        if (!updates.length) return;
-        if (isViewportLazy) {
-          setLazyRowMap((prev) => {
-            const next = new Map(prev);
-            const deleteIds = new Set<string>();
-            const patchById = new Map<string, (typeof updates)[number]>();
-            for (const u of updates) {
-              const k = String(u.id);
-              if (u._action === 'delete') {
-                deleteIds.add(k);
-                patchById.delete(k);
-              } else {
-                deleteIds.delete(k);
-                const existing = patchById.get(k);
-                patchById.set(k, existing ? { ...existing, ...u } : u);
-              }
-            }
-            for (const [absIdx, item] of prev.entries()) {
-              const k = String(resolveRowId(item, absIdx, effectiveGetRowId));
-              if (deleteIds.has(k)) {
-                next.delete(absIdx);
-              } else {
-                const patch = patchById.get(k);
-                if (patch) {
-                  const cleanPatch: Record<string, unknown> = { ...patch };
-                  delete cleanPatch._action;
-                  next.set(absIdx, { ...item, ...cleanPatch } as R);
-                }
-              }
-            }
-            return next;
-          });
-          eventBusRef.current.publish('rowsUpdate', updates);
-          return;
-        }
-        const nextRows = applyRowUpdates(
-          effectiveSourceRows,
-          updates,
-          (r, idx) => resolveRowId(r, idx, effectiveGetRowId),
-        );
-        if (hasDataSource) {
-          setDsRows(nextRows);
-        } else if (onRowsUpdate) {
-          onRowsUpdate(nextRows);
-        } else {
-          setInternalRowOverride({ baseRows: rows, rows: nextRows });
-        }
-        eventBusRef.current.publish('rowsUpdate', updates);
-      },
-
-      // Columns (O(1) lookup via effectiveColumnByFieldMap)
-      getColumn: (field) => effectiveColumnByFieldMap.get(field) ?? null,
-      getAllColumns: () => [...effectiveColumns],
-      getVisibleColumns: () => getVisibleDataColDefs(),
-      setColumnVisibility: setColumnVisibilityField,
-      setColumnVisibilityModel,
-      setColumnWidth,
-      pinColumn,
-      autosizeColumns: autosizeAllColumns,
-
-      // Sorting, Filtering, Pagination, Grouping, Aggregation, Density
-      setFilterModel,
-      setQuickFilterValues,
-      setSortModel,
-      getSortModel: () => sortModel,
-      setPage: (page) => table.setPageIndex(Math.max(0, page)),
-      setPageSize: (pageSize) => table.setPageSize(Math.max(1, pageSize)),
-      setPaginationModel,
-      setDensity,
-      setRowGroupingModel,
-      setAggregationModel,
-
-      // Panels & Preferences (supports external button anchoring + headless sidebar fallback)
-      showFilterPanel: handleShowFilterPanel,
-      hideFilterPanel: handleHideFilterPanel,
-      showColumnsPanel: handleShowColumnsPanel,
-      hideColumnsPanel: handleHideColumnsPanel,
-      showPreferences: handleShowPreferences,
-      hidePreferences: handleHidePreferences,
-      setSidebarPanel: (panel) => {
-        if (panel) {
-          setColumnsAnchor(null);
-          setFilterAnchor(null);
-          setChartsPanelOpen(false);
-        }
-        setActiveSidebarPanel(panel);
-      },
-      setChartsPanelOpen: (open) => {
-        if (open) {
-          setActiveSidebarPanel(null);
-        }
-        setChartsPanelOpen(open);
-      },
-      toggleChartsPanel: toggleChartsPanelSafe,
-
-      // Export & Print
-      exportDataAsCsv: (options) => handleExportCsv(options),
-      exportDataAsExcel: (options) => {
-        void handleExportXlsx(options);
-      },
-      exportDataAsJson: (options) => {
-        void handleExportJson(options);
-      },
-      exportDataAsPrint: () => setPrintPreviewOpen(true),
-
-      // Edit History (Undo / Redo)
-      undo: handleUndo,
-      redo: handleRedo,
-      getEditHistoryState: () => ({
-        canUndo: editHistoryRef.current.past.length > 0,
-        canRedo: editHistoryRef.current.future.length > 0,
-        pastCount: editHistoryRef.current.past.length,
-        futureCount: editHistoryRef.current.future.length,
-      }),
-
-      // Scrolling, Focus & Editing
-      scrollToIndexes: ({ rowIndex, colIndex }) => {
-        const el = scrollerRef.current;
-        if (!el) return;
-        if (typeof rowIndex === 'number') {
-          const clampedRow = Math.max(
-            0,
-            Math.min(Math.max(0, totalRenderedRows - 1), rowIndex),
-          );
-          el.scrollTop = Math.max(0, clampedRow * densityMetrics.rowHeight);
-        }
-        if (typeof rowIndex === 'number' && typeof colIndex === 'number') {
-          requestAnimationFrame(() => focusCellAt(rowIndex, colIndex));
-        }
-      },
-      setCellFocus: (id, field) => {
-        const key = String(id);
-        const rowIndex = allRenderEntries.findIndex(
-          (entry) => entry.kind === 'data' && entry.row.id === key,
-        );
-        const colIndex = visualLeafColumns.findIndex((c) => c.id === field);
-        if (rowIndex !== -1 && colIndex !== -1) {
-          focusCellAt(rowIndex, colIndex);
-        }
-      },
-      startCellEditMode: ({ id, field }) => {
-        setEditingCell({ rowId: String(id), field });
-        eventBusRef.current.publish('cellEditStart', { id, field });
-      },
-      stopCellEditMode: ({ id, field, ignoreModifications }) => {
-        setEditingCell((prev) =>
-          prev && prev.rowId === String(id) && prev.field === field
-            ? null
-            : prev,
-        );
-        eventBusRef.current.publish('cellEditStop', {
-          id,
-          field,
-          ignoreModifications: Boolean(ignoreModifications),
-        });
-      },
-      startRowEditMode: ({ id, fieldToFocus }) => {
-        const key = String(id);
-        const target = displayRows.find((r) => r.id === key);
-        if (!target) return;
-        const resolvedId = idLookup.get(target.id) ?? id;
-        const focusField =
-          fieldToFocus ??
-          effectiveColumns.find((c) =>
-            canEditRowCell(target.original, c, resolvedId),
-          )?.field ??
-          '';
-        if (focusField) {
-          startRowEditRef.current(target.original, resolvedId, focusField);
-        }
-      },
-      stopRowEditMode: ({ id, ignoreModifications }) => {
-        if (ignoreModifications) {
-          setEditingRow((prev) =>
-            prev && String(prev.rowId) === String(id) ? null : prev,
-          );
-          return;
-        }
-        const key = String(id);
-        const target = displayRows.find((r) => r.id === key);
-        if (target) {
-          const resolvedId = idLookup.get(target.id) ?? id;
-          void commitRowEditRef.current(
-            target.original,
-            undefined,
-            undefined,
-            undefined,
-            'stay',
-            resolvedId,
-          );
-        } else {
-          setEditingRow(null);
-        }
-      },
-
-      // Events
-      subscribeEvent: (event, handler) =>
-        eventBusRef.current.subscribe(event, handler),
-      publishEvent: (event, params) =>
-        eventBusRef.current.publish(event, params),
-
-      // Server DataSource
-      dataSource: {
-        fetchRows: () => {
-          activeDataSourceCache?.clear();
-          setDsRetryTick((t) => t + 1);
-        },
-        clearCache: () => {
-          activeDataSourceCache?.clear();
-        },
-      },
-    };
-    return () => {
-      apiRef.current = null;
-    };
-  }, [
-    activeDataSourceCache,
-    allRenderEntries,
+  useGridImperativeApi<R>({
     apiRef,
-    autosizeAllColumns,
-    canEditRowCell,
-    densityMetrics.rowHeight,
-    displayRows,
-    effectiveColumnByFieldMap,
-    effectiveColumns,
+    exportState,
+    restoreState,
+    getOrBuildRowByIdMap,
+    effectiveSourceRows,
+    lazyHydratedIndices,
     effectiveGetRowId,
     effectiveRowCount,
-    effectiveSourceRows,
-    exportState,
-    focusCellAt,
-    getOrBuildRowByIdMap,
-    getVisibleDataColDefs,
-    handleExportCsv,
-    handleExportJson,
-    handleExportXlsx,
-    handleHideColumnsPanel,
-    handleHideFilterPanel,
-    handleHidePreferences,
-    handleRedo,
-    handleShowColumnsPanel,
-    handleShowFilterPanel,
-    handleShowPreferences,
-    handleUndo,
-    hasDataSource,
-    idLookup,
-    isViewportLazy,
-    lazyHydratedIndices,
-    onRowsUpdate,
-    pinColumn,
-    restoreState,
-    rows,
+    table,
+    setRowSelectionModel,
     selectRow,
-    setActiveSidebarPanel,
-    setAggregationModel,
-    setChartsPanelOpen,
+    isViewportLazy,
+    setLazyRowMap,
+    hasDataSource,
+    setDsRows,
+    onRowsUpdate,
+    rows,
+    setInternalRowOverride,
+    eventBusRef,
+    effectiveColumnByFieldMap,
+    effectiveColumns,
+    getVisibleDataColDefs,
     setColumnVisibilityField,
     setColumnVisibilityModel,
     setColumnWidth,
-    setDensity,
+    pinColumn,
+    autosizeAllColumns,
     setFilterModel,
-    setPaginationModel,
     setQuickFilterValues,
-    setRowGroupingModel,
-    setRowSelectionModel,
     setSortModel,
     sortModel,
-    table,
+    setPaginationModel,
+    setDensity,
+    setRowGroupingModel,
+    setAggregationModel,
+    handleShowFilterPanel,
+    handleHideFilterPanel,
+    handleShowColumnsPanel,
+    handleHideColumnsPanel,
+    handleShowPreferences,
+    handleHidePreferences,
+    setColumnsAnchor,
+    setFilterAnchor,
+    setActiveSidebarPanel,
+    setChartsPanelOpen,
     toggleChartsPanelSafe,
+    handleExportCsv,
+    handleExportXlsx,
+    handleExportJson,
+    setPrintPreviewOpen,
+    handleUndo,
+    handleRedo,
+    getEditHistoryState,
+    scrollerRef,
     totalRenderedRows,
+    rowHeight: densityMetrics.rowHeight,
+    focusCellAt,
+    allRenderEntries,
     visualLeafColumns,
-  ]);
-
-  // Official MUI X Premium Delete/Backspace bulk cell range clear with Undo/Redo support
-  const handleClearCellRange = useCallback(async () => {
-    if (!effectiveCellSelection || !cellRange || !processRowUpdate || pivotMode) {
-      return;
-    }
-    const { updates, updatedCells } = buildCellRangeClearUpdates(
-      renderRowsForMatrix,
-      visibleColDefsForMatrix,
-      cellRange,
-      canEditRowCell,
-      resolveCanonicalRowId,
-    );
-    if (updates.length === 0 || updatedCells === 0) return;
-
-    const appliedChanges: GridEditHistoryChange<R>[] = [];
-    for (const item of updates) {
-      try {
-        const confirmed = await processRowUpdate(item.nextRow, item.oldRow);
-        appliedChanges.push({
-          oldRow: item.oldRow,
-          newRow: confirmed ?? item.nextRow,
-        });
-      } catch (err) {
-        onProcessRowUpdateError?.(err);
-      }
-    }
-    if (appliedChanges.length > 0) {
-      recordEditBatch(`清空选区 (${updatedCells} 格)`, appliedChanges);
-      onClipboardClear?.({
-        updatedRows: appliedChanges.length,
-        updatedCells,
-      });
-    }
-  }, [
+    setEditingCell,
+    setEditingRow,
+    displayRows,
+    idLookup,
     canEditRowCell,
-    cellRange,
-    effectiveCellSelection,
-    onClipboardClear,
-    onProcessRowUpdateError,
-    pivotMode,
-    processRowUpdate,
-    recordEditBatch,
-    renderRowsForMatrix,
-    resolveCanonicalRowId,
-    visibleColDefsForMatrix,
-  ]);
-
-  // Official MUI X Excel-compatible Ctrl+C / Ctrl+Z / Ctrl+Y / Delete keyboard handler
-  const handleGridClipboardCopy = useCallback(
-    (e: React.KeyboardEvent<HTMLDivElement>) => {
-      if (e.key === 'Escape' && cellRange) {
-        setCellRange(null);
-        return;
-      }
-      const target = e.target as HTMLElement | null;
-      const isInputTarget = Boolean(
-        target &&
-          (target.tagName === 'INPUT' ||
-            target.tagName === 'TEXTAREA' ||
-            target.isContentEditable),
-      );
-      if (isInputTarget) return;
-
-      if (
-        (e.key === 'Delete' || e.key === 'Backspace') &&
-        effectiveCellSelection &&
-        cellRange &&
-        processRowUpdate &&
-        !pivotMode &&
-        !editingCell &&
-        !editingRow
-      ) {
-        e.preventDefault();
-        void handleClearCellRange();
-        return;
-      }
-
-      const lowerKey = e.key.toLowerCase();
-      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && lowerKey === 'z') {
-        if (editHistoryRef.current.past.length > 0 && !pivotMode) {
-          e.preventDefault();
-          void handleUndo();
-        }
-        return;
-      }
-      if (
-        (e.ctrlKey || e.metaKey) &&
-        (lowerKey === 'y' || (e.shiftKey && lowerKey === 'z'))
-      ) {
-        if (editHistoryRef.current.future.length > 0 && !pivotMode) {
-          e.preventDefault();
-          void handleRedo();
-        }
-        return;
-      }
-
-      if (!(e.ctrlKey || e.metaKey) || lowerKey !== 'c') return;
-
-      const writeClipboard = (
-        text: string,
-        rowCount: number,
-        colCount: number,
-      ) => {
-        if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-          void navigator.clipboard.writeText(text).catch(() => {});
-        }
-        onClipboardCopy?.({ rowCount, colCount });
-      };
-
-      if (effectiveCellSelection && cellRange && isMultiCellRange) {
-        const tsv = serializeCellRangeToTsv(
-          renderRowsForMatrix,
-          visibleColDefsForMatrix,
-          cellRange,
-        );
-        if (tsv) {
-          e.preventDefault();
-          const lines = tsv.split('\n');
-          const cols = lines[0]?.split('\t').length ?? 1;
-          writeClipboard(tsv, lines.length, cols);
-          return;
-        }
-      }
-
-      if (selectedIds.length > 0) {
-        const selectedRows = table
-          .getSelectedRowModel()
-          .rows.map((r) => r.original);
-        if (selectedRows.length > 0) {
-          e.preventDefault();
-          const visibleDataCols = getVisibleDataColDefs();
-          const tsv = serializeCellsToTsv(selectedRows, visibleDataCols);
-          writeClipboard(tsv, selectedRows.length, visibleDataCols.length);
-          return;
-        }
-      }
-
-      const cellEl = target?.closest<HTMLElement>('[role="gridcell"]');
-      if (cellEl) {
-        const copyVal =
-          cellEl.getAttribute('data-copy-value') ??
-          cellEl.textContent?.trim() ??
-          '';
-        if (copyVal) {
-          e.preventDefault();
-          writeClipboard(copyVal, 1, 1);
-        }
-      }
-    },
-    [
-      cellRange,
-      editingCell,
-      editingRow,
-      effectiveCellSelection,
-      getVisibleDataColDefs,
-      handleClearCellRange,
-      handleRedo,
-      handleUndo,
-      isMultiCellRange,
-      onClipboardCopy,
-      pivotMode,
-      processRowUpdate,
-      renderRowsForMatrix,
-      selectedIds.length,
-      table,
-      visibleColDefsForMatrix,
-    ],
-  );
-
-  // Official MUI X Excel-compatible Ctrl+V / Cmd+V multi-cell clipboard paste
-  const handleGridClipboardPaste = useCallback(
-    async (e: React.ClipboardEvent<HTMLDivElement>) => {
-      const target = e.target as HTMLElement | null;
-      if (
-        target &&
-        (target.tagName === 'INPUT' ||
-          target.tagName === 'TEXTAREA' ||
-          target.isContentEditable)
-      ) {
-        return;
-      }
-      if (!processRowUpdate || pivotMode) return;
-      const rawText = e.clipboardData?.getData('text/plain') ?? '';
-      if (!rawText) return;
-
-      let startRowIdx = -1;
-      let startColIdx = -1;
-      if (effectiveCellSelection && cellRange) {
-        const norm = normalizeCellRange(cellRange);
-        startRowIdx = norm.minRow;
-        startColIdx = norm.minCol;
-      } else {
-        const cellEl = target?.closest<HTMLElement>('[role="gridcell"]');
-        if (cellEl) {
-          startRowIdx = Number(cellEl.getAttribute('data-row-index') ?? -1);
-          startColIdx = Number(cellEl.getAttribute('data-col-index') ?? -1);
-        }
-      }
-      if (startRowIdx < 0 || startColIdx < 0) return;
-
-      const matrix = splitClipboardPastedText
-        ? splitClipboardPastedText(rawText)
-        : parseTsvClipboardMatrix(rawText);
-      if (matrix.length === 0) return;
-
-      const { updates, updatedCells } = applyClipboardPasteMatrix(
-        renderRowsForMatrix,
-        visibleColDefsForMatrix,
-        startRowIdx,
-        startColIdx,
-        matrix,
-        canEditRowCell,
-        processCellPaste,
-        resolveCanonicalRowId,
-      );
-      if (updates.length === 0 || updatedCells === 0) return;
-
-      e.preventDefault();
-      const appliedChanges: GridEditHistoryChange<R>[] = [];
-      for (const item of updates) {
-        try {
-          const confirmed = await processRowUpdate(item.nextRow, item.oldRow);
-          appliedChanges.push({
-            oldRow: item.oldRow,
-            newRow: confirmed ?? item.nextRow,
-          });
-        } catch (err) {
-          onProcessRowUpdateError?.(err);
-        }
-      }
-      if (appliedChanges.length > 0) {
-        recordEditBatch(`粘贴 ${appliedChanges.length} 行`, appliedChanges);
-        onClipboardPaste?.({
-          updatedRows: appliedChanges.length,
-          updatedCells,
-        });
-      }
-    },
-    [
-      canEditRowCell,
-      cellRange,
-      effectiveCellSelection,
-      onClipboardPaste,
-      onProcessRowUpdateError,
-      pivotMode,
-      processCellPaste,
-      processRowUpdate,
-      recordEditBatch,
-      renderRowsForMatrix,
-      resolveCanonicalRowId,
-      splitClipboardPastedText,
-      visibleColDefsForMatrix,
-    ],
-  );
-
-  const handleCommitCellEdit = useCallback(
-    async (
-      row: R,
-      colDef: GridColDef<R>,
-      rawNextValue: unknown,
-      rowIdx: number,
-      colIdx: number,
-      totalCols: number,
-      nav: EditCommitNavigation,
-      rowIdOverride?: GridRowId,
-    ) => {
-      setEditingCell(null);
-
-      // Move focus like official MUI X DataGrid (Enter -> down, Tab -> next, Shift+Tab -> prev)
-      const moveFocus = () => {
-        if (nav === 'down') {
-          focusCellAt(Math.min(Math.max(0, totalRenderedRows - 1), rowIdx + 1), colIdx);
-        } else if (nav === 'next') {
-          focusCellAt(rowIdx, Math.min(totalCols - 1, colIdx + 1));
-        } else if (nav === 'prev') {
-          focusCellAt(rowIdx, Math.max(0, colIdx - 1));
-        } else {
-          focusCellAt(rowIdx, colIdx);
-        }
-      };
-
-      const rowId = rowIdOverride ?? resolveCanonicalRowId(row, rowIdx);
-      const validation = evaluateEditCellValidation(
-        rawNextValue,
-        row,
-        rowId,
-        colDef,
-      );
-      if (!validation.valid) {
-        onProcessRowUpdateError?.(
-          new Error(validation.errorMessage ?? '输入值无效'),
-        );
-        requestAnimationFrame(moveFocus);
-        return;
-      }
-
-      const oldVal = resolveCellValue(row, colDef);
-      if (Object.is(oldVal, validation.value)) {
-        requestAnimationFrame(moveFocus);
-        return;
-      }
-
-      const nextRow = applyValueSetter(row, validation.value, colDef);
-      if (processRowUpdate) {
-        try {
-          const confirmed = await processRowUpdate(nextRow, row);
-          recordEditBatch(`编辑「${colDef.headerName ?? colDef.field}」`, [
-            { oldRow: row, newRow: confirmed ?? nextRow },
-          ]);
-        } catch (err) {
-          onProcessRowUpdateError?.(err);
-        }
-      }
-      requestAnimationFrame(moveFocus);
-    },
-    [
-      focusCellAt,
-      onProcessRowUpdateError,
-      processRowUpdate,
-      recordEditBatch,
-      resolveCanonicalRowId,
-      totalRenderedRows,
-    ],
-  );
-
-  const startRowEdit = useCallback(
-    (
-      row: R,
-      rowId: GridRowId,
-      focusField: string,
-      initialTypedValue?: string,
-    ) => {
-      const drafts: Record<string, unknown> = {};
-      for (const colDef of effectiveColumns) {
-        if (canEditRowCell(row, colDef, rowId)) {
-          drafts[colDef.field] =
-            colDef.field === focusField && initialTypedValue !== undefined
-              ? initialTypedValue
-              : resolveCellValue(row, colDef);
-        }
-      }
-      if (Object.keys(drafts).length === 0) return;
-      setEditingRow({ rowId, focusField, initialTypedValue, drafts });
-    },
-    [canEditRowCell, effectiveColumns],
-  );
-
-  const commitRowEdit = useCallback(
-    async (
-      row: R,
-      draftsOverride?: Record<string, unknown>,
-      rowIdx?: number,
-      colIdx?: number,
-      nav: EditCommitNavigation = 'stay',
-      rowIdOverride?: GridRowId,
-    ) => {
-      const activeDrafts = draftsOverride ?? editingRow?.drafts;
-      const activeEditingRowId = editingRow?.rowId;
-      setEditingRow(null);
-      if (!activeDrafts) return;
-
-      const rowId =
-        rowIdOverride ??
-        activeEditingRowId ??
-        resolveCanonicalRowId(row, rowIdx ?? 0);
-      const merged = validateAndMergeRowEdits(
-        row,
-        activeDrafts,
-        effectiveColumns,
-        rowId,
-        canEditRowCell,
-      );
-      if (!merged.valid) {
-        onProcessRowUpdateError?.(new Error(merged.error ?? '输入值无效'));
-      } else if (merged.changed && processRowUpdate) {
-        try {
-          const confirmed = await processRowUpdate(merged.nextRow, row);
-          recordEditBatch('整行编辑', [
-            { oldRow: row, newRow: confirmed ?? merged.nextRow },
-          ]);
-        } catch (err) {
-          onProcessRowUpdateError?.(err);
-        }
-      }
-
-      if (rowIdx !== undefined && colIdx !== undefined) {
-        requestAnimationFrame(() => {
-          if (nav === 'down') {
-            focusCellAt(
-              Math.min(Math.max(0, totalRenderedRows - 1), rowIdx + 1),
-              colIdx,
-            );
-          } else {
-            focusCellAt(rowIdx, colIdx);
-          }
-        });
-      }
-    },
-    [
-      canEditRowCell,
-      editingRow?.drafts,
-      editingRow?.rowId,
-      effectiveColumns,
-      focusCellAt,
-      onProcessRowUpdateError,
-      processRowUpdate,
-      recordEditBatch,
-      resolveCanonicalRowId,
-      totalRenderedRows,
-    ],
-  );
-
-  const startRowEditRef = useLatest(startRowEdit);
-  const commitRowEditRef = useLatest(commitRowEdit);
-  const editingRowRef = useLatest(editingRow);
-  const displayRowsRef = useLatest(displayRows);
-  const effectiveColumnsRef = useLatest(effectiveColumns);
-  const canEditRowCellRef = useLatest(canEditRowCell);
-  const idLookupRef = useLatest(idLookup);
-
-  // Official MUI X controlled `cellModesModel` bidirectional sync (zero JSON.stringify)
-  const lastCellModeRef = useRef<{ rowId: string; field: string } | null>(null);
-  useEffect(() => {
-    if (!cellModesModel) return;
-    let foundEdit: { rowId: GridRowId; field: string } | null = null;
-    for (const [rid, fields] of Object.entries(cellModesModel)) {
-      for (const [field, cfg] of Object.entries(fields ?? {})) {
-        if (cfg?.mode === GridCellModes.Edit) {
-          foundEdit = { rowId: rid, field };
-          break;
-        }
-      }
-      if (foundEdit) break;
-    }
-    lastCellModeRef.current = foundEdit
-      ? { rowId: String(foundEdit.rowId), field: foundEdit.field }
-      : null;
-    setEditingCell((prev) => {
-      if (!foundEdit) return prev ? null : prev;
-      if (
-        prev &&
-        String(prev.rowId) === String(foundEdit.rowId) &&
-        prev.field === foundEdit.field
-      ) {
-        return prev;
-      }
-      return { rowId: foundEdit.rowId, field: foundEdit.field };
-    });
-  }, [cellModesModel]);
-
-  const editingCellRowId = editingCell?.rowId;
-  const editingCellField = editingCell?.field;
-  useEffect(() => {
-    const nextPair =
-      editingCellRowId !== undefined && editingCellField !== undefined
-        ? { rowId: String(editingCellRowId), field: editingCellField }
-        : null;
-    const prevPair = lastCellModeRef.current;
-    const unchanged =
-      (prevPair === null && nextPair === null) ||
-      (prevPair !== null &&
-        nextPair !== null &&
-        prevPair.rowId === nextPair.rowId &&
-        prevPair.field === nextPair.field);
-    if (unchanged) return;
-    lastCellModeRef.current = nextPair;
-    const nextModel: GridCellModesModel =
-      editingCellRowId !== undefined && editingCellField !== undefined
-        ? {
-            [editingCellRowId]: {
-              [editingCellField]: { mode: GridCellModes.Edit },
-            },
-          }
-        : {};
-    onCellModesModelChange?.(nextModel);
-    eventBusRef.current.publish('cellModesModelChange', nextModel);
-  }, [editingCellRowId, editingCellField, onCellModesModelChange]);
-
-  // Official MUI X controlled `rowModesModel` bidirectional sync (zero JSON.stringify)
-  const lastRowModeRef = useRef<{ rowId: string; fieldToFocus: string } | null>(
-    null,
-  );
-  useEffect(() => {
-    if (!rowModesModel) return;
-    let foundEdit: { rowId: GridRowId; fieldToFocus?: string } | null = null;
-    let ignoreOnStop = false;
-    for (const [rid, cfg] of Object.entries(rowModesModel)) {
-      if (cfg?.mode === GridRowModes.Edit) {
-        foundEdit = { rowId: rid, fieldToFocus: cfg.fieldToFocus };
-        break;
-      }
-      if (cfg?.mode === GridRowModes.View && cfg.ignoreModifications) {
-        ignoreOnStop = true;
-      }
-    }
-    const currentEditingRow = editingRowRef.current;
-    const currentDisplayRows = displayRowsRef.current;
-    if (!foundEdit) {
-      lastRowModeRef.current = null;
-      if (currentEditingRow) {
-        if (ignoreOnStop) {
-          setEditingRow(null);
-        } else {
-          const target = currentDisplayRows.find(
-            (r) => String(r.id) === String(currentEditingRow.rowId),
-          );
-          if (target) {
-            void commitRowEditRef.current(
-              target.original,
-              undefined,
-              undefined,
-              undefined,
-              'stay',
-              currentEditingRow.rowId,
-            );
-          } else {
-            setEditingRow(null);
-          }
-        }
-      }
-      return;
-    }
-    if (
-      currentEditingRow &&
-      String(currentEditingRow.rowId) === String(foundEdit.rowId)
-    ) {
-      return;
-    }
-    const target = currentDisplayRows.find(
-      (r) => String(r.id) === String(foundEdit!.rowId),
-    );
-    if (target) {
-      const resolvedId = idLookupRef.current.get(target.id) ?? foundEdit.rowId;
-      const focusField =
-        foundEdit.fieldToFocus ??
-        effectiveColumnsRef.current.find((c) =>
-          canEditRowCellRef.current(target.original, c, resolvedId),
-        )?.field ??
-        '';
-      if (focusField) {
-        lastRowModeRef.current = {
-          rowId: String(resolvedId),
-          fieldToFocus: focusField,
-        };
-        startRowEditRef.current(target.original, resolvedId, focusField);
-      }
-    }
-  }, [
-    canEditRowCellRef,
-    commitRowEditRef,
-    displayRowsRef,
-    editingRowRef,
-    effectiveColumnsRef,
-    idLookupRef,
-    rowModesModel,
     startRowEditRef,
-  ]);
-
-  const editingRowId = editingRow?.rowId;
-  const editingRowFocusField = editingRow?.focusField;
-  useEffect(() => {
-    const nextPair =
-      editingRowId !== undefined && editingRowFocusField !== undefined
-        ? { rowId: String(editingRowId), fieldToFocus: editingRowFocusField }
-        : null;
-    const prevPair = lastRowModeRef.current;
-    const unchanged =
-      (prevPair === null && nextPair === null) ||
-      (prevPair !== null &&
-        nextPair !== null &&
-        prevPair.rowId === nextPair.rowId &&
-        prevPair.fieldToFocus === nextPair.fieldToFocus);
-    if (unchanged) return;
-    lastRowModeRef.current = nextPair;
-    const nextModel: GridRowModesModel =
-      editingRowId !== undefined && editingRowFocusField !== undefined
-        ? {
-            [editingRowId]: {
-              mode: GridRowModes.Edit,
-              fieldToFocus: editingRowFocusField,
-            },
-          }
-        : {};
-    onRowModesModelChange?.(nextModel);
-    eventBusRef.current.publish('rowModesModelChange', nextModel);
-  }, [editingRowId, editingRowFocusField, onRowModesModelChange]);
-
-  const handleRowReorderDrop = useCallback(
-    (
-      targetRowId: GridRowId,
-      position: 'before' | 'after',
-      fallbackDraggedId?: string,
-    ) => {
-      const activeDragged =
-        draggedRowIdRef.current ??
-        draggedRowId ??
-        (fallbackDraggedId ? fallbackDraggedId : null);
-      draggedRowIdRef.current = null;
-      setDraggedRowId(null);
-      setRowDropTarget(null);
-
-      if (
-        activeDragged === null ||
-        String(activeDragged) === String(targetRowId) ||
-        isSortedOrFiltered ||
-        !onRowOrderChange
-      ) {
-        return;
-      }
-
-      const oldIndex = rows.findIndex(
-        (r, i) => String(resolveRowId(r, i, getRowId)) === String(activeDragged),
-      );
-      const rawTargetIndex = rows.findIndex(
-        (r, i) => String(resolveRowId(r, i, getRowId)) === String(targetRowId),
-      );
-
-      if (oldIndex !== -1 && rawTargetIndex !== -1) {
-        let targetIndex =
-          position === 'after' ? rawTargetIndex + 1 : rawTargetIndex;
-        if (oldIndex < targetIndex) {
-          targetIndex -= 1;
-        }
-        targetIndex = Math.max(0, Math.min(rows.length - 1, targetIndex));
-        if (oldIndex !== targetIndex) {
-          onRowOrderChange({
-            row: rows[oldIndex],
-            oldIndex,
-            targetIndex,
-          });
-        }
-      }
-    },
-    [draggedRowId, getRowId, isSortedOrFiltered, onRowOrderChange, rows],
-  );
-
-  const handleLiveColumnDragEnter = useCallback(
-    (targetField: string) => {
-      if (!draggedField || draggedField === targetField) return;
-      const now = Date.now();
-      if (
-        lastSwapRef.current.target === targetField &&
-        now - lastSwapRef.current.ts < 90
-      ) {
-        return;
-      }
-      lastSwapRef.current = { target: targetField, ts: now };
-      swapColumns(draggedField, targetField);
-    },
-    [draggedField, swapColumns],
-  );
+    commitRowEditRef,
+    activeDataSourceCache,
+    setDsRetryTick,
+  });
 
   const activeMenuColumn = columnMenuState.field
     ? table.getColumn(columnMenuState.field) ?? null
@@ -3731,39 +2101,42 @@ export function DataGridPro<R extends GridValidRowModel>(
   const moreActionsLabel =
     localeText.toolbarColumns === 'Columns' ? 'More actions' : '更多操作';
 
+  const rootOwnerState = useMemo<GridRootOwnerState>(
+    () => ({
+      autoHeight,
+      height,
+      density,
+      cellPaddingX: densityMetrics.cellPaddingX,
+      fontSize: densityMetrics.fontSize,
+    }),
+    [autoHeight, density, densityMetrics.cellPaddingX, densityMetrics.fontSize, height],
+  );
+
   return (
-    <Paper
-      variant="outlined"
+    <GridRootStyles
+      ref={forwardedRef}
+      id={id}
+      ownerState={rootOwnerState}
       role="grid"
-      className="MuiDataGrid-root"
-      aria-label={ariaLabel}
+      className={className ? `${gridClasses.root} ${className}` : gridClasses.root}
+      style={style}
+      sx={sx}
+      aria-label={ariaLabelProp ?? ariaLabel}
+      aria-labelledby={ariaLabelledBy}
+      aria-describedby={ariaDescribedBy}
       aria-rowcount={filteredRows.length + 1}
       aria-colcount={visibleLeafColumns.length}
-      data-testid="datagrid-pro-root"
+      data-testid={dataTestId ?? 'datagrid-pro-root'}
       data-density={density}
       data-auto-height={autoHeight ? 'true' : 'false'}
+      data-cell-selection={effectiveCellSelection ? 'true' : 'false'}
       data-col-virtualized={columnWindow.isVirtualized ? 'true' : 'false'}
       data-rendered-col-count={columnWindow.renderedCount}
       data-list-view={effectiveListView ? 'true' : 'false'}
       data-lazy-loading={isViewportLazy ? 'true' : 'false'}
       data-server-tree={isServerTreeMode ? 'true' : 'false'}
       data-sidebar-open={activeSidebarPanel ? 'true' : 'false'}
-      sx={{
-        ...gridThemeVars,
-        '--DataGrid-cellFontSize': `${densityMetrics.fontSize}px`,
-        display: 'flex',
-        flexDirection: 'column',
-        width: '100%',
-        height: autoHeight ? 'auto' : height,
-        borderRadius: '4px',
-        overflow: 'hidden',
-        bgcolor: 'var(--DataGrid-containerBackground, #FFFFFF)',
-        borderColor: 'var(--DataGrid-rowBorderColor, #E0E0E0)',
-        fontSize: '0.875rem',
-        color: theme.palette.text.primary,
-      }}
     >
-      {DATA_GRID_STATIC_STYLES}
       {/* Slot: Toolbar */}
       {effectiveShowToolbar &&
         (() => {
@@ -4027,15 +2400,9 @@ export function DataGridPro<R extends GridValidRowModel>(
                     }
                   }}
                   isDragging={draggedField === header.column.id}
-                  onColumnDragStart={(field) => {
-                    lastSwapRef.current = { target: '', ts: 0 };
-                    setDraggedField(field);
-                  }}
+                  onColumnDragStart={handleColumnDragStart}
                   onColumnDragEnter={handleLiveColumnDragEnter}
-                  onColumnDragEnd={() => {
-                    setDraggedField(null);
-                    lastSwapRef.current = { target: '', ts: 0 };
-                  }}
+                  onColumnDragEnd={handleColumnDragEnd}
                   isFirstHierarchyCol={header.column.id === hierarchyFields[0]}
                   isAnyTreeGroupExpanded={expandedTreeGroups.size > 0}
                   disableMultipleRowSelection={disableMultipleRowSelection}
@@ -4797,6 +3164,15 @@ export function DataGridPro<R extends GridValidRowModel>(
           />
         </Suspense>
       )}
-    </Paper>
+    </GridRootStyles>
   );
 }
+
+const ForwardedDataGridPro = React.forwardRef(DataGridProInner);
+ForwardedDataGridPro.displayName = 'DataGridPro';
+
+export const DataGridPro = ForwardedDataGridPro as <
+  R extends GridValidRowModel = GridValidRowModel,
+>(
+  props: DataGridProProps<R> & { ref?: React.Ref<HTMLDivElement> },
+) => React.ReactElement | null;

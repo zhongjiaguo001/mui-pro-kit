@@ -1,4 +1,9 @@
 export { DataGridPro } from './DataGridPro';
+export {
+  gridClasses,
+  type GridClasses,
+  type GridClassKey,
+} from './gridClasses';
 export { GridActionsCellItem } from './components/GridActionsCellItem';
 export { GridToolbar, type GridToolbarProps } from './components/GridToolbar';
 export { useGridApiRef } from './core/useGridApiRef';

@@ -91,7 +91,14 @@ export function GridPrintPreviewDialog<R extends GridValidRowModel>({
       slotProps={{
         paper: {
           'data-testid': 'print-preview-dialog',
-          sx: { borderRadius: '6px' },
+          sx: {
+            borderRadius: '6px',
+            '& .font-mono-tabular': {
+              fontFamily:
+                "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace",
+              fontVariantNumeric: 'tabular-nums',
+            },
+          },
         } as Record<string, unknown>,
       }}
     >
@@ -184,6 +191,10 @@ export function GridPrintPreviewDialog<R extends GridValidRowModel>({
             borderRadius: '4px',
             p: 2.5,
             overflowX: 'auto',
+            '@media print': {
+              border: 'none !important',
+              padding: '0 !important',
+            },
           }}
         >
           {showSummary && (

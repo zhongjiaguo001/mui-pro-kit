@@ -77,22 +77,33 @@
   box-shadow: var(--DataGrid-pinnedRowShadowBottom, 0 -2px 5px -1px rgba(0, 0, 0, 0.12), 0 -1px 2px 0 rgba(0, 0, 0, 0.08));
 }
 
-/* High-performance static styles for virtualized body rows & cells (zero Emotion runtime cost) */
+/* High-performance static fallback styles for optional standalone stylesheet usage */
 .MuiDataGrid-row {
   position: relative;
   display: flex;
   width: 100%;
+  background-color: var(--DataGrid-containerBackground, #ffffff);
   border-bottom: 1px solid var(--DataGrid-rowBorderColor, #e0e0e0);
   box-sizing: border-box;
   contain: style;
 }
 
 .MuiDataGrid-row:hover {
-  background-color: var(--row-hover-bg, var(--DataGrid-rowHoverBackground, rgba(0, 0, 0, 0.04))) !important;
+  background-color: var(--DataGrid-rowHoverBackground, rgba(0, 0, 0, 0.04));
 }
 
 .MuiDataGrid-row:hover .MuiDataGrid-cell--pinned {
-  background-color: var(--row-hover-bg, var(--DataGrid-rowHoverBackground, rgba(0, 0, 0, 0.04))) !important;
+  background-color: var(--DataGrid-rowHoverBackground, rgba(0, 0, 0, 0.04));
+}
+
+.MuiDataGrid-row.Mui-selected,
+.MuiDataGrid-row.Mui-selected .MuiDataGrid-cell--pinned {
+  background-color: var(--DataGrid-rowSelectedBackground, rgba(25, 118, 210, 0.08));
+}
+
+.MuiDataGrid-row.Mui-selected:hover,
+.MuiDataGrid-row.Mui-selected:hover .MuiDataGrid-cell--pinned {
+  background-color: var(--DataGrid-rowSelectedHoverBackground, rgba(25, 118, 210, 0.12));
 }
 
 .MuiDataGrid-cell {

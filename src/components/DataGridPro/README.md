@@ -26,7 +26,7 @@ import {
 ```
 
 ### Automatic Styling & MUI Theme Sync
-**No manual CSS import is required.** `DataGridPro` automatically injects its static `.MuiDataGrid-*` rules once via MUI `<GlobalStyles />` ([gridStaticStyles.tsx](./gridStaticStyles.tsx)) and synchronizes `--DataGrid-*` CSS tokens and internal subcomponents with the host MUI `<ThemeProvider>` (Light/Dark palettes and primary/error/status colors). An optional standalone stylesheet is also exported at `mui-pro-kit/styles.css` for SSR/static-CSS setups.
+**No manual CSS import is required.** `DataGridPro` renders a MUI X-aligned scoped root styled container (`GridRootStyles`, registered as `name: 'MuiDataGrid'`, `slot: 'Root'`) ([gridStaticStyles.tsx](./gridStaticStyles.tsx)) and merges theme defaults via `useThemeProps`. It synchronizes `--DataGrid-*` CSS tokens with the host MUI `<ThemeProvider>` and supports `createTheme({ components: { MuiDataGrid: { defaultProps, styleOverrides } } })` (with optional `themeAugmentation`), `sx`, `className`, `style`, and `gridClasses`. An optional standalone stylesheet is also exported at `mui-pro-kit/styles.css` for static-CSS fallback setups.
 
 ### Peer Dependencies
 - `react` >= 18 / 19
@@ -148,6 +148,9 @@ export function OrdersTable() {
 | `showColumnVerticalBorder` | `boolean` | `false` | Renders vertical borders between column headers. |
 | `getRowClassName` | `(params: GridRowParams<R>) => string` | `undefined` | Custom CSS class per row. |
 | `getCellClassName` | `(params: GridCellParams<R>) => string` | `undefined` | Custom CSS class per cell. |
+| `className` | `string` | `undefined` | Additional CSS class name(s) applied to `.MuiDataGrid-root`. |
+| `style` | `CSSProperties` | `undefined` | Inline CSS styles applied to `.MuiDataGrid-root`. |
+| `sx` | `SxProps<Theme>` | `undefined` | MUI `sx` prop applied to `.MuiDataGrid-root`. |
 | `ariaLabel` | `string` | `'企业级数据表格'` | Accessible `aria-label` on `[role="grid"]`. |
 
 ### 4.2 Virtualization, Pagination & Infinite Scroll
@@ -359,6 +362,8 @@ interface GridColDef<R, V = unknown> {
   renderCell?: (params: GridRenderCellParams<R, V>) => ReactNode;
   renderEditCell?: (params: GridRenderEditCellParams<R, V>) => ReactNode;
   renderHeader?: (params: GridRenderHeaderParams<R>) => ReactNode;
+  cellClassName?: string | ((params: GridCellParams<R, V>) => string);
+  headerClassName?: string | ((params: GridColumnHeaderParams<R>) => string);
 }
 ```
 

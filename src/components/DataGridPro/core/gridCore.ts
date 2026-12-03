@@ -1011,6 +1011,7 @@ export interface ComputedColumnGroupCell {
   headerName: string;
   description?: string;
   headerAlign: GridAlignment;
+  headerClassName?: string;
   width: number;
   pinnedSide: 'left' | 'right' | false;
   pinnedOffset: number;
@@ -1098,6 +1099,7 @@ export function buildColumnGroupHeaderRows(
           headerName: group ? group.headerName ?? group.groupId : '',
           description: group?.description,
           headerAlign: group?.headerAlign ?? 'left',
+          headerClassName: group?.headerClassName,
           width: col.size,
           pinnedSide,
           pinnedOffset: pinInfo?.offset ?? 0,

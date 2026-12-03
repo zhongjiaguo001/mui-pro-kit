@@ -5,7 +5,6 @@ import Collapse from '@mui/material/Collapse';
 import IconButton from '@mui/material/IconButton';
 import Skeleton from '@mui/material/Skeleton';
 import Typography from '@mui/material/Typography';
-import { alpha } from '@mui/material/styles';
 import CheckIcon from '@mui/icons-material/Check';
 import CloseIcon from '@mui/icons-material/Close';
 import KeyboardArrowRightIcon from '@mui/icons-material/KeyboardArrowRight';
@@ -247,10 +246,8 @@ interface GridBodyCellProps<R extends GridValidRowModel> {
   isScrolledRight: boolean;
   pinnedColumnsSectionSeparator: GridPinnedColumnsSectionSeparator;
   showCellVerticalBorder: boolean;
-  rowBg: string;
   rowHeightIsAuto: boolean;
   densityRowHeight: number;
-  densityCellPaddingX: number;
   densityFontSize: number;
   gridPalette: DataGridPaletteTokens;
   treeLeafNode: TreeFlatRow<R> | undefined;
@@ -317,10 +314,8 @@ function GridBodyCellInner<R extends GridValidRowModel>(
     isScrolledRight,
     pinnedColumnsSectionSeparator,
     showCellVerticalBorder,
-    rowBg,
     rowHeightIsAuto,
     densityRowHeight,
-    densityCellPaddingX,
     densityFontSize,
     gridPalette,
     treeLeafNode,
@@ -750,87 +745,45 @@ function GridBodyCellInner<R extends GridValidRowModel>(
     );
 
   const needsVisibleOverflow = isPinnedBoundary || isFillHandleCorner;
+  const alignClassName = isUtilityCol
+    ? 'MuiDataGrid-cell--textCenter'
+    : align === 'right'
+      ? 'MuiDataGrid-cell--textRight'
+      : align === 'center'
+        ? 'MuiDataGrid-cell--textCenter'
+        : 'MuiDataGrid-cell--textLeft';
 
+  // Keep inline style strictly to dynamic geometry & active drag/selection gestures
+  // so custom classes (`cellClassName`, `getCellClassName`), `sx`, and theme `styleOverrides`
+  // can override visual styles cleanly without `!important`.
   const cellStyle: React.CSSProperties = {
     width: cellRenderWidth,
     minWidth: cellRenderWidth,
     maxWidth: cellRenderWidth,
-    height: isRowSpanAnchor
-      ? rowSpanVal * densityRowHeight
-      : rowHeightIsAuto
-        ? 'auto'
-        : '100%',
-    paddingTop: rowHeightIsAuto && !isUtilityCol && !isEditing ? 8 : 0,
-    paddingBottom: rowHeightIsAuto && !isUtilityCol && !isEditing ? 8 : 0,
-    paddingLeft: isUtilityCol ? 0 : densityCellPaddingX,
-    paddingRight: isUtilityCol ? 0 : densityCellPaddingX,
-    justifyContent: contentJustify,
-    borderRight:
-      isInFillPreview && fillEdgeRight
-        ? `1.5px dashed ${gridPalette.primary}`
-        : showCellVerticalBorder || hasLeftSectionBorder || isRowSpanAnchor
-          ? '1px solid var(--DataGrid-rowBorderColor, #E0E0E0)'
-          : 'none',
-    borderLeft:
-      isInFillPreview && fillEdgeLeft
-        ? `1.5px dashed ${gridPalette.primary}`
-        : hasRightSectionBorder || isRowSpanAnchor
-          ? '1px solid var(--DataGrid-rowBorderColor, #E0E0E0)'
-          : 'none',
-    borderTop:
-      isInFillPreview && fillEdgeTop
-        ? `1.5px dashed ${gridPalette.primary}`
-        : undefined,
-    borderBottom:
-      isInFillPreview && fillEdgeBottom
-        ? `1.5px dashed ${gridPalette.primary}`
-        : isRowSpanAnchor
-          ? '1px solid var(--DataGrid-rowBorderColor, #E0E0E0)'
-          : undefined,
-    overflow: needsVisibleOverflow ? 'visible' : 'hidden',
-    userSelect: effectiveCellSelection && !isEditing ? 'none' : undefined,
   };
+  if (isRowSpanAnchor) {
+    cellStyle.height = rowSpanVal * densityRowHeight;
+  }
   if (isPinned) {
-    cellStyle.position = 'sticky';
     if (pinnedSide === 'left') {
       cellStyle.left = pinnedOffset;
     } else {
       cellStyle.right = pinnedOffset;
     }
-    cellStyle.zIndex = isEditing ? 6 : isFillHandleCorner ? 7 : 5;
-    cellStyle.backgroundColor = isEditing
-      ? 'var(--DataGrid-pinnedBackground, #FFFFFF)'
-      : isInRangeHighlight
-        ? gridPalette.cellRangePinnedBg
-        : isInFillPreview
-          ? gridPalette.cellFillPreviewPinnedBg
-          : isColumnBeingDragged
-            ? gridPalette.cellDragColumnPinnedBg
-            : isRowSpanAnchor
-              ? 'var(--DataGrid-pinnedBackground, #FFFFFF)'
-              : rowBg;
-  } else if (isRowSpanAnchor) {
-    cellStyle.position = 'relative';
-    cellStyle.zIndex = isEditing ? 3 : 2;
-    cellStyle.backgroundColor = 'var(--DataGrid-containerBackground, #FFFFFF)';
-    cellStyle.alignSelf = 'flex-start';
-  } else if (isEditing) {
-    cellStyle.position = 'relative';
-    cellStyle.zIndex = 1;
-    cellStyle.backgroundColor = 'var(--DataGrid-containerBackground, #FFFFFF)';
-  } else if (isInRangeHighlight) {
-    cellStyle.position = 'relative';
-    cellStyle.zIndex = isFillHandleCorner ? 3 : 1;
-    cellStyle.backgroundColor = gridPalette.cellRangeBg;
-  } else if (isInFillPreview) {
-    cellStyle.position = 'relative';
-    cellStyle.zIndex = 1;
-    cellStyle.backgroundColor = gridPalette.cellFillPreviewBg;
-  } else if (isFillHandleCorner) {
-    cellStyle.position = 'relative';
-    cellStyle.zIndex = 3;
-  } else if (isColumnBeingDragged) {
-    cellStyle.backgroundColor = gridPalette.cellDragColumnBg;
+  }
+  if (isInFillPreview) {
+    if (fillEdgeRight) {
+      cellStyle.borderRight = `1.5px dashed ${gridPalette.primary}`;
+    }
+    if (fillEdgeLeft) {
+      cellStyle.borderLeft = `1.5px dashed ${gridPalette.primary}`;
+    }
+    if (fillEdgeTop) {
+      cellStyle.borderTop = `1.5px dashed ${gridPalette.primary}`;
+    }
+    if (fillEdgeBottom) {
+      cellStyle.borderBottom = `1.5px dashed ${gridPalette.primary}`;
+    }
   }
   if (!isEditing && rangeBoxShadow) {
     cellStyle.boxShadow = rangeBoxShadow;
@@ -859,18 +812,28 @@ function GridBodyCellInner<R extends GridValidRowModel>(
       }
       className={[
         'MuiDataGrid-cell',
+        alignClassName,
+        isUtilityCol ? 'MuiDataGrid-cell--utility' : '',
+        showCellVerticalBorder || hasLeftSectionBorder
+          ? 'MuiDataGrid-cell--withRightBorder'
+          : '',
+        hasRightSectionBorder ? 'MuiDataGrid-cell--withLeftBorder' : '',
         isPinned ? 'MuiDataGrid-cell--pinned' : '',
         pinnedSide === 'left'
           ? 'MuiDataGrid-cell--pinnedLeft'
           : pinnedSide === 'right'
             ? 'MuiDataGrid-cell--pinnedRight'
             : '',
+        isPinnedBoundary ? 'MuiDataGrid-cell--pinnedBoundary' : '',
+        isRowSpanAnchor ? 'MuiDataGrid-cell--rowSpanAnchor' : '',
+        isColumnBeingDragged ? 'MuiDataGrid-cell--columnDragging' : '',
         isEditing ? 'MuiDataGrid-cell--editing' : '',
         isEditing && !isRowInEditMode ? 'MuiDataGrid-cell--editing-cell' : '',
         isEditing && isRowInEditMode ? 'MuiDataGrid-cell--editing-row' : '',
         isCellEditLocked ? 'MuiDataGrid-cell--locked' : '',
         isInRangeHighlight ? 'MuiDataGrid-cell--rangeSelected' : '',
         isInFillPreview ? 'MuiDataGrid-cell--fillPreview' : '',
+        isFillHandleCorner ? 'MuiDataGrid-cell--fillHandleCorner' : '',
         customCellClassName,
       ]
         .filter(Boolean)
@@ -1386,19 +1349,6 @@ function GridBodyRowInner<R extends GridValidRowModel>(
     ? getRowClassName({ id: rowId, row: rowOriginal })
     : '';
 
-  const rowBg = isRowInEditMode
-    ? 'var(--DataGrid-editingRowBg, #F5F9FF)'
-    : isRowDragged
-      ? 'var(--DataGrid-rowSelectedBackground, #EDF4FC)'
-      : isSelected
-        ? 'var(--DataGrid-rowSelectedBackground, #EDF4FC)'
-        : 'var(--DataGrid-containerBackground, #FFFFFF)';
-  const rowHoverBg = isRowInEditMode
-    ? 'var(--DataGrid-editingRowBg, #F5F9FF)'
-    : isSelected
-      ? 'var(--DataGrid-rowSelectedHoverBackground, #E3EFFB)'
-      : 'var(--DataGrid-rowHoverBackground, #F5F5F5)';
-
   const visibleCells = row.getVisibleCells();
   const colSpanLayouts = hasAnyColSpan
     ? computeColSpanRow(
@@ -1500,16 +1450,29 @@ function GridBodyRowInner<R extends GridValidRowModel>(
       ? formatCellValue(rawValue, rowOriginal, colDef)
       : String(rawValue ?? '');
 
-    const customCellClassName =
-      getCellClassName && colDef
-        ? getCellClassName({
+    const cellParams =
+      colDef && (getCellClassName || typeof colDef.cellClassName === 'function')
+        ? {
             id: rowId,
             field: colId,
             value: rawValue,
             row: rowOriginal,
             colDef,
-          })
-        : '';
+          }
+        : null;
+    const colDefCellClassName = colDef?.cellClassName
+      ? typeof colDef.cellClassName === 'function'
+        ? cellParams
+          ? colDef.cellClassName(cellParams)
+          : ''
+        : colDef.cellClassName
+      : '';
+    const gridCellClassName =
+      getCellClassName && cellParams ? getCellClassName(cellParams) : '';
+    const customCellClassName =
+      colDefCellClassName && gridCellClassName
+        ? `${colDefCellClassName} ${gridCellClassName}`
+        : colDefCellClassName || gridCellClassName;
 
     const editValue = isEditing
       ? isRowInEditMode
@@ -1585,10 +1548,8 @@ function GridBodyRowInner<R extends GridValidRowModel>(
         isScrolledRight={isRightBoundary ? isScrolledRight : false}
         pinnedColumnsSectionSeparator={pinnedColumnsSectionSeparator}
         showCellVerticalBorder={showCellVerticalBorder}
-        rowBg={rowBg}
         rowHeightIsAuto={rowHeightCfg.isAuto}
         densityRowHeight={densityMetrics.rowHeight}
-        densityCellPaddingX={densityMetrics.cellPaddingX}
         densityFontSize={densityMetrics.fontSize}
         gridPalette={gridPalette}
         treeLeafNode={isHierarchyCol ? treeLeafNode : undefined}
@@ -1610,6 +1571,10 @@ function GridBodyRowInner<R extends GridValidRowModel>(
     );
   };
 
+  const isRowClickable =
+    (effectiveCheckboxSelection && !disableRowSelectionOnClick) ||
+    (!pivotMode && hasRowClickHandler);
+
   return (
     <React.Fragment>
       <div
@@ -1620,6 +1585,9 @@ function GridBodyRowInner<R extends GridValidRowModel>(
           isRowInEditMode ? 'MuiDataGrid-row--editing' : '',
           isRowDragged ? 'MuiDataGrid-row--dragging' : '',
           rowHeightCfg.isAuto ? 'MuiDataGrid-row--dynamicHeight' : '',
+          isRowClickable ? 'MuiDataGrid-row--clickable' : '',
+          rowDropPos === 'before' ? 'MuiDataGrid-row--dropBefore' : '',
+          rowDropPos === 'after' ? 'MuiDataGrid-row--dropAfter' : '',
           customRowClassName,
         ]
           .filter(Boolean)
@@ -1715,30 +1683,12 @@ function GridBodyRowInner<R extends GridValidRowModel>(
             act.eventBus.publish('rowDoubleClick', params);
           }
         }}
-        style={
-          {
-            alignItems: rowHeightCfg.isAuto ? 'stretch' : undefined,
-            height: rowHeightCfg.isAuto ? 'auto' : rowHeightCfg.height,
-            minHeight: rowHeightCfg.minHeight,
-            marginTop: rowSpacing?.top ? rowSpacing.top : undefined,
-            marginBottom: rowSpacing?.bottom ? rowSpacing.bottom : undefined,
-            backgroundColor: rowBg,
-            boxShadow:
-              rowDropPos === 'before'
-                ? `inset 0 2px 0 0 ${gridPalette.primary}`
-                : rowDropPos === 'after'
-                  ? `inset 0 -2px 0 0 ${gridPalette.primary}`
-                  : isRowInEditMode
-                    ? `inset 0 1px 0 0 ${alpha(gridPalette.primary, gridPalette.isDark ? 0.5 : 0.35)}, inset 0 -1px 0 0 ${alpha(gridPalette.primary, gridPalette.isDark ? 0.5 : 0.35)}`
-                    : 'none',
-            cursor:
-              (effectiveCheckboxSelection && !disableRowSelectionOnClick) ||
-              (!pivotMode && hasRowClickHandler)
-                ? 'pointer'
-                : 'default',
-            '--row-hover-bg': rowHoverBg,
-          } as React.CSSProperties
-        }
+        style={{
+          height: rowHeightCfg.isAuto ? 'auto' : rowHeightCfg.height,
+          minHeight: rowHeightCfg.minHeight,
+          marginTop: rowSpacing?.top ? rowSpacing.top : undefined,
+          marginBottom: rowSpacing?.bottom ? rowSpacing.bottom : undefined,
+        }}
       >
         {columnWindow.isVirtualized ? (
           <>

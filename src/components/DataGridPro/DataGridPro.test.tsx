@@ -1,10 +1,21 @@
 import React from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import Dialog from '@mui/material/Dialog';
 import { ThemeProvider, createTheme } from '@mui/material/styles';
-import { DataGridPro, GridActionsCellItem } from './index';
-import type { GridColDef } from './types';
+import type {} from './themeAugmentation';
+import {
+  DataGridPro,
+  GridActionsCellItem,
+  createDataSourceCache,
+  gridClasses,
+  useGridApiRef,
+} from './index';
+import type {
+  GridColDef,
+  GridColumnGroupingModel,
+  GridDataSource,
+} from './types';
 
 type SampleRow = {
   id: number;
@@ -222,5 +233,418 @@ describe('DataGridPro — Phases 1-4: Functional, Interaction, A11y & Performanc
     const renderedRows = document.querySelectorAll('.MuiDataGrid-row');
     expect(renderedRows.length).toBeGreaterThan(0);
     expect(renderedRows.length).toBeLessThan(60);
+  });
+
+  it('Phase 4: supports MUI X-aligned sx, className, style, cellClassName, headerClassName, and non-blocking row/cell styling', () => {
+    const styledColumns: GridColDef<SampleRow>[] = [
+      {
+        field: 'name',
+        headerName: '订单名称',
+        width: 180,
+        headerClassName: 'hdr-name-static',
+        cellClassName: 'cell-name-static',
+      },
+      {
+        field: 'amount',
+        headerName: '金额',
+        type: 'number',
+        width: 120,
+        headerClassName: ({ field }) => `hdr-dyn-${field}`,
+        cellClassName: ({ value }) => (Number(value) >= 250 ? 'cell-hot' : ''),
+      },
+      { field: 'status', headerName: '状态', width: 120 },
+    ];
+    const groupModel: GridColumnGroupingModel = [
+      {
+        groupId: 'order_meta',
+        headerName: '订单信息',
+        headerClassName: 'hdr-group-meta',
+        children: [{ field: 'name' }, { field: 'amount' }],
+      },
+    ];
+
+    renderGrid(
+      <DataGridPro
+        rows={SAMPLE_ROWS}
+        columns={styledColumns}
+        columnGroupingModel={groupModel}
+        className="custom-grid-shell"
+        style={{ maxWidth: '880px' }}
+        getRowClassName={({ row }) => (row.amount >= 250 ? 'row-high' : '')}
+        getCellClassName={({ field }) => (field === 'amount' ? 'cell-from-grid' : '')}
+        sx={{
+          borderRadius: '14px',
+          borderColor: 'rgb(15, 118, 110)',
+          [`& .${gridClasses.row}.row-high`]: {
+            backgroundColor: 'rgb(254, 242, 242)',
+          },
+          [`& .${gridClasses.cell}.cell-hot`]: {
+            backgroundColor: 'rgb(254, 226, 226)',
+            paddingLeft: '20px',
+          },
+        }}
+      />,
+    );
+
+    const root = screen.getByTestId('datagrid-pro-root');
+    expect(root.classList.contains(gridClasses.root)).toBe(true);
+    expect(root.classList.contains('custom-grid-shell')).toBe(true);
+    expect(root.style.maxWidth).toBe('880px');
+    expect(root.getAttribute('sx')).toBeNull();
+    expect(root.getAttribute('ownerState')).toBeNull();
+    expect(window.getComputedStyle(root).borderRadius).toBe('14px');
+    expect(window.getComputedStyle(root).borderTopColor).toBe('rgb(15, 118, 110)');
+
+    // Column header & group header custom classes
+    const nameHeader = document.querySelector<HTMLElement>('[role="columnheader"][data-field="name"]')!;
+    const amountHeader = document.querySelector<HTMLElement>('[role="columnheader"][data-field="amount"]')!;
+    const groupHeader = document.querySelector<HTMLElement>('[role="columnheader"][data-group-id="order_meta"]')!;
+    expect(nameHeader.classList.contains('hdr-name-static')).toBe(true);
+    expect(amountHeader.classList.contains('hdr-dyn-amount')).toBe(true);
+    expect(groupHeader.classList.contains('hdr-group-meta')).toBe(true);
+
+    // Row & cell custom classes apply without inline style blocking sx overrides
+    const highRow = document.querySelector<HTMLElement>('[role="row"][data-row-id="1"]')!;
+    expect(highRow.classList.contains('row-high')).toBe(true);
+    expect(highRow.style.backgroundColor).toBe('');
+    expect(window.getComputedStyle(highRow).backgroundColor).toBe('rgb(254, 242, 242)');
+
+    const hotAmountCell = highRow.querySelector<HTMLElement>('[role="gridcell"][data-field="amount"]')!;
+    expect(hotAmountCell.classList.contains('cell-hot')).toBe(true);
+    expect(hotAmountCell.classList.contains('cell-from-grid')).toBe(true);
+    expect(hotAmountCell.style.backgroundColor).toBe('');
+    expect(hotAmountCell.style.paddingLeft).toBe('');
+    expect(window.getComputedStyle(hotAmountCell).backgroundColor).toBe('rgb(254, 226, 226)');
+    expect(window.getComputedStyle(hotAmountCell).paddingLeft).toBe('20px');
+
+    const nameCell = highRow.querySelector<HTMLElement>('[role="gridcell"][data-field="name"]')!;
+    expect(nameCell.classList.contains('cell-name-static')).toBe(true);
+  });
+
+  it('Phase 4: honors MUI createTheme components.MuiDataGrid defaultProps and styleOverrides (with sx precedence)', () => {
+    const customTheme = createTheme({
+      components: {
+        MuiDataGrid: {
+          defaultProps: {
+            density: 'compact',
+            showCellVerticalBorder: true,
+          },
+          styleOverrides: {
+            root: {
+              borderRadius: '10px',
+            },
+            row: {
+              backgroundColor: 'rgb(248, 250, 252)',
+            },
+            cell: ({ theme }) => ({
+              letterSpacing: '1px',
+              color: theme.palette.text.primary,
+            }),
+          },
+        },
+      },
+    });
+
+    const { rerender } = render(
+      <ThemeProvider theme={customTheme}>
+        <DataGridPro rows={SAMPLE_ROWS} columns={SAMPLE_COLUMNS} />
+      </ThemeProvider>,
+    );
+
+    const root = screen.getByTestId('datagrid-pro-root');
+    expect(root.getAttribute('data-density')).toBe('compact');
+    expect(window.getComputedStyle(root).borderRadius).toBe('10px');
+
+    const firstRow = document.querySelector<HTMLElement>('[role="row"][data-row-id="1"]')!;
+    expect(window.getComputedStyle(firstRow).backgroundColor).toBe('rgb(248, 250, 252)');
+
+    const firstCell = firstRow.querySelector<HTMLElement>('[role="gridcell"][data-field="name"]')!;
+    expect(firstCell.classList.contains(gridClasses.cellWithRightBorder)).toBe(true);
+    expect(window.getComputedStyle(firstCell).letterSpacing).toBe('1px');
+
+    // Verify styles are scoped to GridRootStyles rather than leaked via global unscoped `.MuiDataGrid-row`
+    const allCssText = Array.from(document.querySelectorAll('style'))
+      .map((el) => el.textContent ?? '')
+      .join('\n');
+    expect(allCssText).not.toMatch(/(?:^|[},])\s*\.MuiDataGrid-row\s*\{/);
+
+    // Instance `sx` takes precedence over theme `styleOverrides.root`
+    rerender(
+      <ThemeProvider theme={customTheme}>
+        <DataGridPro
+          rows={SAMPLE_ROWS}
+          columns={SAMPLE_COLUMNS}
+          sx={{ borderRadius: '18px' }}
+        />
+      </ThemeProvider>,
+    );
+    expect(window.getComputedStyle(screen.getByTestId('datagrid-pro-root')).borderRadius).toBe('18px');
+  });
+
+  it('Phase 5: forwards root ref, id, and custom data-testid cleanly', () => {
+    const gridRef = React.createRef<HTMLDivElement>();
+    renderGrid(
+      <DataGridPro
+        ref={gridRef}
+        id="orders-grid"
+        data-testid="custom-grid-id"
+        rows={SAMPLE_ROWS}
+        columns={SAMPLE_COLUMNS}
+      />,
+    );
+    const el = screen.getByTestId('custom-grid-id');
+    expect(gridRef.current).toBe(el);
+    expect(el.id).toBe('orders-grid');
+  });
+
+  it('Phase 5: handles server dataSource pagination, sorting, error display + retry, and apiRef cache refresh', async () => {
+    let shouldFail = true;
+    const getRows = vi.fn<GridDataSource<SampleRow>['getRows']>(async ({ sortModel }) => {
+      if (shouldFail) {
+        throw new Error('Server timeout');
+      }
+      const rows = [...SAMPLE_ROWS];
+      if (sortModel?.[0]?.field === 'amount' && sortModel[0].sort === 'asc') {
+        rows.sort((a, b) => a.amount - b.amount);
+      }
+      return { rows, rowCount: rows.length };
+    });
+    const onDataSourceError = vi.fn();
+
+    let apiRefHandle!: ReturnType<typeof useGridApiRef<SampleRow>>;
+    const Harness: React.FC = () => {
+      const apiRef = useGridApiRef<SampleRow>();
+      apiRefHandle = apiRef;
+      const cache = React.useMemo(() => createDataSourceCache<SampleRow>(), []);
+      const dataSource = React.useMemo<GridDataSource<SampleRow>>(
+        () => ({ getRows }),
+        [],
+      );
+      return (
+        <DataGridPro
+          apiRef={apiRef}
+          rows={[]}
+          columns={SAMPLE_COLUMNS}
+          dataSource={dataSource}
+          dataSourceCache={cache}
+          onDataSourceError={onDataSourceError}
+        />
+      );
+    };
+
+    renderGrid(<Harness />);
+
+    // Initial request fails -> shows error alert & retry button
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toBeTruthy();
+    });
+    expect(onDataSourceError).toHaveBeenCalledTimes(1);
+
+    // Click retry after clearing fault -> loads rows
+    shouldFail = false;
+    fireEvent.click(screen.getByRole('button', { name: /重试/ }));
+    await waitFor(() => {
+      expect(document.querySelectorAll('.MuiDataGrid-row').length).toBe(3);
+    });
+    expect(document.querySelector('[data-rowindex="0"] [data-field="name"]')?.textContent).toBe('Alpha Order');
+
+    // Trigger server sort via apiRef -> re-queries and sorts ascending
+    apiRefHandle.current?.setSortModel([{ field: 'amount', sort: 'asc' }]);
+    await waitFor(() => {
+      expect(document.querySelector('[data-rowindex="0"] [data-field="name"]')?.textContent).toBe('Beta Order');
+    });
+
+    // Clear cache and force fetchRows via apiRef.dataSource
+    const callsBefore = getRows.mock.calls.length;
+    apiRefHandle.current?.dataSource?.clearCache();
+    apiRefHandle.current?.dataSource?.fetchRows();
+    await waitFor(() => {
+      expect(getRows.mock.calls.length).toBeGreaterThan(callsBefore);
+    });
+  });
+
+  it('Phase 5: supports editMode="row", async rejection rollback, and Undo/Redo edit history', async () => {
+    const onProcessRowUpdateError = vi.fn();
+    let rejectNext = false;
+    let apiRefHandle!: ReturnType<typeof useGridApiRef<SampleRow>>;
+
+    const Harness: React.FC = () => {
+      const apiRef = useGridApiRef<SampleRow>();
+      apiRefHandle = apiRef;
+      const [rows, setRows] = React.useState<SampleRow[]>(SAMPLE_ROWS);
+      const processRowUpdate = React.useCallback(async (nextRow: SampleRow) => {
+        if (rejectNext) {
+          throw new Error('Backend rejected update');
+        }
+        setRows((prev) => prev.map((r) => (r.id === nextRow.id ? nextRow : r)));
+        return nextRow;
+      }, []);
+
+      return (
+        <DataGridPro
+          apiRef={apiRef}
+          rows={rows}
+          columns={SAMPLE_COLUMNS}
+          editMode="row"
+          processRowUpdate={processRowUpdate}
+          onProcessRowUpdateError={onProcessRowUpdateError}
+        />
+      );
+    };
+
+    renderGrid(<Harness />);
+
+    // Double-click name cell on row 0 -> enters full-row edit mode
+    const nameCell = document.querySelector<HTMLElement>('[data-rowindex="0"] [data-field="name"]')!;
+    fireEvent.doubleClick(nameCell);
+    const nameInput = screen.getByLabelText('编辑订单名称') as HTMLInputElement;
+    const amountInput = screen.getByLabelText('编辑金额') as HTMLInputElement;
+    fireEvent.change(nameInput, { target: { value: 'Alpha Row Edited' } });
+    fireEvent.change(amountInput, { target: { value: '999' } });
+    fireEvent.keyDown(nameInput, { key: 'Enter', bubbles: true });
+
+    await waitFor(() => {
+      expect(document.querySelector('[data-rowindex="0"] [data-field="name"]')?.textContent).toBe('Alpha Row Edited');
+      expect(document.querySelector('[data-rowindex="0"] [data-field="amount"]')?.textContent).toBe('999');
+    });
+
+    // Undo via apiRef restores original values; Redo reapplies
+    expect(apiRefHandle.current?.getEditHistoryState().canUndo).toBe(true);
+    await apiRefHandle.current?.undo();
+    await waitFor(() => {
+      expect(document.querySelector('[data-rowindex="0"] [data-field="name"]')?.textContent).toBe('Alpha Order');
+      expect(document.querySelector('[data-rowindex="0"] [data-field="amount"]')?.textContent).toBe('300');
+    });
+    expect(apiRefHandle.current?.getEditHistoryState().canRedo).toBe(true);
+    await apiRefHandle.current?.redo();
+    await waitFor(() => {
+      expect(document.querySelector('[data-rowindex="0"] [data-field="name"]')?.textContent).toBe('Alpha Row Edited');
+    });
+
+    // Reject next update -> invokes onProcessRowUpdateError and rolls back cleanly
+    rejectNext = true;
+    const row0NameCell = document.querySelector<HTMLElement>('[data-rowindex="0"] [data-field="name"]')!;
+    fireEvent.doubleClick(row0NameCell);
+    const failingInput = screen.getByLabelText('编辑订单名称') as HTMLInputElement;
+    fireEvent.change(failingInput, { target: { value: 'Should Rollback' } });
+    fireEvent.keyDown(failingInput, { key: 'Enter', bubbles: true });
+
+    await waitFor(() => {
+      expect(onProcessRowUpdateError).toHaveBeenCalledTimes(1);
+    });
+    expect(document.querySelector('[data-rowindex="0"] [data-field="name"]')?.textContent).toBe('Alpha Row Edited');
+  });
+
+  it('Phase 5: supports cellSelection TSV clipboard paste (respecting isCellEditable + processCellPaste) and Delete clear', async () => {
+    const onClipboardPaste = vi.fn();
+    const onClipboardClear = vi.fn();
+
+    const Harness: React.FC = () => {
+      const [rows, setRows] = React.useState<SampleRow[]>(SAMPLE_ROWS);
+      const processRowUpdate = React.useCallback((nextRow: SampleRow) => {
+        setRows((prev) => prev.map((r) => (r.id === nextRow.id ? nextRow : r)));
+        return nextRow;
+      }, []);
+
+      return (
+        <DataGridPro
+          rows={rows}
+          columns={SAMPLE_COLUMNS}
+          cellSelection
+          isCellEditable={({ id }) => id !== 2}
+          processCellPaste={({ field, parsedValue }) =>
+            field === 'name' ? String(parsedValue).trim().toUpperCase() : parsedValue
+          }
+          processRowUpdate={processRowUpdate}
+          onClipboardPaste={onClipboardPaste}
+          onClipboardClear={onClipboardClear}
+        />
+      );
+    };
+
+    renderGrid(<Harness />);
+
+    // Select cell (0, 0) -> paste 2x2 TSV matrix (row 2 is locked by isCellEditable)
+    const startCell = document.querySelector<HTMLElement>('[data-rowindex="0"] [data-field="name"]')!;
+    fireEvent.mouseDown(startCell, { button: 0 });
+    fireEvent.mouseUp(window);
+
+    const scroller = document.querySelector<HTMLElement>('.MuiDataGrid-main')!;
+    fireEvent.paste(scroller, {
+      clipboardData: {
+        getData: () => 'pasted alpha\t777\npasted beta\t888',
+      },
+    });
+
+    await waitFor(() => {
+      expect(onClipboardPaste).toHaveBeenCalledWith({ updatedRows: 1, updatedCells: 2 });
+    });
+    expect(document.querySelector('[data-rowindex="0"] [data-field="name"]')?.textContent).toBe('PASTED ALPHA');
+    expect(document.querySelector('[data-rowindex="0"] [data-field="amount"]')?.textContent).toBe('777');
+    // Row 2 (id=2) remained locked
+    expect(document.querySelector('[data-rowindex="1"] [data-field="name"]')?.textContent).toBe('Beta Order');
+
+    // Clear selected range via Delete key
+    fireEvent.keyDown(scroller, { key: 'Delete' });
+    await waitFor(() => {
+      expect(onClipboardClear).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('Phase 5: supports pinnedColumns, Master-Detail expansion, rowGrouping + aggregation, and apiRef exportState/restoreState', () => {
+    let apiRefHandle!: ReturnType<typeof useGridApiRef<SampleRow>>;
+
+    const Harness: React.FC = () => {
+      const apiRef = useGridApiRef<SampleRow>();
+      apiRefHandle = apiRef;
+      return (
+        <DataGridPro
+          apiRef={apiRef}
+          rows={SAMPLE_ROWS}
+          columns={SAMPLE_COLUMNS}
+          pinnedColumns={{ left: ['name'], right: ['status'] }}
+          getDetailPanelContent={({ row }) => (
+            <div data-testid={`detail-${row.id}`}>Detail for {row.name}</div>
+          )}
+          rowGroupingModel={['status']}
+          defaultGroupingExpansionDepth={-1}
+          aggregationModel={{ amount: 'sum' }}
+        />
+      );
+    };
+
+    renderGrid(<Harness />);
+
+    // Pinned column classes applied
+    expect(document.querySelector('[role="columnheader"][data-field="name"]')?.classList.contains(gridClasses.columnHeaderPinnedLeft)).toBe(true);
+    expect(document.querySelector('[role="columnheader"][data-field="status"]')?.classList.contains(gridClasses.columnHeaderPinnedRight)).toBe(true);
+
+    // Row grouping rows & aggregation footer rendered (300 + 100 + 200 = 600)
+    expect(document.querySelectorAll(`.${gridClasses.rowTreeGroup}`).length).toBe(2);
+    const aggFooter = screen.getByTestId('aggregation-footer-row');
+    expect(aggFooter.textContent).toContain('600');
+
+    // Expand Master-Detail panel on first data row
+    const detailToggle = document.querySelector<HTMLButtonElement>(`.${gridClasses.detailToggleBtn}`)!;
+    fireEvent.click(detailToggle);
+    expect(screen.getByTestId('detail-1').textContent).toBe('Detail for Alpha Order');
+
+    // Export & restore state via apiRef
+    act(() => {
+      apiRefHandle.current?.setDensity('compact');
+    });
+    const saved = apiRefHandle.current!.exportState();
+    expect(saved.density).toBe('compact');
+    expect(saved.pinnedColumns?.left).toContain('name');
+    expect(saved.rowGroupingModel).toEqual(['status']);
+
+    act(() => {
+      apiRefHandle.current?.setDensity('comfortable');
+    });
+    expect(screen.getByTestId('datagrid-pro-root').getAttribute('data-density')).toBe('comfortable');
+    act(() => {
+      apiRefHandle.current?.restoreState(saved);
+    });
+    expect(screen.getByTestId('datagrid-pro-root').getAttribute('data-density')).toBe('compact');
   });
 });

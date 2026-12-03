@@ -73,6 +73,7 @@ export function GridColumnGroupHeaderRow({
                 : cell.pinnedSide === 'right'
                   ? 'MuiDataGrid-columnHeader--pinnedRight'
                   : '',
+              cell.headerClassName ?? '',
             ]
               .filter(Boolean)
               .join(' ')}

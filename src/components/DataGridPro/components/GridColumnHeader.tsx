@@ -194,6 +194,11 @@ export function GridColumnHeader<R extends GridValidRowModel>({
   };
 
   const headerLabel = colDef?.headerName ?? column.id;
+  const customHeaderClassName = colDef?.headerClassName
+    ? typeof colDef.headerClassName === 'function'
+      ? colDef.headerClassName({ field: column.id, colDef })
+      : colDef.headerClassName
+    : '';
 
   return (
     <Box
@@ -203,6 +208,7 @@ export function GridColumnHeader<R extends GridValidRowModel>({
         pinnedInfo?.side === 'left' ? 'MuiDataGrid-columnHeader--pinnedLeft' : '',
         pinnedInfo?.side === 'right' ? 'MuiDataGrid-columnHeader--pinnedRight' : '',
         isDragging ? 'MuiDataGrid-columnHeader--dragging' : '',
+        customHeaderClassName,
       ]
         .filter(Boolean)
         .join(' ')}
